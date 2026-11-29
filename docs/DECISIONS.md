@@ -534,3 +534,15 @@ Reserve a separate issuer cohort and keep its runner inputs in separate
 custody from its expected outcomes and Company Facts through the
 candidate freeze.
 [Expanded cohort custody](../artifacts/phase06/EXPANDED_EXTRACTION_COHORTS.md)
+
+### Freeze the expanded extraction baseline (#66)
+
+Use the #65 preparation revision as the production baseline for both
+the 12 new development filings and the four #61 regressions. Replay
+ordinary selection before supplying reviewed statement coordinates to
+the mapper. Preserve inline checks using reviewed observations and record
+whether the mapper can supply the existing verifier's statement policy.
+Count exact observations and verified facts independently. Replay the
+earlier and opened filing workflows against their retained full result
+and citation payloads.
+[Expanded extraction baseline](../artifacts/phase06/EXPANDED_EXTRACTION_BASELINE.md)

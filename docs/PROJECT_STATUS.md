@@ -310,3 +310,11 @@ Phase 2 calculator and its offline results.
   absent-target labels. The preparation audit found zero issuer or original
   overlaps. Release awaits the final inventory recheck and comparison freeze.
   [Extraction holdout custody](../artifacts/phase06/REVENUE_SELECTION_HOLDOUT.md)
+
+- Issue #66 replays the expanded development extractor baseline on 16
+  original filings. Nine of 48 observations match exactly and none pass
+  full verification. All eight selection stops also fail at period
+  mapping after supplying the reviewed table and row. The existing
+  filing workflow reproduces all 60 saved results and 274 local citation
+  responses offline.
+  [Expanded extraction baseline](../artifacts/phase06/EXPANDED_EXTRACTION_BASELINE.md)

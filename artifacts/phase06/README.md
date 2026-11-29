@@ -24,6 +24,8 @@
 
 [Issue #65 expanded development and held-out extraction cohorts](EXPANDED_EXTRACTION_COHORTS.md)
 
+[Issue #66 extraction stops and offline workflow baseline](EXPANDED_EXTRACTION_BASELINE.md)
+
 ## Reproduce the rules-alone extraction baseline on Windows
 
 Run from the repository root with the project Python environment and the
