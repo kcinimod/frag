@@ -22,6 +22,8 @@
 
 [Issue #60 issuer-disjoint extraction decision and Windows replay](REVENUE_SELECTION_ACCEPTANCE.md)
 
+[Issue #65 expanded development and held-out extraction cohorts](EXPANDED_EXTRACTION_COHORTS.md)
+
 ## Reproduce the rules-alone extraction baseline on Windows
 
 Run from the repository root with the project Python environment and the

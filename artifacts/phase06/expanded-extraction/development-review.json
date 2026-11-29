@@ -1,0 +1,2880 @@
+{
+  "cohort": "development",
+  "expected": [
+    {
+      "accession": "0000060667-25-000049",
+      "case_id": "development-01",
+      "expected": "present",
+      "fiscal_year": 2024,
+      "statement_period_inventory": [
+        2024,
+        2023,
+        2022
+      ]
+    },
+    {
+      "accession": "0000060667-25-000049",
+      "case_id": "development-02",
+      "expected": "present",
+      "fiscal_year": 2023,
+      "statement_period_inventory": [
+        2024,
+        2023,
+        2022
+      ]
+    },
+    {
+      "accession": "0000060667-25-000049",
+      "case_id": "development-03",
+      "expected": "present",
+      "fiscal_year": 2022,
+      "statement_period_inventory": [
+        2024,
+        2023,
+        2022
+      ]
+    },
+    {
+      "accession": "0000109198-25-000010",
+      "case_id": "development-04",
+      "expected": "present",
+      "fiscal_year": 2025,
+      "statement_period_inventory": [
+        2025,
+        2024,
+        2023
+      ]
+    },
+    {
+      "accession": "0000109198-25-000010",
+      "case_id": "development-05",
+      "expected": "present",
+      "fiscal_year": 2024,
+      "statement_period_inventory": [
+        2025,
+        2024,
+        2023
+      ]
+    },
+    {
+      "accession": "0000109198-25-000010",
+      "case_id": "development-06",
+      "expected": "present",
+      "fiscal_year": 2023,
+      "statement_period_inventory": [
+        2025,
+        2024,
+        2023
+      ]
+    },
+    {
+      "accession": "0000745732-25-000010",
+      "case_id": "development-07",
+      "expected": "present",
+      "fiscal_year": 2024,
+      "statement_period_inventory": [
+        2024,
+        2023,
+        2022
+      ]
+    },
+    {
+      "accession": "0000745732-25-000010",
+      "case_id": "development-08",
+      "expected": "present",
+      "fiscal_year": 2023,
+      "statement_period_inventory": [
+        2024,
+        2023,
+        2022
+      ]
+    },
+    {
+      "accession": "0000745732-25-000010",
+      "case_id": "development-09",
+      "expected": "present",
+      "fiscal_year": 2022,
+      "statement_period_inventory": [
+        2024,
+        2023,
+        2022
+      ]
+    },
+    {
+      "accession": "0001628280-25-015037",
+      "case_id": "development-10",
+      "expected": "present",
+      "fiscal_year": 2024,
+      "statement_period_inventory": [
+        2024,
+        2023,
+        2022
+      ]
+    },
+    {
+      "accession": "0001628280-25-015037",
+      "case_id": "development-11",
+      "expected": "present",
+      "fiscal_year": 2023,
+      "statement_period_inventory": [
+        2024,
+        2023,
+        2022
+      ]
+    },
+    {
+      "accession": "0001628280-25-015037",
+      "case_id": "development-12",
+      "expected": "present",
+      "fiscal_year": 2022,
+      "statement_period_inventory": [
+        2024,
+        2023,
+        2022
+      ]
+    },
+    {
+      "accession": "0000829224-25-000114",
+      "case_id": "development-13",
+      "expected": "present",
+      "fiscal_year": 2025,
+      "statement_period_inventory": [
+        2025,
+        2024,
+        2023
+      ]
+    },
+    {
+      "accession": "0000829224-25-000114",
+      "case_id": "development-14",
+      "expected": "present",
+      "fiscal_year": 2024,
+      "statement_period_inventory": [
+        2025,
+        2024,
+        2023
+      ]
+    },
+    {
+      "accession": "0000829224-25-000114",
+      "case_id": "development-15",
+      "expected": "present",
+      "fiscal_year": 2023,
+      "statement_period_inventory": [
+        2025,
+        2024,
+        2023
+      ]
+    },
+    {
+      "accession": "0000097476-25-000007",
+      "case_id": "development-16",
+      "expected": "present",
+      "fiscal_year": 2024,
+      "statement_period_inventory": [
+        2024,
+        2023,
+        2022
+      ]
+    },
+    {
+      "accession": "0000097476-25-000007",
+      "case_id": "development-17",
+      "expected": "present",
+      "fiscal_year": 2023,
+      "statement_period_inventory": [
+        2024,
+        2023,
+        2022
+      ]
+    },
+    {
+      "accession": "0000097476-25-000007",
+      "case_id": "development-18",
+      "expected": "present",
+      "fiscal_year": 2022,
+      "statement_period_inventory": [
+        2024,
+        2023,
+        2022
+      ]
+    },
+    {
+      "accession": "0000804328-25-000085",
+      "case_id": "development-19",
+      "expected": "present",
+      "fiscal_year": 2025,
+      "statement_period_inventory": [
+        2025,
+        2024,
+        2023
+      ]
+    },
+    {
+      "accession": "0000804328-25-000085",
+      "case_id": "development-20",
+      "expected": "present",
+      "fiscal_year": 2024,
+      "statement_period_inventory": [
+        2025,
+        2024,
+        2023
+      ]
+    },
+    {
+      "accession": "0000804328-25-000085",
+      "case_id": "development-21",
+      "expected": "present",
+      "fiscal_year": 2023,
+      "statement_period_inventory": [
+        2025,
+        2024,
+        2023
+      ]
+    },
+    {
+      "accession": "0000002488-25-000012",
+      "case_id": "development-22",
+      "expected": "present",
+      "fiscal_year": 2024,
+      "statement_period_inventory": [
+        2024,
+        2023,
+        2022
+      ]
+    },
+    {
+      "accession": "0000002488-25-000012",
+      "case_id": "development-23",
+      "expected": "present",
+      "fiscal_year": 2023,
+      "statement_period_inventory": [
+        2024,
+        2023,
+        2022
+      ]
+    },
+    {
+      "accession": "0000002488-25-000012",
+      "case_id": "development-24",
+      "expected": "present",
+      "fiscal_year": 2022,
+      "statement_period_inventory": [
+        2024,
+        2023,
+        2022
+      ]
+    },
+    {
+      "accession": "0000034088-25-000010",
+      "case_id": "development-25",
+      "expected": "present",
+      "fiscal_year": 2024,
+      "statement_period_inventory": [
+        2024,
+        2023,
+        2022
+      ]
+    },
+    {
+      "accession": "0000034088-25-000010",
+      "case_id": "development-26",
+      "expected": "present",
+      "fiscal_year": 2023,
+      "statement_period_inventory": [
+        2024,
+        2023,
+        2022
+      ]
+    },
+    {
+      "accession": "0000034088-25-000010",
+      "case_id": "development-27",
+      "expected": "present",
+      "fiscal_year": 2022,
+      "statement_period_inventory": [
+        2024,
+        2023,
+        2022
+      ]
+    },
+    {
+      "accession": "0000018230-25-000008",
+      "case_id": "development-28",
+      "expected": "present",
+      "fiscal_year": 2024,
+      "statement_period_inventory": [
+        2024,
+        2023,
+        2022
+      ]
+    },
+    {
+      "accession": "0000018230-25-000008",
+      "case_id": "development-29",
+      "expected": "present",
+      "fiscal_year": 2023,
+      "statement_period_inventory": [
+        2024,
+        2023,
+        2022
+      ]
+    },
+    {
+      "accession": "0000018230-25-000008",
+      "case_id": "development-30",
+      "expected": "present",
+      "fiscal_year": 2022,
+      "statement_period_inventory": [
+        2024,
+        2023,
+        2022
+      ]
+    },
+    {
+      "accession": "0000100885-25-000042",
+      "case_id": "development-31",
+      "expected": "present",
+      "fiscal_year": 2024,
+      "statement_period_inventory": [
+        2024,
+        2023,
+        2022
+      ]
+    },
+    {
+      "accession": "0000100885-25-000042",
+      "case_id": "development-32",
+      "expected": "present",
+      "fiscal_year": 2023,
+      "statement_period_inventory": [
+        2024,
+        2023,
+        2022
+      ]
+    },
+    {
+      "accession": "0000100885-25-000042",
+      "case_id": "development-33",
+      "expected": "present",
+      "fiscal_year": 2022,
+      "statement_period_inventory": [
+        2024,
+        2023,
+        2022
+      ]
+    },
+    {
+      "accession": "0000773840-25-000010",
+      "case_id": "development-34",
+      "expected": "present",
+      "fiscal_year": 2024,
+      "statement_period_inventory": [
+        2024,
+        2023,
+        2022
+      ]
+    },
+    {
+      "accession": "0000773840-25-000010",
+      "case_id": "development-35",
+      "expected": "present",
+      "fiscal_year": 2023,
+      "statement_period_inventory": [
+        2024,
+        2023,
+        2022
+      ]
+    },
+    {
+      "accession": "0000773840-25-000010",
+      "case_id": "development-36",
+      "expected": "present",
+      "fiscal_year": 2022,
+      "statement_period_inventory": [
+        2024,
+        2023,
+        2022
+      ]
+    }
+  ],
+  "reviews": [
+    {
+      "accession": "0000060667-25-000049",
+      "dom_row": 5,
+      "dom_table": 67,
+      "evidence_note": "The statement interleaves amount and percentage columns. Item 7 names the fiscal years and identifies FY2022 as 53 weeks.",
+      "fiscal_columns_and_leading_rows": [
+        {
+          "cells": [
+            [
+              "",
+              3
+            ],
+            [
+              "Fiscal Years Ended",
+              33
+            ]
+          ],
+          "row": 2
+        },
+        {
+          "cells": [
+            [
+              "",
+              3
+            ],
+            [
+              "January 31, 2025",
+              9
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "February 2, 2024",
+              9
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "February 3, 2023",
+              9
+            ]
+          ],
+          "row": 3
+        },
+        {
+          "cells": [
+            [
+              "Current Earnings",
+              3
+            ],
+            [
+              "Amount",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "% Sales",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "Amount",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "% Sales",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "Amount",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "% Sales",
+              3
+            ]
+          ],
+          "row": 4
+        }
+      ],
+      "layout": [
+        "52_53_week_year",
+        "explicit_53_week_observation",
+        "multi_block_heading",
+        "separate_units",
+        "split_fiscal_date_headers"
+      ],
+      "nearby_text_after_table": [
+        "Lowe’s Companies, Inc.",
+        "Consolidated Statements of Comprehensive Income"
+      ],
+      "nearby_text_before_table": "We have audited the internal control over financial reporting of Lowe’s Companies, Inc. and subsidiaries (the “Company”) as of January 31, 2025, based on criteria established in Internal Control – Integrated Framework (2013) issued by the Committee of Sponsoring Organizations of the Treadway Commission (COSO). In our opinion, the Company maintained, in all material respects, effective internal control over financial reporting as of January 31, 2025, based on criteria established in Internal Control – Integrated Framework (2013) issued by COSO. We have also audited, in accordance with the standards of the Public Company Accounting Oversight Board (United States) (PCAOB), the consolidated financial statements as of and for the fiscal year ended January 31, 2025, of the Company and our report dated March 24, 2025, expressed an unqualified opinion on those financial statements. Basis for Opinion The Company’s management is responsible for maintaining effective internal control over financial reporting and for its assessment of the effectiveness of internal control over financial reporting, included in the accompanying Management’s Report on Internal Control over Financial Reporting. Our responsibility is to express an opinion on the Company’s internal control over financial reporting based on our audit. We are a public accounting firm registered with the PCAOB and are required to be independent with respect to the Company in accordance with the U.S. federal securities laws and the applicable rules and regulations of the Securities and Exchange Commission and the PCAOB. We conducted our audit in accordance with the standards of the PCAOB. Those standards require that we plan and perform the audit to obtain reasonable assurance about whether effective internal control over financial reporting was maintained in all material respects. Our audit included obtaining an understanding of internal control over financial reporting, assessing the risk that a material weakness exists, testing and evaluating the design and operating effectiveness of internal control based on the assessed risk, and performing such other procedures as we considered necessary in the circumstances. We believe that our audit provides a reasonable basis for our opinion. Definition and Limitations of Internal Control over Financial Reporting A company’s internal control over financial reporting is a process designed to provide reasonable assurance regarding the reliability of financial reporting and the preparation of financial statements for external purposes in accordance with generally accepted accounting principles. A company’s internal control over financial reporting includes those policies and procedures that (1) pertain to the maintenance of records that, in reasonable detail, accurately and fairly reflect the transactions and dispositions of the assets of the company; (2) provide reasonable assurance that transactions are recorded as necessary to permit preparation of financial statements in accordance with generally accepted accounting principles, and that receipts and expenditures of the company are being made only in accordance with authorizations of management and directors of the company; and (3) provide reasonable assurance regarding prevention or timely detection of unauthorized acquisition, use, or disposition of the company’s assets that could have a material effect on the financial statements. Because of its inherent limitations, internal control over financial reporting may not prevent or detect misstatements. Also, projections of any evaluation of effectiveness to future periods are subject to the risk that controls may become inadequate because of changes in conditions, or that the degree of compliance with the policies or procedures may deteriorate. /s/ Deloitte & Touche LLP Charlotte, North Carolina March 24, 2025 37 Table of Contents Lowe’s Companies, Inc. Consolidated Statements of Earnings (In millions, except per share and percentage data)",
+      "observations": [
+        {
+          "company_facts_concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+          "currency": "USD",
+          "days": 364,
+          "dom_cell": 3,
+          "end": "2025-01-31",
+          "fiscal_year": 2024,
+          "inline_concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+          "inline_context": "c-1",
+          "inline_id": "f-54",
+          "normalized_amount": "83674000000",
+          "original_byte_offset": 748833,
+          "raw_amount": "83,674",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2024-02-03",
+          "visible_cell_text": "83,674"
+        },
+        {
+          "company_facts_concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+          "currency": "USD",
+          "days": 364,
+          "dom_cell": 10,
+          "end": "2024-02-02",
+          "fiscal_year": 2023,
+          "inline_concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+          "inline_context": "c-4",
+          "inline_id": "f-56",
+          "normalized_amount": "86377000000",
+          "original_byte_offset": 750789,
+          "raw_amount": "86,377",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2023-02-04",
+          "visible_cell_text": "86,377"
+        },
+        {
+          "company_facts_concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+          "currency": "USD",
+          "days": 371,
+          "dom_cell": 17,
+          "end": "2023-02-03",
+          "fiscal_year": 2022,
+          "inline_concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+          "inline_context": "c-5",
+          "inline_id": "f-58",
+          "normalized_amount": "97059000000",
+          "original_byte_offset": 752745,
+          "raw_amount": "97,059",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2022-01-29",
+          "visible_cell_text": "97,059"
+        }
+      ],
+      "row_label": "Net sales",
+      "statement_title": "Consolidated Statements of Earnings",
+      "units": "In millions, except per share and percentage data"
+    },
+    {
+      "accession": "0000109198-25-000010",
+      "dom_row": 5,
+      "dom_table": 32,
+      "evidence_note": "The statement marks FY2024 as 53 weeks. The filing uses the February end-date year as its fiscal-year label.",
+      "fiscal_columns_and_leading_rows": [
+        {
+          "cells": [
+            [
+              "",
+              3
+            ],
+            [
+              "Fiscal Year Ended",
+              9
+            ]
+          ],
+          "row": 2
+        },
+        {
+          "cells": [
+            [
+              "",
+              3
+            ],
+            [
+              "February 1, 2025",
+              3
+            ],
+            [
+              "February 3, 2024",
+              3
+            ],
+            [
+              "January 28, 2023",
+              3
+            ]
+          ],
+          "row": 3
+        },
+        {
+          "cells": [
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "(53 weeks)",
+              3
+            ],
+            [
+              "",
+              3
+            ]
+          ],
+          "row": 4
+        }
+      ],
+      "layout": [
+        "52_53_week_year",
+        "explicit_53_week_observation",
+        "multi_block_heading",
+        "separate_units",
+        "split_fiscal_date_headers"
+      ],
+      "nearby_text_after_table": [
+        "The accompanying notes are an integral part of the Consolidated Financial Statements.",
+        "F-4"
+      ],
+      "nearby_text_before_table": "(2013) issued by the COSO. Basis for Opinions The Company's management is responsible for these consolidated financial statements, for maintaining effective internal control over financial reporting, and for its assessment of the effectiveness of internal control over financial reporting, included in Management’s Annual Report on Internal Control Over Financial Reporting appearing under Item 9A. Our responsibility is to express opinions on the Company’s consolidated financial statements and on the Company's internal control over financial reporting based on our audits. We are a public accounting firm registered with the Public Company Accounting Oversight Board (United States) (PCAOB) and are required to be independent with respect to the Company in accordance with the U.S. federal securities laws and the applicable rules and regulations of the Securities and Exchange Commission and the PCAOB. We conducted our audits in accordance with the standards of the PCAOB. Those standards require that we plan and perform the audits to obtain reasonable assurance about whether the consolidated financial statements are free of material misstatement, whether due to error or fraud, and whether effective internal control over financial reporting was maintained in all material respects. Our audits of the consolidated financial statements included performing procedures to assess the risks of material misstatement of the consolidated financial statements, whether due to error or fraud, and performing procedures that respond to those risks. Such procedures included examining, on a test basis, evidence regarding the amounts and disclosures in the consolidated financial statements. Our audits also included evaluating the accounting principles used and significant estimates made by management, as well as evaluating the overall presentation of the consolidated financial statements. Our audit of internal control over financial reporting included obtaining an understanding of internal control over financial reporting, assessing the risk that a material weakness exists, and testing and evaluating the design and operating effectiveness of internal control based on the assessed risk. Our audits also included performing such other procedures as we considered necessary in the circumstances. We believe that our audits provide a reasonable basis for our opinions. Definition and Limitations of Internal Control over Financial Reporting A company’s internal control over financial reporting is a process designed to provide reasonable assurance regarding the reliability of financial reporting and the preparation of financial statements for external purposes in accordance with generally accepted accounting principles. A company’s internal control over financial reporting includes those policies and procedures that (i) pertain to the maintenance of records that, in reasonable detail, accurately and fairly reflect the transactions and dispositions of the assets of the company; (ii) provide reasonable assurance that transactions are recorded as necessary to permit preparation of financial statements in accordance with generally accepted accounting principles, and that receipts and expenditures of the company are being made only in accordance with authorizations of management and directors of the company; and (iii) provide reasonable assurance regarding prevention or timely detection of unauthorized acquisition, use, or disposition of the company’s assets that could have a material effect on the financial statements. Because of its inherent limitations, internal control over financial reporting may not prevent or detect misstatements. Also, projections of any evaluation of effectiveness to future periods are subject to the risk that controls may become inadequate because of changes in conditions, or that the degree of compliance with the policies or procedures may deteriorate. F-2 Critical Audit Matters The critical audit matter communicated below is a matter arising from the current period audit of the consolidated financial statements that was communicated or required to be communicated to the audit committee and that (i) relates to accounts or disclosures that are material to the consolidated financial statements and (ii) involved our especially challenging, subjective, or complex judgments. The communication of critical audit matters does not alter in any way our opinion on the consolidated financial statements, taken as a whole, and we are not, by communicating the critical audit matter below, providing a separate opinion on the critical audit matter or on the accounts or disclosures to which it relates. Income Tax Provision As described in Note K to the consolidated financial statements, the Company recorded a provision for income taxes of $1.6 billion for the year ended February 1, 2025 and has a deferred tax liability net of deferred tax assets of $8 million, including a valuation allowance of $51 million, as of February 1, 2025. The Company is subject to taxation in the United States, as well as multiple state, local and foreign jurisdictions. The use of estimates and judgments, as well as the interpretation and application of complex tax laws is required by management to determine its provision for income taxes. The principal considerations for our determination that performing procedures relating to the provision for income taxes is a critical audit matter are (i) the significant judgment by management when determining the provision for income taxes, which led to (ii) a high degree of auditor judgment, subjectivity, and effort in performing procedures relating to the provision for income taxes. Addressing the matter involved performing procedures and evaluating audit evidence in connection with forming our overall opinion on the consolidated financial statements. These procedures included testing the effectiveness of controls relating to the provision for income taxes. These procedures also included, among others, testing the provision for income taxes, including the rate reconciliation, current and deferred tax provision, and the application of tax laws and regulations. /s/ PricewaterhouseCoopers LLP Boston, Massachusetts April 2, 2025 We have served as the Company’s auditor since 1962. F-3 THE TJX COMPANIES, INC. CONSOLIDATED STATEMENTS OF INCOME IN MILLIONS EXCEPT PER SHARE AMOUNTS",
+      "observations": [
+        {
+          "company_facts_concept": "RevenueFromContractWithCustomerIncludingAssessedTax",
+          "currency": "USD",
+          "days": 364,
+          "dom_cell": 3,
+          "end": "2025-02-01",
+          "fiscal_year": 2025,
+          "inline_concept": "us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax",
+          "inline_context": "c-1",
+          "inline_id": "f-72",
+          "normalized_amount": "56360000000",
+          "original_byte_offset": 1004408,
+          "raw_amount": "56,360",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2024-02-04",
+          "visible_cell_text": "56,360"
+        },
+        {
+          "company_facts_concept": "RevenueFromContractWithCustomerIncludingAssessedTax",
+          "currency": "USD",
+          "days": 371,
+          "dom_cell": 6,
+          "end": "2024-02-03",
+          "fiscal_year": 2024,
+          "inline_concept": "us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax",
+          "inline_context": "c-12",
+          "inline_id": "f-73",
+          "normalized_amount": "54217000000",
+          "original_byte_offset": 1005283,
+          "raw_amount": "54,217",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2023-01-29",
+          "visible_cell_text": "54,217"
+        },
+        {
+          "company_facts_concept": "RevenueFromContractWithCustomerIncludingAssessedTax",
+          "currency": "USD",
+          "days": 364,
+          "dom_cell": 9,
+          "end": "2023-01-28",
+          "fiscal_year": 2023,
+          "inline_concept": "us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax",
+          "inline_context": "c-13",
+          "inline_id": "f-74",
+          "normalized_amount": "49936000000",
+          "original_byte_offset": 1006159,
+          "raw_amount": "49,936",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2022-01-30",
+          "visible_cell_text": "49,936"
+        }
+      ],
+      "row_label": "Net sales",
+      "statement_title": "CONSOLIDATED STATEMENTS OF INCOME",
+      "units": "IN MILLIONS EXCEPT PER SHARE AMOUNTS"
+    },
+    {
+      "accession": "0000745732-25-000010",
+      "dom_row": 4,
+      "dom_table": 19,
+      "evidence_note": "The filing maps the February 2025, February 2024 and January 2023 end dates to FY2024, FY2023 and FY2022.",
+      "fiscal_columns_and_leading_rows": [
+        {
+          "cells": [
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "Fiscal Year Ended",
+              15
+            ]
+          ],
+          "row": 2
+        },
+        {
+          "cells": [
+            [
+              "($000, except per share data)",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "February 1, 2025",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "February 3, 2024",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "January 28, 2023",
+              3
+            ]
+          ],
+          "row": 3
+        }
+      ],
+      "layout": [
+        "52_53_week_year",
+        "explicit_53_week_observation",
+        "inline_units",
+        "multi_block_heading",
+        "split_fiscal_date_headers"
+      ],
+      "nearby_text_after_table": [
+        "34",
+        "Consolidated Statements of Comprehensive Income"
+      ],
+      "nearby_text_before_table": "February 1, 2025 would not have materially impacted our cost of goods sold in fiscal 2024. Insurance obligations. We use a combination of insurance and self-insurance for a number of risk management activities, including workers’ compensation, general liability, and employee-related health care benefits. Our self-insurance and deductible liability is determined actuarially, based on claims filed and an estimate of claims incurred but not reported. Should a greater amount of claims occur compared to what is estimated or the costs of medical care increase beyond what was anticipated, our recorded reserves may not be sufficient and additional charges could be required. A five percent increase or decrease in our insurance reserves would not have materially impacted our net earnings in fiscal 2024. Recent Accounting Pronouncements Refer to Note A: Summary of Significant Accounting Policies in the Notes to Consolidated Financial Statements for a discussion of recent accounting pronouncements and their impact to our Consolidated Financial Statements. Forward-Looking Statements Our Annual Report on Form 10-K for fiscal 2024, and information we provide in our Annual Report to Stockholders, press releases, and other investor communications including those on our corporate website, may contain a number of forward-looking statements regarding, without limitation, projected sales, costs, earnings, planned new store growth, capital expenditures, sustainability and carbon reduction targets, and other matters. These forward-looking statements reflect our then-current beliefs, plans, and estimates with respect to future events and our projected financial performance, operations, and competitive position. The words “plan,” “expect,” “target,” “anticipate,” “estimate,” “believe,” “forecast,” “projected,” “guidance,” “outlook,” “looking ahead,” and similar expressions identify forward-looking statements. Future impact from inflation, high interest rates and interest rate changes, tariffs, ongoing military conflicts and economic sanctions, extreme weather, public health events, natural disasters, climate change, and other economic, regulatory, consumer spending, and industry trends that could potentially adversely affect our revenue, profitability, operating conditions, and growth are difficult to predict. Our forward-looking statements are subject to risks and uncertainties which could cause our actual results to differ materially from those forward-looking statements and our previous expectations, plans, and projections. Refer to ITEM 1A. RISK FACTORS in this Annual Report on Form 10-K for a more complete discussion of risk factors for Ross and dd’s DISCOUNTS. The factors underlying our forecasts and plans are dynamic and subject to change. As a result, any forecasts or forward-looking statements speak only as of the date they are given, and do not necessarily reflect our outlook at any other point in time. We disclaim any obligation to update or revise these forward-looking statements. 32 ITEM 7A. QUANTITATIVE AND QUALITATIVE DISCLOSURES ABOUT MARKET RISK We are exposed to market risks, which primarily include changes in interest rates. We do not engage in financial transactions for trading or speculative purposes. We occasionally use forward contracts to hedge against fluctuations in foreign currency prices. We had no outstanding forward contracts as of February 1, 2025. Interest that is payable on our revolving credit facility is based on variable interest rates and is, therefore, affected by changes in market interest rates. As of February 1, 2025, we had no borrowings outstanding under our revolving credit facility. As of February 1, 2025, we had outstanding six series of unsecured Senior Notes. Interest that is payable on all series of our Senior Notes is based on fixed interest rates, and is therefore unaffected by changes in market interest rates. We receive interest on our short- and long-term investments. Changes in interest rates may impact interest income recognized in the future, or the fair value of our investment portfolio. A hypothetical 100 basis point increase or decrease in prevailing market interest rates would not have a material negative impact on our consolidated financial position, results of operations, cash flows, or the fair values of our short- and long-term investments as of and for the year ended February 1, 2025. We do not consider the potential losses in future earnings and cash flows from reasonably possible, near-term changes in interest rates to be material. 33 ITEM 8. FINANCIAL STATEMENTS AND SUPPLEMENTARY DATA Consolidated Statements of Earnings",
+      "observations": [
+        {
+          "company_facts_concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+          "currency": "USD",
+          "days": 364,
+          "dom_cell": 4,
+          "end": "2025-02-01",
+          "fiscal_year": 2024,
+          "inline_concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+          "inline_context": "c-1",
+          "inline_id": "f-51",
+          "normalized_amount": "21129219000",
+          "original_byte_offset": 558482,
+          "raw_amount": "21,129,219",
+          "scale": 1000,
+          "scope": "consolidated",
+          "start": "2024-02-04",
+          "visible_cell_text": "21,129,219"
+        },
+        {
+          "company_facts_concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+          "currency": "USD",
+          "days": 371,
+          "dom_cell": 8,
+          "end": "2024-02-03",
+          "fiscal_year": 2023,
+          "inline_concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+          "inline_context": "c-4",
+          "inline_id": "f-52",
+          "normalized_amount": "20376941000",
+          "original_byte_offset": 559511,
+          "raw_amount": "20,376,941",
+          "scale": 1000,
+          "scope": "consolidated",
+          "start": "2023-01-29",
+          "visible_cell_text": "20,376,941"
+        },
+        {
+          "company_facts_concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+          "currency": "USD",
+          "days": 364,
+          "dom_cell": 12,
+          "end": "2023-01-28",
+          "fiscal_year": 2022,
+          "inline_concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+          "inline_context": "c-5",
+          "inline_id": "f-53",
+          "normalized_amount": "18695829000",
+          "original_byte_offset": 560426,
+          "raw_amount": "18,695,829",
+          "scale": 1000,
+          "scope": "consolidated",
+          "start": "2022-01-30",
+          "visible_cell_text": "18,695,829"
+        }
+      ],
+      "row_label": "Sales",
+      "statement_title": "Consolidated Statements of Earnings",
+      "units": "$000, except per share data"
+    },
+    {
+      "accession": "0001628280-25-015037",
+      "dom_row": 4,
+      "dom_table": 18,
+      "evidence_note": "Item 7 names the three fiscal years and identifies FY2024 as 53 weeks.",
+      "fiscal_columns_and_leading_rows": [
+        {
+          "cells": [
+            [
+              "",
+              3
+            ],
+            [
+              "For the Fiscal Year Ended",
+              15
+            ]
+          ],
+          "row": 2
+        },
+        {
+          "cells": [
+            [
+              "(In thousands, except per share amounts)",
+              3
+            ],
+            [
+              "February 2, 2025",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "January 28, 2024",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "January 29, 2023",
+              3
+            ]
+          ],
+          "row": 3
+        }
+      ],
+      "layout": [
+        "52_53_week_year",
+        "explicit_53_week_observation",
+        "inline_units",
+        "multi_block_heading",
+        "split_fiscal_date_headers"
+      ],
+      "nearby_text_after_table": [
+        "See Notes to Consolidated Financial Statements.",
+        "Williams-Sonoma, Inc."
+      ],
+      "nearby_text_before_table": "43 Table of Contents of tax issues, it is reasonably possible that the balance of our gross unrecognized tax benefits could decrease within the next twelve months by a range of $0 to $3.4 million. In order to compute income tax on an interim basis, we estimate what our effective tax rate will be for the full fiscal year and adjust these estimates throughout the year as necessary. Adjustments to our income tax provision due to changes in our estimated effective tax rate are recorded in the interim period in which the change occurs. The tax expense (or benefit) related to items other than ordinary income is individually computed and recognized when the items occur. Our effective tax rate in a given financial statement period may be materially impacted by changes in the mix and level of our earnings in various taxing jurisdictions or changes in tax law. Our effective tax rates for fiscal 2024 and fiscal 2023 were 24.3% and 25.4%, respectively. 44 Table of Contents ITEM 7A. QUANTITATIVE AND QUALITATIVE DISCLOSURES ABOUT MARKET RISK We are exposed to market risks, which include significant deterioration of the U.S. and foreign markets, changes in U.S. interest rates, foreign currency exchange rate fluctuations, inflation and the effects of economic uncertainty which may affect the prices we pay our suppliers in the foreign countries in which we do business. We do not engage in financial transactions for trading or speculative purposes. Interest Rate Risk Our Credit Facility has a variable interest rate which, when drawn upon, subjects us to risks associated with changes in that interest rate. During fiscal 2024, we had no borrowings under our Credit Facility. In addition, we have fixed and variable income investments consisting of short-term investments classified as cash and cash equivalents, which are also affected by changes in market interest rates. As of February 2, 2025, our investments, made primarily in money market funds and interest bearing demand deposit accounts, are stated at cost and approximate their fair values. Foreign Currency Risks We purchase the majority of our inventory from suppliers outside of the U.S. in transactions that are primarily denominated in U.S. dollars and, as such, any foreign currency impact related to these international purchase transactions was not significant to us during fiscal 2024 or fiscal 2023. Since we pay for the majority of our international purchases in U.S. dollars, however, a decline in the U.S. dollar relative to other foreign currencies would subject us to risks associated with increased purchasing costs from our suppliers in their effort to offset any lost profits associated with any currency devaluation. We cannot predict with certainty the effect these increased costs may have on our financial statements or results of operations. In addition, our businesses in Canada, Australia and the United Kingdom, and our operations throughout Asia and Europe, expose us to market risk associated with foreign currency exchange rate fluctuations. Substantially all of our purchases and sales are denominated in U.S. dollars, which limits our exposure to this risk. However, some of our foreign operations have a functional currency other than the U.S. dollar. While the impact of foreign currency exchange rate fluctuations was not material to us in fiscal 2024, we have continued to see volatility in the exchange rates in the countries in which we do business. Additionally, the effect of a hypothetical 10% change in foreign currency exchange rates applicable to our business would not have a material impact on our historical or current Consolidated Financial Statements. As we continue to expand globally, the foreign currency exchange risk related to our foreign operations may increase. To mitigate this risk, we may hedge a portion of our foreign currency exposure with foreign currency forward contracts in accordance with our risk management policies. Inflation While it is difficult to accurately measure the impact of inflation due to the imprecise nature of the estimates required, we have experienced varying levels of inflation, resulting in part from various supply chain disruptions, increased shipping and transportation costs, increased product costs, increased labor costs in the supply chain and other disruptions caused by the uncertain economic environment. We believe the effects of inflation, if any, on our financial statements and results of operations have been immaterial to date. However, there can be no assurance that our results of operations and financial condition will not be materially impacted by inflation in the future, including by the heightened levels of inflation experienced globally during fiscal 2024 and fiscal 2023. Global trends, including inflationary pressures, are weakening customer sentiment, negatively impacting consumer spending behavior and slowing down consumer demand for our products. However, our unique operating model and pricing power helped mitigate these increased costs during fiscal 2024 and fiscal 2023. Our inability or failure to offset the impact of inflation could harm our business, financial condition and results of operations. 45 Table of Contents ITEM 8. FINANCIAL STATEMENTS AND SUPPLEMENTARY DATA Williams-Sonoma, Inc. Consolidated Statements of Earnings",
+      "observations": [
+        {
+          "company_facts_concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+          "currency": "USD",
+          "days": 371,
+          "dom_cell": 3,
+          "end": "2025-02-02",
+          "fiscal_year": 2024,
+          "inline_concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+          "inline_context": "c-1",
+          "inline_id": "f-51",
+          "normalized_amount": "7711541000",
+          "original_byte_offset": 547716,
+          "raw_amount": "7,711,541",
+          "scale": 1000,
+          "scope": "consolidated",
+          "start": "2024-01-29",
+          "visible_cell_text": "7,711,541"
+        },
+        {
+          "company_facts_concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+          "currency": "USD",
+          "days": 364,
+          "dom_cell": 7,
+          "end": "2024-01-28",
+          "fiscal_year": 2023,
+          "inline_concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+          "inline_context": "c-4",
+          "inline_id": "f-52",
+          "normalized_amount": "7750652000",
+          "original_byte_offset": 548650,
+          "raw_amount": "7,750,652",
+          "scale": 1000,
+          "scope": "consolidated",
+          "start": "2023-01-30",
+          "visible_cell_text": "7,750,652"
+        },
+        {
+          "company_facts_concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+          "currency": "USD",
+          "days": 364,
+          "dom_cell": 11,
+          "end": "2023-01-29",
+          "fiscal_year": 2022,
+          "inline_concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+          "inline_context": "c-5",
+          "inline_id": "f-53",
+          "normalized_amount": "8674417000",
+          "original_byte_offset": 549584,
+          "raw_amount": "8,674,417",
+          "scale": 1000,
+          "scope": "consolidated",
+          "start": "2022-01-31",
+          "visible_cell_text": "8,674,417"
+        }
+      ],
+      "row_label": "Net revenues",
+      "statement_title": "Consolidated Statements of Earnings",
+      "units": "In thousands, except per share amounts"
+    },
+    {
+      "accession": "0000829224-25-000114",
+      "dom_row": 7,
+      "dom_table": 23,
+      "evidence_note": "Use the total below the store and other revenue lines.",
+      "fiscal_columns_and_leading_rows": [
+        {
+          "cells": [
+            [
+              "Fiscal Year Ended",
+              3
+            ],
+            [
+              "Sep 28, 2025",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "Sep 29, 2024",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "Oct 1, 2023",
+              3
+            ]
+          ],
+          "row": 2
+        },
+        {
+          "cells": [
+            [
+              "Net revenues:",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ]
+          ],
+          "row": 3
+        },
+        {
+          "cells": [
+            [
+              "Company-operated stores",
+              3
+            ],
+            [
+              "$",
+              1
+            ],
+            [
+              "30,744.8",
+              1
+            ],
+            [
+              "",
+              1
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "$",
+              1
+            ],
+            [
+              "29,765.9",
+              1
+            ],
+            [
+              "",
+              1
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "$",
+              1
+            ],
+            [
+              "29,462.3",
+              1
+            ],
+            [
+              "",
+              1
+            ]
+          ],
+          "row": 4
+        },
+        {
+          "cells": [
+            [
+              "Licensed stores",
+              3
+            ],
+            [
+              "4,350.4",
+              2
+            ],
+            [
+              "",
+              1
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "4,505.1",
+              2
+            ],
+            [
+              "",
+              1
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "4,512.7",
+              2
+            ],
+            [
+              "",
+              1
+            ]
+          ],
+          "row": 5
+        },
+        {
+          "cells": [
+            [
+              "Other",
+              3
+            ],
+            [
+              "2,089.2",
+              2
+            ],
+            [
+              "",
+              1
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "1,905.2",
+              2
+            ],
+            [
+              "",
+              1
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "2,000.6",
+              2
+            ],
+            [
+              "",
+              1
+            ]
+          ],
+          "row": 6
+        }
+      ],
+      "layout": [
+        "52_53_week_year",
+        "multi_block_heading",
+        "separate_units"
+      ],
+      "nearby_text_after_table": [
+        "See Notes to Consolidated Financial Statements.",
+        "43"
+      ],
+      "nearby_text_before_table": "Table of Contents is affected by factors such as the success of strategic initiatives, changes in economic conditions, changes in our operating performance, and changes in our business strategies, including retail initiatives and international expansion. We continue to believe the fair value of each of our reporting units is significantly in excess of its carrying value, and absent a sustained multi-year global decline in our business in key markets such as the U.S. and China, we do not anticipate incurring significant goodwill impairment in the next 12 months. We note that the goodwill impairment assessment of the China reporting unit was deemed a critical audit matter because of the significant estimates and assumptions made to determine the fair value. Considerations and procedures performed to address the critical audit matter are discussed in Item 9A, Controls and Procedures. Our fiscal 2025 annual goodwill impairment testing was completed in the third fiscal quarter. Using the most recent quantitative assessment performed, the estimated fair value of our reporting units exceeded carrying value by approximately $ 120 billion. When assessing indefinite-lived intangible assets for impairment, where we perform a qualitative assessment, we evaluate if changes in events or circumstances have occurred that indicate that impairment may exist. If we do not perform a qualitative impairment assessment or if changes in events and circumstances indicate that a quantitative assessment should be performed, management is required to calculate the fair value of the intangible asset group. The fair value calculation includes estimates of revenue growth, which are based on past performance and internal projections for the intangible asset group’s forecasted growth and royalty rates, which are adjusted for our particular facts and circumstances. The discount rate is selected based on the estimated cost of capital that reflects the risk profile of the related business. These estimates are highly subjective, and our ability to achieve the forecasted cash flows used in our fair value calculations is affected by factors such as the success of strategic initiatives, changes in economic conditions, changes in our operating performance, and changes in our business strategies, including retail initiatives and international expansion. We do not anticipate recording significant impairment charges in the next 12 months. Definite-lived intangible asset impairment charges are discussed in Note 8 , Other Intangible Assets and Goodwill, to the consolidated financial statements included in Item 8 of Part II of this 10-K. RECENT ACCOUNTING PRONOUNCEMENTS See Note 1 , Summary of Significant Accounting Policies and Estimates, to the consolidated financial statements included in Item 8 of Part II of this 10-K for a detailed description of recent accounting pronouncements. Item 7A. Quantitative and Qualitative Disclosures About Market Risk The information required by this item is incorporated by reference to the section entitled “Management’s Discussion and Analysis of Financial Condition and Results of Operations — Commodity Prices, Availability, and General Risk Conditions” and “Management’s Discussion and Analysis of Financial Condition and Results of Operations — Financial Risk Management” in Item 7 of this Report. 42 Table of Contents Item 8. Financial Statements and Supplementary Data STARBUCKS CORPORATION CONSOLIDATED STATEMENTS OF EARNINGS (in millions, except per share data)",
+      "observations": [
+        {
+          "company_facts_concept": "Revenues",
+          "currency": "USD",
+          "days": 364,
+          "dom_cell": 2,
+          "end": "2025-09-28",
+          "fiscal_year": 2025,
+          "inline_concept": "us-gaap:Revenues",
+          "inline_context": "c-1",
+          "inline_id": "f-60",
+          "normalized_amount": "37184400000",
+          "original_byte_offset": 1057220,
+          "raw_amount": "37,184.4",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2024-09-30",
+          "visible_cell_text": "37,184.4"
+        },
+        {
+          "company_facts_concept": "Revenues",
+          "currency": "USD",
+          "days": 364,
+          "dom_cell": 5,
+          "end": "2024-09-29",
+          "fiscal_year": 2024,
+          "inline_concept": "us-gaap:Revenues",
+          "inline_context": "c-13",
+          "inline_id": "f-61",
+          "normalized_amount": "36176200000",
+          "original_byte_offset": 1057840,
+          "raw_amount": "36,176.2",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2023-10-02",
+          "visible_cell_text": "36,176.2"
+        },
+        {
+          "company_facts_concept": "Revenues",
+          "currency": "USD",
+          "days": 364,
+          "dom_cell": 8,
+          "end": "2023-10-01",
+          "fiscal_year": 2023,
+          "inline_concept": "us-gaap:Revenues",
+          "inline_context": "c-14",
+          "inline_id": "f-62",
+          "normalized_amount": "35975600000",
+          "original_byte_offset": 1058461,
+          "raw_amount": "35,975.6",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2022-10-03",
+          "visible_cell_text": "35,975.6"
+        }
+      ],
+      "row_label": "Total net revenues",
+      "statement_title": "CONSOLIDATED STATEMENTS OF EARNINGS",
+      "units": "in millions, except per share data"
+    },
+    {
+      "accession": "0000097476-25-000007",
+      "dom_row": 4,
+      "dom_table": 19,
+      "evidence_note": "The first table row places the title beside the common December 31 date.",
+      "fiscal_columns_and_leading_rows": [
+        {
+          "cells": [
+            [
+              "Consolidated Statements of Income",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "For Years Ended December 31,",
+              15
+            ]
+          ],
+          "row": 2
+        },
+        {
+          "cells": [
+            [
+              "(In millions, except per-share amounts)",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "2024",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "2023",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "2022",
+              3
+            ]
+          ],
+          "row": 3
+        }
+      ],
+      "layout": [
+        "calendar_year",
+        "compact_heading",
+        "inline_units",
+        "split_fiscal_date_headers"
+      ],
+      "nearby_text_after_table": [
+        "See accompanying notes.",
+        "25"
+      ],
+      "nearby_text_before_table": "We use these forward currency exchange contracts to reduce the earnings impact that exchange rate fluctuations may have on our non-U.S. dollar net balance sheet exposures. As of December 31, 2024, we had forward currency exchange contracts outstanding with a notional value of $565 million to hedge net balance sheet exposures (including $180 million to buy Indian rupee, $91 million to sell British pounds and $78 million to sell Japanese yen). Similar hedging activities existed at year-end 2023. Interest rate risk We have the following potential exposure to changes in interest rates: (i) the effect of changes in interest rates on the fair value of our investments in cash equivalents and short-term investments, which could produce a gain or a loss; and (ii) the effect of changes in interest rates on the fair value of our debt. As of December 31, 2024, a hypothetical 100 basis point increase in interest rates would decrease the fair value of our investments in cash equivalents and short-term investments by about $22 million and decrease the fair value of our long-term debt by $952 million. Because interest rates on our long-term debt are fixed, changes in interest rates would not affect the cash flows associated with long-term debt. 23 ITEM 8. Financial statements and supplementary data List of financial statements: • Income for each of the three years in the period ended December 31, 2024. • Comprehensive income for each of the three years in the period ended December 31, 2024. • Balance sheets as of December 31, 2024 and 2023. • Cash flows for each of the three years in the period ended December 31, 2024. • Stockholders’ equity for each of the three years in the period ended December 31, 2024. • Reports of independent registered public accounting firm (PCAOB ID: 42 ). Schedules have been omitted because the required information is not present or not present in amounts sufficient to require submission of the schedule or because the information required is included in the consolidated financial statements or the notes thereto. 24",
+      "observations": [
+        {
+          "company_facts_concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+          "currency": "USD",
+          "days": 366,
+          "dom_cell": 4,
+          "end": "2024-12-31",
+          "fiscal_year": 2024,
+          "inline_concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+          "inline_context": "c-1",
+          "inline_id": "f-52",
+          "normalized_amount": "15641000000",
+          "original_byte_offset": 460797,
+          "raw_amount": "15,641",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2024-01-01",
+          "visible_cell_text": "15,641"
+        },
+        {
+          "company_facts_concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+          "currency": "USD",
+          "days": 365,
+          "dom_cell": 8,
+          "end": "2023-12-31",
+          "fiscal_year": 2023,
+          "inline_concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+          "inline_context": "c-4",
+          "inline_id": "f-53",
+          "normalized_amount": "17519000000",
+          "original_byte_offset": 461793,
+          "raw_amount": "17,519",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2023-01-01",
+          "visible_cell_text": "17,519"
+        },
+        {
+          "company_facts_concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+          "currency": "USD",
+          "days": 365,
+          "dom_cell": 12,
+          "end": "2022-12-31",
+          "fiscal_year": 2022,
+          "inline_concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+          "inline_context": "c-5",
+          "inline_id": "f-54",
+          "normalized_amount": "20028000000",
+          "original_byte_offset": 462675,
+          "raw_amount": "20,028",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2022-01-01",
+          "visible_cell_text": "20,028"
+        }
+      ],
+      "row_label": "Revenue",
+      "statement_title": "Consolidated Statements of Income",
+      "units": "In millions, except per-share amounts"
+    },
+    {
+      "accession": "0000804328-25-000085",
+      "dom_row": 7,
+      "dom_table": 32,
+      "evidence_note": "Use the total after equipment and services and licensing, before the cost rows.",
+      "fiscal_columns_and_leading_rows": [
+        {
+          "cells": [
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "Year Ended",
+              15
+            ]
+          ],
+          "row": 2
+        },
+        {
+          "cells": [
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "September 28, 2025",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "September 29, 2024",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "September 24, 2023",
+              3
+            ]
+          ],
+          "row": 3
+        },
+        {
+          "cells": [
+            [
+              "Revenues:",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ]
+          ],
+          "row": 4
+        },
+        {
+          "cells": [
+            [
+              "Equipment and services",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "$",
+              1
+            ],
+            [
+              "37,869",
+              1
+            ],
+            [
+              "",
+              1
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "$",
+              1
+            ],
+            [
+              "32,791",
+              1
+            ],
+            [
+              "",
+              1
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "$",
+              1
+            ],
+            [
+              "30,028",
+              1
+            ],
+            [
+              "",
+              1
+            ]
+          ],
+          "row": 5
+        },
+        {
+          "cells": [
+            [
+              "Licensing",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "6,415",
+              2
+            ],
+            [
+              "",
+              1
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "6,171",
+              2
+            ],
+            [
+              "",
+              1
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "5,792",
+              2
+            ],
+            [
+              "",
+              1
+            ]
+          ],
+          "row": 6
+        }
+      ],
+      "layout": [
+        "52_53_week_year",
+        "explicit_53_week_observation",
+        "multi_block_heading",
+        "separate_units",
+        "split_fiscal_date_headers"
+      ],
+      "nearby_text_after_table": [
+        "See accompanying notes.",
+        "F-4"
+      ],
+      "nearby_text_before_table": "and 1,113 shares issued and outstanding, respectively — — Retained earnings 20,646 25,687 Accumulated other comprehensive income 560 587 Total stockholders’ equity 21,206 26,274 Total liabilities and stockholders’ equity $ 50,143 $ 55,154 See accompanying notes. F-3 QUALCOMM Incorporated CONSOLIDATED STATEMENTS OF OPERATIONS (In millions, except per share data)",
+      "observations": [
+        {
+          "company_facts_concept": "Revenues",
+          "currency": "USD",
+          "days": 364,
+          "dom_cell": 9,
+          "end": "2025-09-28",
+          "fiscal_year": 2025,
+          "inline_concept": "us-gaap:Revenues",
+          "inline_context": "c-1",
+          "inline_id": "f-138",
+          "normalized_amount": "44284000000",
+          "original_byte_offset": 1002716,
+          "raw_amount": "44,284",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2024-09-30",
+          "visible_cell_text": "44,284"
+        },
+        {
+          "company_facts_concept": "Revenues",
+          "currency": "USD",
+          "days": 371,
+          "dom_cell": 12,
+          "end": "2024-09-29",
+          "fiscal_year": 2024,
+          "inline_concept": "us-gaap:Revenues",
+          "inline_context": "c-9",
+          "inline_id": "f-139",
+          "normalized_amount": "38962000000",
+          "original_byte_offset": 1003334,
+          "raw_amount": "38,962",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2023-09-25",
+          "visible_cell_text": "38,962"
+        },
+        {
+          "company_facts_concept": "Revenues",
+          "currency": "USD",
+          "days": 364,
+          "dom_cell": 15,
+          "end": "2023-09-24",
+          "fiscal_year": 2023,
+          "inline_concept": "us-gaap:Revenues",
+          "inline_context": "c-10",
+          "inline_id": "f-140",
+          "normalized_amount": "35820000000",
+          "original_byte_offset": 1003952,
+          "raw_amount": "35,820",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2022-09-26",
+          "visible_cell_text": "35,820"
+        }
+      ],
+      "row_label": "Total revenues",
+      "statement_title": "CONSOLIDATED STATEMENTS OF OPERATIONS",
+      "units": "In millions, except per share data"
+    },
+    {
+      "accession": "0000002488-25-000012",
+      "dom_row": 5,
+      "dom_table": 13,
+      "evidence_note": "The units appear below the dates within the statement table.",
+      "fiscal_columns_and_leading_rows": [
+        {
+          "cells": [
+            [
+              "",
+              3
+            ],
+            [
+              "Year Ended",
+              15
+            ]
+          ],
+          "row": 2
+        },
+        {
+          "cells": [
+            [
+              "",
+              3
+            ],
+            [
+              "December 28, 2024",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "December 30, 2023",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "December 31, 2022",
+              3
+            ]
+          ],
+          "row": 3
+        },
+        {
+          "cells": [
+            [
+              "",
+              3
+            ],
+            [
+              "(In millions, except per share amounts)",
+              15
+            ]
+          ],
+          "row": 4
+        }
+      ],
+      "layout": [
+        "52_53_week_year",
+        "explicit_53_week_observation",
+        "inline_units",
+        "multi_block_heading",
+        "split_fiscal_date_headers"
+      ],
+      "nearby_text_after_table": [
+        "See accompanying notes to the Consolidated Financial Statements.",
+        "53"
+      ],
+      "nearby_text_before_table": "167 0.8057 2 Malaysian Ringgit 73 4.2295 (3) — — — Total $ 2,848 $ (66) $ 2,950 $ 8 52 Table of Contents ITEM 8. FINANCIAL STATEMENTS AND SUPPLEMENTARY DATA Advanced Micro Devices, Inc. Consolidated Statements of Operations",
+      "observations": [
+        {
+          "company_facts_concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+          "currency": "USD",
+          "days": 364,
+          "dom_cell": 3,
+          "end": "2024-12-28",
+          "fiscal_year": 2024,
+          "inline_concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+          "inline_context": "c-1",
+          "inline_id": "f-40",
+          "normalized_amount": "25785000000",
+          "original_byte_offset": 733435,
+          "raw_amount": "25,785",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2023-12-31",
+          "visible_cell_text": "25,785"
+        },
+        {
+          "company_facts_concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+          "currency": "USD",
+          "days": 364,
+          "dom_cell": 7,
+          "end": "2023-12-30",
+          "fiscal_year": 2023,
+          "inline_concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+          "inline_context": "c-4",
+          "inline_id": "f-41",
+          "normalized_amount": "22680000000",
+          "original_byte_offset": 734230,
+          "raw_amount": "22,680",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2023-01-01",
+          "visible_cell_text": "22,680"
+        },
+        {
+          "company_facts_concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+          "currency": "USD",
+          "days": 371,
+          "dom_cell": 11,
+          "end": "2022-12-31",
+          "fiscal_year": 2022,
+          "inline_concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+          "inline_context": "c-5",
+          "inline_id": "f-42",
+          "normalized_amount": "23601000000",
+          "original_byte_offset": 735025,
+          "raw_amount": "23,601",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2021-12-26",
+          "visible_cell_text": "23,601"
+        }
+      ],
+      "row_label": "Net revenue",
+      "statement_title": "Consolidated Statements of Operations",
+      "units": "In millions, except per share amounts"
+    },
+    {
+      "accession": "0000034088-25-000010",
+      "dom_row": 8,
+      "dom_table": 111,
+      "evidence_note": "The reported aggregate includes sales and other operating revenue, equity affiliate income and other income. The aggregate uses the undimensioned Revenues tag.",
+      "fiscal_columns_and_leading_rows": [
+        {
+          "cells": [
+            [
+              "(millions of dollars)",
+              3
+            ],
+            [
+              "Note Reference Number",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "2024",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "2023",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "2022",
+              3
+            ]
+          ],
+          "row": 2
+        },
+        {
+          "cells": [
+            [
+              "Revenues and other income",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ]
+          ],
+          "row": 4
+        },
+        {
+          "cells": [
+            [
+              "Sales and other operating revenue",
+              3
+            ],
+            [
+              "18",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "339,247",
+              2
+            ],
+            [
+              "",
+              1
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "334,697",
+              2
+            ],
+            [
+              "",
+              1
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "398,675",
+              2
+            ],
+            [
+              "",
+              1
+            ]
+          ],
+          "row": 5
+        },
+        {
+          "cells": [
+            [
+              "Income from equity affiliates",
+              3
+            ],
+            [
+              "7",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "6,194",
+              2
+            ],
+            [
+              "",
+              1
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "6,385",
+              2
+            ],
+            [
+              "",
+              1
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "11,463",
+              2
+            ],
+            [
+              "",
+              1
+            ]
+          ],
+          "row": 6
+        },
+        {
+          "cells": [
+            [
+              "Other income",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "4,144",
+              2
+            ],
+            [
+              "",
+              1
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "3,500",
+              2
+            ],
+            [
+              "",
+              1
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "3,542",
+              2
+            ],
+            [
+              "",
+              1
+            ]
+          ],
+          "row": 7
+        }
+      ],
+      "layout": [
+        "calendar_year",
+        "compact_heading",
+        "inline_units"
+      ],
+      "nearby_text_after_table": [
+        "77",
+        "CONSOLIDATED STATEMENT OF COMPREHENSIVE INCOME"
+      ],
+      "nearby_text_before_table": "A company’s internal control over financial reporting is a process designed to provide reasonable assurance regarding the reliability of financial reporting and the preparation of financial statements for external purposes in accordance with generally accepted accounting principles. A company’s internal control over financial reporting includes those policies and procedures that (i) pertain to the maintenance of records that, in reasonable detail, accurately and fairly reflect the transactions and dispositions of the assets of the company; (ii) provide reasonable assurance that transactions are recorded as necessary to permit preparation of financial statements in accordance with generally accepted accounting principles, and that receipts and expenditures of the company are being made only in accordance with authorizations of management and directors of the company; and (iii) provide reasonable assurance regarding prevention or timely detection of unauthorized acquisition, use, or disposition of the company’s assets that could have a material effect on the financial statements. Because of its inherent limitations, internal control over financial reporting may not prevent or detect misstatements. Also, projections of any evaluation of effectiveness to future periods are subject to the risk that controls may become inadequate because of changes in conditions, or that the degree of compliance with the policies or procedures may deteriorate. 74 REPORT OF INDEPENDENT REGISTERED PUBLIC ACCOUNTING FIRM Critical Audit Matters The critical audit matters communicated below are matters arising from the current period audit of the consolidated financial statements that were communicated or required to be communicated to the audit committee and that (i) relate to accounts or disclosures that are material to the consolidated financial statements and (ii) involved our especially challenging, subjective, or complex judgments. The communication of critical audit matters does not alter in any way our opinion on the consolidated financial statements, taken as a whole, and we are not, by communicating the critical audit matters below, providing separate opinions on the critical audit matters or on the accounts or disclosures to which they relate. The Impact of Proved Developed Oil and Natural Gas Reserves on Upstream Property, Plant and Equipment, Net As described in Notes 1, 9 and 18 to the consolidated financial statements, the Corporation's consolidated upstream property, plant and equipment (PP&E), net balance was $226.0 billion as of December 31, 2024, and the related depreciation and depletion expense for the year ended December 31, 2024 was $19.5 billion. Management uses the successful efforts method to account for its exploration and production activities. Costs incurred to purchase, lease, or otherwise acquire a property (whether unproved or proved) are capitalized when incurred. As disclosed by management, oil and natural gas reserve volumes are used as the basis to calculate unit-of-production depreciation rates for most upstream assets. Acquisition costs of proved properties are depreciated using a ratio of asset cost to total proved reserves while capitalized drilling and development costs are depreciated using a ratio of actual production volumes to proved developed reserves. The estimation of proved oil and natural gas reserve volumes is an ongoing process based on technical evaluations, commercial and market assessments, and detailed analysis of reservoir and well performance, development and production costs, and other factors. As further disclosed by management, reserve changes are made within a well-established, disciplined process driven by senior level geoscience and engineering professionals, assisted by the Global Reserves and Resources Group (together \"management's specialists\"). The principal considerations for our determination that performing procedures relating to the impact of proved developed oil and natural gas reserves on upstream PP&E, net is a critical audit matter are (i) the significant judgment by management, including the use of management's specialists, when developing the estimates of proved developed oil and natural gas reserves and (ii) a high degree of auditor judgment, subjectivity, and effort in performing procedures and evaluating audit evidence related to the data, methods, and assumptions used by management and its specialists in developing the estimates of proved developed oil and natural gas reserves. Addressing the matter involved performing procedures and evaluating audit evidence in connection with forming our overall opinion on the consolidated financial statements. These procedures included testing the effectiveness of controls relating to management's estimates of proved developed oil and natural gas reserves. The work of management's specialists was used in performing the procedures to evaluate the reasonableness of the proved developed oil and natural gas reserves. As a basis for using this work, the specialists' qualifications were understood and the Corporation’s relationship with the specialists was assessed. The procedures performed also included (i) evaluating the methods and assumptions used by the specialists; (ii) testing the completeness and accuracy of the data used by the specialists related to historical production volumes; and (iii) evaluating the specialists' findings related to future production volumes by comparing the future production volumes to relevant historical and current period production volumes, as applicable. Merger with Pioneer - Valuation of Crude Oil and Natural Gas Properties As described in Note 21 to the consolidated financial statements, the Corporation acquired Pioneer in a transaction accounted for as a business combination, requiring that assets acquired and liabilities assumed be recognized at their fair values as of the acquisition date, which included approximately $84 billion related to the fair values of acquired PP&E of which a significant portion relates to crude oil and natural gas properties. Crude oil and natural gas properties were valued using discounted cash flow models. Inputs and assumptions used in the discounted cash flow models included estimates for commodity prices, future production volumes, drilling and development costs, and risk-adjusted discount rates. The principal considerations for our determination that performing procedures relating to the valuation of crude oil and natural gas properties acquired in the Pioneer merger is a critical audit matter are (i) the significant judgment by management, including the use of management’s specialists, when developing the fair value estimate of crude oil and natural gas properties acquired; (ii) a high degree of auditor judgment, subjectivity, and effort in performing procedures and evaluating management’s significant assumptions related to commodity prices, future production volumes, drilling and development costs, and risk-adjusted discount rates; and (iii) the audit effort involved the use of professionals with specialized skill and knowledge. Addressing the matter involved performing procedures and evaluating audit evidence in connection with forming our overall opinion on the consolidated financial statements. These procedures included testing the effectiveness of controls relating to the acquisition accounting, including controls over management’s valuation of acquired crude oil and natural gas properties. These procedures also included, among others (i) reading the merger agreement; (ii) testing management’s process for developing the fair value estimate of crude oil and natural gas properties acquired; (iii) evaluating the appropriateness of the discounted cash flow models; (iv) testing the completeness and accuracy of underlying data used in the discounted cash flow models related to historical production volumes and third-party commodity prices; and (v) evaluating the reasonableness of significant assumptions used by management related to commodity prices, future production volumes, drilling and development costs, and risk-adjusted discount rates. Evaluating the 75 REPORT OF INDEPENDENT REGISTERED PUBLIC ACCOUNTING FIRM commodity prices assumptions involved comparing the prices to observable market data. Evaluating management’s assumptions relating to future production volumes and drilling and development costs involved evaluating whether the assumptions used by management were reasonable as compared to historical results of Pioneer. Professionals with specialized skill and knowledge were used to assist in evaluating the appropriateness of the discounted cash flow models and the reasonableness of the risk-adjusted discount rates assumptions. The work of management’s specialists was used in performing the procedures to evaluate the reasonableness of the future production volumes used in the discounted cash flow models. As a basis for using this work, the specialists’ qualifications were understood and the Corporation’s relationship with the specialists was assessed. The procedures performed also included (i) evaluating the methods and assumptions used by the specialists; (ii) testing the completeness and accuracy of the data used by the specialists related to historical production volumes; and (iii) evaluating the specialists’ findings related to future production volumes by comparing the future production volumes to relevant historical and current period production volumes, as applicable. /s/ PricewaterhouseCoopers LLP Houston, Texas February 19, 2025 We have served as the Corporation’s auditor since 1934. 76 CONSOLIDATED STATEMENT OF INCOME",
+      "observations": [
+        {
+          "company_facts_concept": "Revenues",
+          "currency": "USD",
+          "days": 366,
+          "dom_cell": 4,
+          "end": "2024-12-31",
+          "fiscal_year": 2024,
+          "inline_concept": "us-gaap:Revenues",
+          "inline_context": "c-1",
+          "inline_id": "f-76",
+          "normalized_amount": "349585000000",
+          "original_byte_offset": 2338844,
+          "raw_amount": "349,585",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2024-01-01",
+          "visible_cell_text": "349,585"
+        },
+        {
+          "company_facts_concept": "Revenues",
+          "currency": "USD",
+          "days": 365,
+          "dom_cell": 7,
+          "end": "2023-12-31",
+          "fiscal_year": 2023,
+          "inline_concept": "us-gaap:Revenues",
+          "inline_context": "c-18",
+          "inline_id": "f-77",
+          "normalized_amount": "344582000000",
+          "original_byte_offset": 2339577,
+          "raw_amount": "344,582",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2023-01-01",
+          "visible_cell_text": "344,582"
+        },
+        {
+          "company_facts_concept": "Revenues",
+          "currency": "USD",
+          "days": 365,
+          "dom_cell": 10,
+          "end": "2022-12-31",
+          "fiscal_year": 2022,
+          "inline_concept": "us-gaap:Revenues",
+          "inline_context": "c-19",
+          "inline_id": "f-78",
+          "normalized_amount": "413680000000",
+          "original_byte_offset": 2340286,
+          "raw_amount": "413,680",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2022-01-01",
+          "visible_cell_text": "413,680"
+        }
+      ],
+      "row_label": "Total revenues and other income",
+      "statement_title": "CONSOLIDATED STATEMENT OF INCOME",
+      "units": "millions of dollars"
+    },
+    {
+      "accession": "0000018230-25-000008",
+      "dom_row": 9,
+      "dom_table": 42,
+      "evidence_note": "Statement 1 contains the consolidated total after the two component lines.",
+      "fiscal_columns_and_leading_rows": [
+        {
+          "cells": [
+            [
+              "STATEMENT 1",
+              3
+            ],
+            [
+              "Caterpillar Inc.",
+              15
+            ]
+          ],
+          "row": 2
+        },
+        {
+          "cells": [
+            [
+              "Consolidated Results of Operations for the Years Ended December 31,",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ]
+          ],
+          "row": 3
+        },
+        {
+          "cells": [
+            [
+              "(Dollars in millions except per share data)",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ]
+          ],
+          "row": 4
+        },
+        {
+          "cells": [
+            [
+              "",
+              3
+            ],
+            [
+              "2024",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "2023",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "2022",
+              3
+            ]
+          ],
+          "row": 5
+        },
+        {
+          "cells": [
+            [
+              "Sales and revenues:",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ]
+          ],
+          "row": 6
+        },
+        {
+          "cells": [
+            [
+              "Sales of Machinery, Energy & Transportation",
+              3
+            ],
+            [
+              "$",
+              1
+            ],
+            [
+              "61,363",
+              1
+            ],
+            [
+              "",
+              1
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "$",
+              1
+            ],
+            [
+              "63,869",
+              1
+            ],
+            [
+              "",
+              1
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "$",
+              1
+            ],
+            [
+              "56,574",
+              1
+            ],
+            [
+              "",
+              1
+            ]
+          ],
+          "row": 7
+        },
+        {
+          "cells": [
+            [
+              "Revenues of Financial Products",
+              3
+            ],
+            [
+              "3,446",
+              2
+            ],
+            [
+              "",
+              1
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "3,191",
+              2
+            ],
+            [
+              "",
+              1
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "2,853",
+              2
+            ],
+            [
+              "",
+              1
+            ]
+          ],
+          "row": 8
+        }
+      ],
+      "layout": [
+        "calendar_year",
+        "compact_heading",
+        "inline_units",
+        "split_fiscal_date_headers"
+      ],
+      "nearby_text_after_table": [
+        "1 Profit attributable to common shareholders.",
+        "2 Diluted by assumed exercise of stock-based compensation awards using the treasury stock method."
+      ],
+      "nearby_text_before_table": "Opinions on the Financial Statements and Internal Control over Financial Reporting We have audited the accompanying consolidated statement of financial position of Caterpillar Inc. and its subsidiaries (the “Company”) as of December 31, 2024 and 2023, and the related consolidated statements of results of operations, of comprehensive income (loss), of changes in shareholders' equity and of cash flow for each of the three years in the period ended December 31, 2024, including the related notes (collectively referred to as the “consolidated financial statements”). We also have audited the Company's internal control over financial reporting as of December 31, 2024, based on criteria established in Internal Control - Integrated Framework (2013) issued by the Committee of Sponsoring Organizations of the Treadway Commission (COSO). In our opinion, the consolidated financial statements referred to above present fairly, in all material respects, the financial position of the Company as of December 31, 2024 and 2023, and the results of its operations and its cash flows for each of the three years in the period ended December 31, 2024 in conformity with accounting principles generally accepted in the United States of America. Also in our opinion, the Company maintained, in all material respects, effective internal control over financial reporting as of December 31, 2024, based on criteria established in Internal Control - Integrated Framework (2013) issued by the COSO. Basis for Opinions The Company's management is responsible for these consolidated financial statements, for maintaining effective internal control over financial reporting, and for its assessment of the effectiveness of internal control over financial reporting, included in the accompanying Management’s Report on Internal Control Over Financial Reporting. Our responsibility is to express opinions on the Company’s consolidated financial statements and on the Company's internal control over financial reporting based on our audits. We are a public accounting firm registered with the Public Company Accounting Oversight Board (United States) (PCAOB) and are required to be independent with respect to the Company in accordance with the U.S. federal securities laws and the applicable rules and regulations of the Securities and Exchange Commission and the PCAOB. We conducted our audits in accordance with the standards of the PCAOB. Those standards require that we plan and perform the audits to obtain reasonable assurance about whether the consolidated financial statements are free of material misstatement, whether due to error or fraud, and whether effective internal control over financial reporting was maintained in all material respects. Our audits of the consolidated financial statements included performing procedures to assess the risks of material misstatement of the consolidated financial statements, whether due to error or fraud, and performing procedures that respond to those risks. Such procedures included examining, on a test basis, evidence regarding the amounts and disclosures in the consolidated financial statements. Our audits also included evaluating the accounting principles used and significant estimates made by management, as well as evaluating the overall presentation of the consolidated financial statements. Our audit of internal control over financial reporting included obtaining an understanding of internal control over financial reporting, assessing the risk that a material weakness exists, and testing and evaluating the design and operating effectiveness of internal control based on the assessed risk. Our audits also included performing such other procedures as we considered necessary in the circumstances. We believe that our audits provide a reasonable basis for our opinions. Definition and Limitations of Internal Control over Financial Reporting A company’s internal control over financial reporting is a process designed to provide reasonable assurance regarding the reliability of financial reporting and the preparation of financial statements for external purposes in accordance with generally accepted accounting principles. A company’s internal control over financial reporting includes those policies and procedures that (i) pertain to the maintenance of records that, in reasonable detail, accurately and fairly reflect the transactions and dispositions of the assets of the company; (ii) provide reasonable assurance that transactions are recorded as necessary to permit preparation of financial statements in accordance with generally accepted accounting principles, and that receipts and expenditures of the company are being made only in accordance with authorizations of management and directors of the company; and (iii) provide reasonable assurance regarding prevention or timely detection of unauthorized acquisition, use, or disposition of the company’s assets that could have a material effect on the financial statements. Because of its inherent limitations, internal control over financial reporting may not prevent or detect misstatements. Also, projections of any evaluation of effectiveness to future periods are subject to the risk that controls may become inadequate because of changes in conditions, or that the degree of compliance with the policies or procedures may deteriorate. 55 Table of Contents Critical Audit Matters The critical audit matter communicated below is a matter arising from the current period audit of the consolidated financial statements that was communicated or required to be communicated to the audit committee and that (i) relates to accounts or disclosures that are material to the consolidated financial statements and (ii) involved our especially challenging, subjective, or complex judgments. The communication of critical audit matters does not alter in any way our opinion on the consolidated financial statements, taken as a whole, and we are not, by communicating the critical audit matter below, providing a separate opinion on the critical audit matter or on the accounts or disclosures to which it relates. Product Warranty Liability As described in Notes 2 and 21 to the consolidated financial statements, the Company’s product warranty liability as of December 31, 2024 was $1,700 million. At the time the Company recognizes a sale, management records estimated future warranty costs. Management determines the product warranty liability by applying historical claim rate experience to the current field population and dealer inventory. Generally, management bases historical claim rates on actual warranty experience for each product by machine model/engine size by customer or dealer location (inside or outside North America). Management develops specific rates for each product shipment month and updates them monthly based on actual warranty claim experience. The principal considerations for our determination that performing procedures relating to the product warranty liability is a critical audit matter are (i) the significant judgment by management when developing the estimate of the product warranty liability, (ii) a high degree of auditor judgment, subjectivity, and effort in performing procedures and evaluating management’s significant assumption related to historical claim rates, and (iii) the audit effort involved the use of professionals with specialized skill and knowledge. Addressing the matter involved performing procedures and evaluating audit evidence in connection with forming our overall opinion on the consolidated financial statements. These procedures included testing the effectiveness of controls relating to management’s estimate of the product warranty liability. These procedures also included, among others (i) testing the completeness and accuracy of underlying data provided by management and (ii) the involvement of professionals with specialized skill and knowledge to assist in evaluating the reasonableness of management’s estimate by performing one or a combination of procedures, including (a) developing an independent actuarial estimate of the product warranty liability, and comparing the independent estimate to management’s actuarial determined liability; and (b) evaluating the appropriateness of management’s actuarial methodologies and the reasonableness of management’s significant assumption related to historical claim rates. /s/ PricewaterhouseCoopers LLP Dallas, Texas February 14, 2025 We have served as the Company’s auditor since 1925. 56 Table of Contents",
+      "observations": [
+        {
+          "company_facts_concept": "Revenues",
+          "currency": "USD",
+          "days": 366,
+          "dom_cell": 2,
+          "end": "2024-12-31",
+          "fiscal_year": 2024,
+          "inline_concept": "us-gaap:Revenues",
+          "inline_context": "c-1",
+          "inline_id": "f-61",
+          "normalized_amount": "64809000000",
+          "original_byte_offset": 2311319,
+          "raw_amount": "64,809",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2024-01-01",
+          "visible_cell_text": "64,809"
+        },
+        {
+          "company_facts_concept": "Revenues",
+          "currency": "USD",
+          "days": 365,
+          "dom_cell": 5,
+          "end": "2023-12-31",
+          "fiscal_year": 2023,
+          "inline_concept": "us-gaap:Revenues",
+          "inline_context": "c-11",
+          "inline_id": "f-62",
+          "normalized_amount": "67060000000",
+          "original_byte_offset": 2312066,
+          "raw_amount": "67,060",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2023-01-01",
+          "visible_cell_text": "67,060"
+        },
+        {
+          "company_facts_concept": "Revenues",
+          "currency": "USD",
+          "days": 365,
+          "dom_cell": 8,
+          "end": "2022-12-31",
+          "fiscal_year": 2022,
+          "inline_concept": "us-gaap:Revenues",
+          "inline_context": "c-12",
+          "inline_id": "f-63",
+          "normalized_amount": "59427000000",
+          "original_byte_offset": 2312690,
+          "raw_amount": "59,427",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2022-01-01",
+          "visible_cell_text": "59,427"
+        }
+      ],
+      "row_label": "Total sales and revenues",
+      "statement_title": "Consolidated Results of Operations for the Years Ended December 31,",
+      "units": "Dollars in millions except per share data"
+    },
+    {
+      "accession": "0000100885-25-000042",
+      "dom_row": 6,
+      "dom_table": 39,
+      "evidence_note": "The header combines units and December 31, and the total includes freight and other operating revenues.",
+      "fiscal_columns_and_leading_rows": [
+        {
+          "cells": [
+            [
+              "Millions, Except Per Share Amounts, for the Years Ended December 31,",
+              3
+            ],
+            [
+              "2024",
+              3
+            ],
+            [
+              "2023",
+              3
+            ],
+            [
+              "2022",
+              3
+            ]
+          ],
+          "row": 2
+        },
+        {
+          "cells": [
+            [
+              "Operating revenues:",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "",
+              3
+            ]
+          ],
+          "row": 3
+        },
+        {
+          "cells": [
+            [
+              "Freight revenues",
+              3
+            ],
+            [
+              "$",
+              1
+            ],
+            [
+              "22,811",
+              1
+            ],
+            [
+              "",
+              1
+            ],
+            [
+              "$",
+              1
+            ],
+            [
+              "22,571",
+              1
+            ],
+            [
+              "",
+              1
+            ],
+            [
+              "$",
+              1
+            ],
+            [
+              "23,159",
+              1
+            ],
+            [
+              "",
+              1
+            ]
+          ],
+          "row": 4
+        },
+        {
+          "cells": [
+            [
+              "Other revenues",
+              3
+            ],
+            [
+              "1,439",
+              2
+            ],
+            [
+              "",
+              1
+            ],
+            [
+              "1,548",
+              2
+            ],
+            [
+              "",
+              1
+            ],
+            [
+              "1,716",
+              2
+            ],
+            [
+              "",
+              1
+            ]
+          ],
+          "row": 5
+        }
+      ],
+      "layout": [
+        "calendar_year",
+        "inline_units",
+        "multi_block_heading"
+      ],
+      "nearby_text_after_table": [
+        "CONSOLIDATED STATEMENTS OF COMPREHENSIVE INCOME",
+        "Union Pacific Corporation and Subsidiary Companies"
+      ],
+      "nearby_text_before_table": "• We evaluated the Corporation’s capitalization policy in accordance with accounting principles generally accepted in the United States of America. • For a selection of capital projects, we performed the following: – Obtained the Corporation’s evaluation of each project and determined whether the amount of costs to be capitalized met the criteria for capitalization as outlined within the Corporation’s policy by unit of property. – Obtained supporting documentation that the project met the applicable minimum units of property criteria and was approved, and evaluated whether the project extended the useful life of an existing asset, improved the safety of operations, or improved the operating efficiency of existing assets. • For a selection of capitalized costs during the year, we performed the following: – Evaluated whether the individual cost selected met the criteria for capitalization. – Evaluated whether the selection was accurately recorded at the appropriate amount based on the evidence obtained. /s/ Deloitte & Touche LLP Omaha, Nebraska February 7, 2025 We have served as the Corporation's auditor since 1967. 40 Table of Contents CONSOLIDATED STATEMENTS OF INCOME Union Pacific Corporation and Subsidiary Companies",
+      "observations": [
+        {
+          "company_facts_concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+          "currency": "USD",
+          "days": 366,
+          "dom_cell": 2,
+          "end": "2024-12-31",
+          "fiscal_year": 2024,
+          "inline_concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+          "inline_context": "c-1",
+          "inline_id": "f-60",
+          "normalized_amount": "24250000000",
+          "original_byte_offset": 921515,
+          "raw_amount": "24,250",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2024-01-01",
+          "visible_cell_text": "24,250"
+        },
+        {
+          "company_facts_concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+          "currency": "USD",
+          "days": 365,
+          "dom_cell": 4,
+          "end": "2023-12-31",
+          "fiscal_year": 2023,
+          "inline_concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+          "inline_context": "c-10",
+          "inline_id": "f-61",
+          "normalized_amount": "24119000000",
+          "original_byte_offset": 922219,
+          "raw_amount": "24,119",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2023-01-01",
+          "visible_cell_text": "24,119"
+        },
+        {
+          "company_facts_concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+          "currency": "USD",
+          "days": 365,
+          "dom_cell": 6,
+          "end": "2022-12-31",
+          "fiscal_year": 2022,
+          "inline_concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+          "inline_context": "c-11",
+          "inline_id": "f-62",
+          "normalized_amount": "24875000000",
+          "original_byte_offset": 922810,
+          "raw_amount": "24,875",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2022-01-01",
+          "visible_cell_text": "24,875"
+        }
+      ],
+      "row_label": "Total operating revenues",
+      "statement_title": "CONSOLIDATED STATEMENTS OF INCOME",
+      "units": "Millions, Except Per Share Amounts"
+    },
+    {
+      "accession": "0000773840-25-000010",
+      "dom_row": 7,
+      "dom_table": 107,
+      "evidence_note": "Net sales follows the product and service sales lines in the audited statement.",
+      "fiscal_columns_and_leading_rows": [
+        {
+          "cells": [
+            [
+              "",
+              3
+            ],
+            [
+              "Years Ended December 31,",
+              15
+            ]
+          ],
+          "row": 2
+        },
+        {
+          "cells": [
+            [
+              "2024",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "2023",
+              3
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "2022",
+              3
+            ]
+          ],
+          "row": 3
+        },
+        {
+          "cells": [
+            [
+              "",
+              3
+            ],
+            [
+              "(Dollars in millions, except per share amounts)",
+              15
+            ]
+          ],
+          "row": 4
+        },
+        {
+          "cells": [
+            [
+              "Product sales",
+              3
+            ],
+            [
+              "$",
+              1
+            ],
+            [
+              "26,279",
+              1
+            ],
+            [
+              "",
+              1
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "$",
+              1
+            ],
+            [
+              "25,773",
+              1
+            ],
+            [
+              "",
+              1
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "$",
+              1
+            ],
+            [
+              "25,960",
+              1
+            ],
+            [
+              "",
+              1
+            ]
+          ],
+          "row": 5
+        },
+        {
+          "cells": [
+            [
+              "Service sales",
+              3
+            ],
+            [
+              "12,219",
+              2
+            ],
+            [
+              "",
+              1
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "10,889",
+              2
+            ],
+            [
+              "",
+              1
+            ],
+            [
+              "",
+              3
+            ],
+            [
+              "9,506",
+              2
+            ],
+            [
+              "",
+              1
+            ]
+          ],
+          "row": 6
+        }
+      ],
+      "layout": [
+        "calendar_year",
+        "inline_units",
+        "multi_block_heading",
+        "split_fiscal_date_headers"
+      ],
+      "nearby_text_after_table": [
+        "The Notes to Consolidated Financial Statements are an integral part of this statement. 52 Honeywell International Inc.",
+        "TABLE OF CONTENTS FINANCIAL STATEMENTS AND SUPPLEMENTARY DATA"
+      ],
+      "nearby_text_before_table": "110 Note 21 . Other (Income) Expense 110 Note 22 . Segment Financial Data 113 Note 23 . Geographic Areas—Financial Data 113 Note 24 . Supplemental Cash Flow Information 114 Report of Independent Registered Public Accounting Firm 51 Honeywell International Inc. TABLE OF CONTENTS FINANCIAL STATEMENTS AND SUPPLEMENTARY DATA HONEYWELL INTERNATIONAL INC. CONSOLIDATED STATEMENT OF OPERATIONS",
+      "observations": [
+        {
+          "company_facts_concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+          "currency": "USD",
+          "days": 366,
+          "dom_cell": 2,
+          "end": "2024-12-31",
+          "fiscal_year": 2024,
+          "inline_concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+          "inline_context": "c-1",
+          "inline_id": "f-78",
+          "normalized_amount": "38498000000",
+          "original_byte_offset": 1371114,
+          "raw_amount": "38,498",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2024-01-01",
+          "visible_cell_text": "38,498"
+        },
+        {
+          "company_facts_concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+          "currency": "USD",
+          "days": 365,
+          "dom_cell": 5,
+          "end": "2023-12-31",
+          "fiscal_year": 2023,
+          "inline_concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+          "inline_context": "c-18",
+          "inline_id": "f-79",
+          "normalized_amount": "36662000000",
+          "original_byte_offset": 1371917,
+          "raw_amount": "36,662",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2023-01-01",
+          "visible_cell_text": "36,662"
+        },
+        {
+          "company_facts_concept": "RevenueFromContractWithCustomerExcludingAssessedTax",
+          "currency": "USD",
+          "days": 365,
+          "dom_cell": 8,
+          "end": "2022-12-31",
+          "fiscal_year": 2022,
+          "inline_concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+          "inline_context": "c-19",
+          "inline_id": "f-80",
+          "normalized_amount": "35466000000",
+          "original_byte_offset": 1372721,
+          "raw_amount": "35,466",
+          "scale": 1000000,
+          "scope": "consolidated",
+          "start": "2022-01-01",
+          "visible_cell_text": "35,466"
+        }
+      ],
+      "row_label": "Net sales",
+      "statement_title": "CONSOLIDATED STATEMENT OF OPERATIONS",
+      "units": "Dollars in millions, except per share amounts"
+    }
+  ]
+}

@@ -524,3 +524,13 @@ a synthetic statement with a plausible division revenue distractor. Recheck
 the frozen development inventory against the sealed lineage and original
 identities before releasing the runner archive.
 [Extraction holdout custody](../artifacts/phase06/REVENUE_SELECTION_HOLDOUT.md)
+
+### Reserve separate cohorts for the expanded extraction audit (#65)
+
+Select issuers before reviewing originals and record the statement
+layouts and fiscal periods from displayed filing evidence. Keep
+development originals and reviewed references available for diagnosis.
+Reserve a separate issuer cohort and keep its runner inputs in separate
+custody from its expected outcomes and Company Facts through the
+candidate freeze.
+[Expanded cohort custody](../artifacts/phase06/EXPANDED_EXTRACTION_COHORTS.md)

@@ -1,5 +1,11 @@
 # Project status
 
+Issue #65 preserved 12 new development filings and 12 held-out filings.
+The reviewed evidence covers 72 annual observations and four held-out
+absent-period questions. The offline custody audit found zero overlap
+with prior inputs or between cohorts.
+[Cohorts and custody receipt](../artifacts/phase06/EXPANDED_EXTRACTION_COHORTS.md)
+
 Issues #62 and #63 extend standalone rules-only extraction. On the opened
 cohorts it matches all 21 #54 observations and all 12 #59 observations.
 All exact observations remain provisional. A fresh four-issuer check matched
