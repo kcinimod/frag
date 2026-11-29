@@ -1,5 +1,10 @@
 # Project status
 
+Issue #67 matched 48 of 48 reviewed annual revenue observations across
+the expanded development cohort, up from 9 of 48. All 48 remain provisional.
+The candidate revision is recorded for the separate held-out evaluation.
+[Candidate and offline replays](../artifacts/phase06/EXPANDED_EXTRACTION_CANDIDATE.md)
+
 Issue #65 preserved 12 new development filings and 12 held-out filings.
 The reviewed evidence covers 72 annual observations and four held-out
 absent-period questions. The offline custody audit found zero overlap

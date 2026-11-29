@@ -1,5 +1,13 @@
 # Decision log
 
+## Issue #67 statement and fiscal-period extraction
+
+Recover unfamiliar statement and period layouts in the standalone extractor.
+Reconcile the visible amount columns and monetary scale with the filing's
+fiscal focus and inline annual revenue contexts. Keep these observations
+provisional until the existing verification requirements are met.
+[Development results and candidate](../artifacts/phase06/EXPANDED_EXTRACTION_CANDIDATE.md)
+
 ## Issues #62 and #63 revenue extraction follow-up
 
 Keep familiar revenue labels and use consistent company-wide annual inline
