@@ -1,0 +1,131 @@
+{
+  "conflicting_value": {
+    "locators": null,
+    "replay_exact": true,
+    "result": {
+      "diagnostics": [
+        {
+          "code": "invalid_locator",
+          "message": "A proposed value cell conflicts with its original fiscal date column."
+        }
+      ],
+      "observations": [],
+      "selected": null,
+      "stop": "invalid_locator",
+      "unresolved_requirements": [
+        "invalid_locator"
+      ]
+    },
+    "validation": "rejected"
+  },
+  "microsoft": {
+    "model_status": "skipped",
+    "replay_exact": true,
+    "verified_facts": [
+      2022,
+      2023
+    ]
+  },
+  "ross": {
+    "baseline_stop": "extraction_gap",
+    "diagnostics": [
+      {
+        "code": "unsupported_notes",
+        "message": "The applicable filing disclosures could not be established."
+      }
+    ],
+    "displayed_years": [
+      2024,
+      2023,
+      2022
+    ],
+    "exact_years": [
+      2024,
+      2023,
+      2022
+    ],
+    "model_generation_ms": 7350.595,
+    "model_startup_ms": 3762.95,
+    "replay_exact": true,
+    "retry_stop": "verification_gap",
+    "reviewed_years": [
+      2022,
+      2023,
+      2024
+    ],
+    "timings_ms": {
+      "baseline": 95.129,
+      "evidence": 5.004,
+      "model": 13350.133,
+      "retry": 5.636
+    },
+    "unresolved_requirements": [
+      "statement_issuer_verification",
+      "applicable_notes",
+      "fiscal_calendar_verification",
+      "extraction",
+      "comparison_compatibility"
+    ],
+    "verified_facts": [],
+    "verified_years": []
+  },
+  "tjx": {
+    "baseline_stop": "no_candidate",
+    "diagnostics": [
+      {
+        "code": "unsupported_notes",
+        "message": "The applicable filing disclosures could not be established."
+      },
+      {
+        "code": "unsupported_observation",
+        "fiscal_year": 2023,
+        "message": "The inline XBRL concept conflicts with the total revenue row."
+      },
+      {
+        "code": "unsupported_observation",
+        "fiscal_year": 2024,
+        "message": "The inline XBRL concept conflicts with the total revenue row."
+      },
+      {
+        "code": "unsupported_observation",
+        "fiscal_year": 2025,
+        "message": "The inline XBRL concept conflicts with the total revenue row."
+      }
+    ],
+    "displayed_years": [
+      2025,
+      2024,
+      2023
+    ],
+    "exact_years": [
+      2025,
+      2024,
+      2023
+    ],
+    "model_generation_ms": 6557.706,
+    "model_startup_ms": 3288.646,
+    "replay_exact": true,
+    "retry_stop": "verification_gap",
+    "reviewed_years": [
+      2023,
+      2024,
+      2025
+    ],
+    "timings_ms": {
+      "baseline": 142.602,
+      "evidence": 4.675,
+      "model": 13555.922,
+      "retry": 6.464
+    },
+    "unresolved_requirements": [
+      "supplied_company_conflict",
+      "applicable_notes",
+      "inline_xbrl_verification",
+      "fiscal_calendar_verification",
+      "extraction",
+      "comparison_compatibility"
+    ],
+    "verified_facts": [],
+    "verified_years": []
+  }
+}

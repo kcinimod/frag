@@ -77,6 +77,7 @@ class DatedStatement:
     external_annual_header: EvidenceText | None = None
     displayed_week_cells: dict[date, GridCell] = field(default_factory=dict)
     accepts_aggregate_revenues_tag: bool = False
+    repaired_fiscal_focus: EvidenceText | None = None
 
     @property
     def uses_original_evidence(self) -> bool:
@@ -286,6 +287,8 @@ def _visible_fact(
         locators["statement_issuer"] = issuer.locator()
     if end in statement.date_prefixes:
         locators["date_prefix"] = statement.date_prefixes[end].locator(table)
+    if statement.repaired_fiscal_focus is not None:
+        locators["fiscal_year_focus"] = statement.repaired_fiscal_focus.locator()
     calendar_start = statement.calendar_starts.get(end)
     start = calendar_start.isoformat() if calendar_start else None
     if statement.shared_year:
@@ -361,7 +364,8 @@ def _annual_facts(
         prior_end = calendar_start - timedelta(days=1) if calendar_start else (ordered[index - 1] if index else None)
         fact = None
         year = statement.fiscal_labels.get(end, end.year)
-        if statement.fiscal_labels and statement.external_annual_header is None:
+        if (statement.fiscal_labels and statement.external_annual_header is None
+                and statement.repaired_fiscal_focus is None):
             weekday = statement.disclosed_year_end_weekday
             prior_end = _fiscal_week_year_end(year - 1, weekday if weekday is not None else 6)
         week_count = weeks.get(year)
@@ -381,6 +385,18 @@ def _annual_facts(
                 continue
             fact.update(status="provisional",
                         unresolved_requirements=[*fact["unresolved_requirements"], "inline_xbrl_verification"])
+            # An independently valid duration is useful even when another inline check fails.
+            if statement.repaired_fiscal_focus is not None and len(value.cell.inline_facts) == 1:
+                try:
+                    start, context = _inline_period(
+                        document, value.cell.inline_facts[0].attrs, cik, end, prior_end,
+                        statement=statement, weeks=week_count,
+                    )
+                except UnsupportedLayout:
+                    pass
+                else:
+                    fact["reporting_period"]["start"] = start.isoformat()
+                    fact["locators"]["inline_context"] = context
         if (statement.table.separate_title or statement.original_dated_columns
                 or statement.fiscal_labels) and week_count is None:
             fact.update(status="provisional",
@@ -473,9 +489,20 @@ def inspect_dated_revenue(
     }
 
 
+@dataclass(frozen=True)
+class RepairedDatedColumns:
+    rows: list[list[GridCell]]
+    annual: GridCell
+    periods: dict[date, GridCell]
+    fiscal_labels: dict[date, int]
+    focus: EvidenceText
+    units: tuple[int, dict[str, int]]
+    displayed_week_cells: dict[date, GridCell]
+
+
 def inspect_original_revenue(
     document: StatementHTML, tables: list[Table], lines: list[str], source: dict[str, Any],
-    *, selected_label: tuple[int, int] | None = None,
+    *, selected_label: tuple[int, int] | None = None, repair: RepairedDatedColumns | None = None,
 ) -> dict[str, Any]:
     """Find an annual observation and verify its evidence without a reviewed reference."""
     facts: list[dict[str, Any]] = []
@@ -488,7 +515,7 @@ def inspect_original_revenue(
         table = _one(tables, "Expected one visible consolidated income statement.")
         if selected_label is None and len(document.tables) != 1:
             raise UnsupportedLayout("More than one statement table could contain consolidated revenue.")
-        rows = [row.cells for row in table_grid(table)]
+        rows = repair.rows if repair else [row.cells for row in table_grid(table)]
         if selected_label is None:
             label = _original_revenue_label(table, rows)
         else:
@@ -512,7 +539,11 @@ def inspect_original_revenue(
         external_header = None
         displayed_week_cells: dict[date, GridCell] = {}
         calendar_note = None
-        if table.separate_title:
+        if repair is not None:
+            parser_version = DATED_COLUMNS_PARSER_VERSION
+            annual, periods, fiscal_labels = repair.annual, repair.periods, repair.fiscal_labels
+            displayed_week_cells = repair.displayed_week_cells
+        elif table.separate_title:
             parser_version = TITLED_TABLE_PARSER_VERSION
             annual, periods = _titled_table_columns(headers)
         elif any(cell.cell.text.casefold() in DATED_ANNUAL_HEADERS for row in headers for cell in row):
@@ -553,7 +584,8 @@ def inspect_original_revenue(
                 or _cover(document, "documenttype") != "10-K"
                 or cover_end != current):
             requirements.append("source_identity_verification")
-        scale, unit_locator = _original_statement_scale(table, headers, annual, external_header=external_header)
+        scale, unit_locator = (repair.units if repair else
+                               _original_statement_scale(table, headers, annual, external_header=external_header))
         singular_annual_header = parser_version == DATED_COLUMNS_PARSER_VERSION and annual.cell.text.casefold() == "year ended"
         if singular_annual_header:
             policy = january_calendar_policy_notes(document, lines, after=table.position)
@@ -576,6 +608,7 @@ def inspect_original_revenue(
                                    disclosed_year_end_weekday=policy.year_end_weekday if fiscal_labels else None,
                                    calendar_starts=calendar_starts, external_annual_header=external_header,
                                    displayed_week_cells=displayed_week_cells,
+                                   repaired_fiscal_focus=repair.focus if repair else None,
                                    accepts_aggregate_revenues_tag=selected_label is not None and (
                                        external_header is not None or (
                                            parser_version == DATED_COLUMNS_PARSER_VERSION
@@ -618,11 +651,11 @@ def inspect_original_revenue(
             notes, weeks, qualified_years = policy.notes, policy.weeks, policy.qualified_years
         elif statement.original_dated_columns:
             notes, weeks, qualified_years = numbered_policy_notes(document, lines, after=table.position)
-            acquisition = acquisition_revenue_notes(document, lines, after=table.position, year=current.year)
+            acquisition = acquisition_revenue_notes(document, lines, after=table.position, year=current_year)
             if acquisition is None:
-                qualified_years.add(current.year)
+                qualified_years.add(current_year)
                 diagnostics.append({
-                    "code": "unsupported_notes", "fiscal_year": current.year,
+                    "code": "unsupported_notes", "fiscal_year": current_year,
                     "message": "The applicable acquisition disclosures could not be established.",
                 })
             else:

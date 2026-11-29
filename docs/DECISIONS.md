@@ -546,3 +546,13 @@ Count exact observations and verified facts independently. Replay the
 earlier and opened filing workflows against their retained full result
 and citation payloads.
 [Expanded extraction baseline](../artifacts/phase06/EXPANDED_EXTRACTION_BASELINE.md)
+
+### Retry extraction through original locators (#70)
+
+Run standalone extraction first and limit model input to the first stop
+and bounded excerpts from candidate statements. Resolve model coordinates
+against the original table grid. Derive fiscal labels from the displayed dates
+and the filing's fiscal year focus. Carry the original verifier's requirements
+through the retry and score exact mappings separately. Keep independently
+reviewed references in the offline scorer.
+[Local filing repair pilot](../artifacts/phase06/FILING_REPAIR.md)

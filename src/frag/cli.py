@@ -5,6 +5,7 @@ import json
 import os
 import sqlite3
 import sys
+from functools import partial
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any, Sequence
@@ -14,6 +15,8 @@ from frag.collection import (
     CollectionIndex, RecoveryBudget, ask_collection, replay_collection,
 )
 from frag.growth import calculate_growth
+from frag.filing_repair import run_filing_repair
+from frag.filing_repair_model import RUNTIME, WEIGHTS, propose_filing_locators
 from frag.local_model import propose_lookup
 from frag.lookup import ask_revenue, replay_revenue
 from frag.sec import download_microsoft_filing
@@ -93,6 +96,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     collection_replay = commands.add_parser("replay-collection", help="Reproduce a saved collection run offline")
     collection_replay.add_argument("record", type=Path)
     collection_replay.add_argument("--store", type=Path, required=True)
+    repair = commands.add_parser("repair-filing", help="Diagnose and retry extraction with local locator proposals")
+    repair.add_argument("source_id")
+    repair.add_argument("--store", type=Path, required=True)
+    repair.add_argument("--record", type=Path, required=True)
+    repair.add_argument("--runtime", type=Path, default=RUNTIME)
+    repair.add_argument("--weights", type=Path, default=WEIGHTS)
+    repair.add_argument("--port", type=int, default=18170)
+    repair_replay = commands.add_parser("replay-filing-repair", help="Compare a saved extraction repair offline")
+    repair_replay.add_argument("record", type=Path)
+    repair_replay.add_argument("--store", type=Path, required=True)
     serve = commands.add_parser("serve", help="Run the browser workspace on localhost")
     serve.add_argument("--store", type=Path, required=True)
     serve.add_argument("--assets", type=Path, default=Path("web/dist"))
@@ -146,6 +159,24 @@ def main(argv: Sequence[str] | None = None) -> int:
                 _write_validation_record(args.record, collection_record)
         elif args.command == "replay-collection":
             result = replay_collection(store, json.loads(args.record.read_text(encoding="utf-8")))
+        elif args.command == "repair-filing":
+            if args.record.exists():
+                raise SourceError("Choose a new validation record path.")
+            if not 1 <= args.port <= 65535:
+                raise SourceError("Port must be between 1 and 65535.")
+            source, original = store.inspect_with_original(args.source_id)
+            model = partial(propose_filing_locators, runtime=args.runtime, weights=args.weights, port=args.port)
+            result = run_filing_repair(original, source, model=model)
+            _write_validation_record(args.record, result)
+        elif args.command == "replay-filing-repair":
+            saved = json.loads(args.record.read_text(encoding="utf-8"))
+            if (not isinstance(saved, dict) or type(saved.get("version")) is not int
+                    or saved["version"] != 1 or not isinstance(saved.get("source_id"), str)):
+                raise SourceError("Expected a version 1 filing repair record with a preserved source ID.")
+            source, original = store.inspect_with_original(saved["source_id"])
+            result = run_filing_repair(original, source, saved=saved)
+            print(json.dumps(result, sort_keys=True))
+            return 0 if result["matched"] else 1
         else:
             from frag.web import create_app
 

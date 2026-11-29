@@ -446,3 +446,10 @@ Get-FileHash -LiteralPath $out
 ```
 
 [Development scores and expected replay hash](artifacts/phase06/REVENUE_EXTRACTION_FOLLOWUPS.md)
+
+## Phase 6 local filing repair
+
+Use `frag repair-filing` on a preserved domestic Form 10-K to capture the
+ordinary extraction stop and retry with locators proposed by the local model.
+Use `frag replay-filing-repair` to compare a saved retry against the preserved
+original. [Windows commands and pilot evidence](artifacts/phase06/FILING_REPAIR.md)

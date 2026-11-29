@@ -122,6 +122,10 @@ def extract_selection(
         {**source, "source_id": f"sha256:{inventory.original_sha256}"},
         selected_label=(label.row, label.physical_cell),
     )
+    return selection_result(selection, result)
+
+
+def selection_result(selection: Selection, result: dict[str, Any]) -> dict[str, Any]:
     observations = result["facts"]
     observed_years = {fact["reporting_period"]["fiscal_year"] for fact in observations}
     missing_observations = any(

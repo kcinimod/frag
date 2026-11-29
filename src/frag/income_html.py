@@ -182,8 +182,9 @@ class StatementHTML(HTMLParser):
             name = (attrs.get("name") or "").casefold()
             if self._cover_fact:
                 self._cover_depth += 1
-            elif name in COVER_FACTS:
-                self._cover_fact = EvidenceText(self.getpos())
+            elif name in COVER_FACTS or (self._inventory and name == "dei:documentfiscalyearfocus"):
+                self._cover_fact = (EvidenceText(self.getpos()) if name in COVER_FACTS
+                                    else InlineFact(self.getpos(), attrs=attrs))
                 self._cover_depth = 1
                 self.cover_facts.setdefault(name, []).append(self._cover_fact)
         if tag == "xbrli:unit":

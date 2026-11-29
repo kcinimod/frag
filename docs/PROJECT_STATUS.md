@@ -318,3 +318,9 @@ Phase 2 calculator and its offline results.
   filing workflow reproduces all 60 saved results and 274 local citation
   responses offline.
   [Expanded extraction baseline](../artifacts/phase06/EXPANDED_EXTRACTION_BASELINE.md)
+
+- Issue #70 retries TJX and Ross Stores on the original statement with
+  locators proposed by local Qwen3 4B. All six reviewed annual observations
+  match exactly and remain provisional. The saved runs, the conflicting
+  locator control, and the supported Microsoft control replay offline.
+  [Local filing repair pilot](../artifacts/phase06/FILING_REPAIR.md)

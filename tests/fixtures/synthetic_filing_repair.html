@@ -1,0 +1,40 @@
+<!doctype html>
+<!-- Synthetic filing repair fixture. -->
+<html><body>
+<ix:nonnumeric name="dei:DocumentType">10-K</ix:nonnumeric>
+<ix:nonnumeric name="dei:EntityRegistrantName">Example Corp</ix:nonnumeric>
+<ix:nonnumeric name="dei:EntityCentralIndexKey">0000000001</ix:nonnumeric>
+<ix:nonnumeric name="dei:DocumentPeriodEndDate">February 1, 2025</ix:nonnumeric>
+<ix:nonnumeric name="dei:DocumentFiscalYearFocus" contextref="now">2024</ix:nonnumeric>
+<xbrli:unit id="usd"><xbrli:measure>iso4217:USD</xbrli:measure></xbrli:unit>
+<xbrli:context id="now">
+  <xbrli:entity><xbrli:identifier scheme="http://www.sec.gov/CIK">0000000001</xbrli:identifier></xbrli:entity>
+  <xbrli:period><xbrli:startDate>2024-02-04</xbrli:startDate><xbrli:endDate>2025-02-01</xbrli:endDate></xbrli:period>
+</xbrli:context>
+<xbrli:context id="prior">
+  <xbrli:entity><xbrli:identifier scheme="http://www.sec.gov/CIK">0000000001</xbrli:identifier></xbrli:entity>
+  <xbrli:period><xbrli:startDate>2023-02-05</xbrli:startDate><xbrli:endDate>2024-02-03</xbrli:endDate></xbrli:period>
+</xbrli:context>
+<p>Example Corp</p>
+<p>Consolidated Statements of Operations</p>
+<p>(in millions)</p>
+<table>
+  <tr><td><!-- alternate scale --></td><td colspan="4">Fiscal years ended</td></tr>
+  <tr><td></td><td colspan="2">February 1, 2025</td><td colspan="2">February 3, 2024</td></tr>
+  <tr>
+    <td>Total Revenue</td>
+    <td>$</td>
+    <td><ix:nonfraction name="us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax" unitref="usd" contextref="now" scale="6" format="ixt:num-dot-decimal">80</ix:nonfraction></td>
+    <td>$</td>
+    <td><ix:nonfraction name="us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax" unitref="usd" contextref="prior" scale="6" format="ixt:num-dot-decimal">70</ix:nonfraction></td>
+  </tr>
+</table>
+<p>Notes to Consolidated Financial Statements</p>
+<p>1. Basis of Presentation</p>
+<p>These consolidated financial statements include our accounts and those of our subsidiaries.
+All intercompany accounts and transactions have been eliminated.
+Fiscal 2024 and fiscal 2023 were each 52-week fiscal years.</p>
+<p>2. Summary of Significant Accounting Policies</p>
+<p>(a) Revenue Recognition</p>
+<p>We recognize revenue upon transfer of control in the amount of consideration we expect to receive.</p>
+</body></html>

@@ -1,0 +1,55 @@
+{
+  "baseline": {
+    "candidates": [],
+    "diagnostics": [
+      {
+        "code": "no_candidate",
+        "message": "Rules did not find a unique consolidated revenue row."
+      }
+    ],
+    "observations": [],
+    "selected": null,
+    "stop": "no_candidate",
+    "unresolved_requirements": [
+      "no_candidate"
+    ]
+  },
+  "model_status": "proposed",
+  "ordinary_extraction": {
+    "diagnostics": [
+      {
+        "code": "unsupported_layout",
+        "message": "Expected inline cover fields for Microsoft's Form 10-K ended June 30, 2023."
+      }
+    ],
+    "facts": [],
+    "unresolved_requirements": [
+      "source_identity_verification",
+      "extraction",
+      "evidence_verification",
+      "comparison_compatibility"
+    ]
+  },
+  "original_sha256": "267a195a79d63c6dbe3763ef245baf6d0d5f0bbf825281ef4bd00dbe99c020eb",
+  "proposal": "{\"table\": 32, \"heading\": 1, \"row\": 5, \"annual\": \"a-r2c2\", \"periods\": [[\"d-r3c2\", \"v-r5c6\"], [\"d-r3c3\", \"v-r5c3\"], [\"d-r3c4\", \"v-r5c9\"]]}",
+  "retry": {
+    "locators": null,
+    "result": {
+      "diagnostics": [
+        {
+          "code": "invalid_locator",
+          "message": "A proposed value cell conflicts with its original fiscal date column."
+        }
+      ],
+      "observations": [],
+      "selected": null,
+      "stop": "invalid_locator",
+      "unresolved_requirements": [
+        "invalid_locator"
+      ]
+    },
+    "validation": "rejected"
+  },
+  "source_id": "sha256:267a195a79d63c6dbe3763ef245baf6d0d5f0bbf825281ef4bd00dbe99c020eb",
+  "version": 1
+}
