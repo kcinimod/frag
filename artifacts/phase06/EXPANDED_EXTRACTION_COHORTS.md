@@ -24,6 +24,8 @@ Periods are counted from the accession-specific start and end dates.
 The development review lists the pattern tags for each original.
 
 Selection followed the prespecified orders with no issuer replacements.
+The receipt records the local preparation timestamp and the protocol and
+selection-plan hashes captured before downloads.
 The currently mapped ExxonMobil ticker points to a later holding company.
 The development set uses the predecessor that filed the 2025 10-K and
 checks both registrants as one family. The audit found zero overlaps in
@@ -59,8 +61,8 @@ Python and the two local archives. It reads only local files.
 .venv/Scripts/python.exe artifacts/phase06/verify_expanded_extraction.py ../FRAG-SEC-Holdout-65
 ```
 
-The command checks the four disjointness identifiers, evidence-cell and
-Company Facts matches, case inventories, and both archive hashes against
-the receipt. It prints a verification summary without exposing held-out
-filing identities or expected values.
+The command checks the four disjointness identifiers, statement headings,
+fiscal headers, row labels, physical value cells, inline periods, Company
+Facts matches, case inventories, and both archive hashes against the receipt.
+Its success summary reports aggregate counts.
 [Receipt](expanded-extraction/receipt.json)

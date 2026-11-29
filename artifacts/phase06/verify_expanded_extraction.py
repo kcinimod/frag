@@ -1,11 +1,13 @@
 """Verify the #65 evidence seals from scorer custody without network access."""
 
 import argparse
-from collections import Counter
+from collections import Counter, deque
 from datetime import date
 from decimal import Decimal
 from hashlib import sha256
 from html import unescape
+from html.parser import HTMLParser
+from io import BytesIO
 import json
 from pathlib import Path
 import re
@@ -79,8 +81,8 @@ def verify_observation(
     start, end = observation["start"], observation["end"]
     days = (date.fromisoformat(end) - date.fromisoformat(start)).days + 1
     amount = Decimal(observation["raw_amount"].replace(",", "")) * observation["scale"]
-    require((days, str(int(amount)), "USD", "consolidated") == (
-        observation["days"], observation["normalized_amount"],
+    require((days, amount, "USD", "consolidated") == (
+        observation["days"], Decimal(observation["normalized_amount"]),
         observation["currency"], observation["scope"],
     ), (accession, observation["fiscal_year"], "observation"))
     prefix = original[observation["original_byte_offset"]:]
@@ -97,12 +99,111 @@ def verify_observation(
     value, closing, _ = prefix[tag.end():].partition(b"</")
     require(bool(closing) and unescape(value.decode("utf-8")).strip() == observation["raw_amount"],
             (accession, "original value-cell text"))
+    context_id = re.escape(attrs["contextref"].encode())
+    context = re.search(
+        rb"""<xbrli:context\b[^>]*\bid=["']""" + context_id + rb"""["'][^>]*>(.*?)</xbrli:context>""",
+        original, re.I | re.S,
+    )
+    require(context is not None and all(
+        f"<xbrli:{field}>{value}</xbrli:{field}>".encode() in context[1].lower()
+        for field, value in (("startdate", start), ("enddate", end))
+    ), (accession, "original context dates"))
     concept = observation["company_facts_concept"]
     corroboration = facts["facts"]["us-gaap"][concept]["units"]["USD"]
     require(any(
         (fact.get("accn"), fact.get("start"), fact["end"], fact["val"])
         == (accession, start, end, amount) for fact in corroboration
     ), (accession, concept, "SEC Company Facts corroboration"))
+
+
+class StatementTable(HTMLParser):
+    """Read the reviewed table's physical rows and cells independently of FRAG."""
+
+    def __init__(self, table_number: int) -> None:
+        super().__init__()
+        self.table_number = table_number
+        self.tables = 0
+        self.stack: list[int] = []
+        self.rows: list[list[tuple[int, list[str], dict[str, str]]]] = []
+        self.heading: deque[str] = deque(maxlen=500)
+        self.cell: tuple[int, list[str], dict[str, str]] | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "table":
+            self.tables += 1
+            self.stack.append(self.tables)
+        if not self.stack or self.stack[-1] != self.table_number:
+            return
+        if tag == "tr":
+            self.rows.append([])
+        if tag in {"td", "th"} and self.rows:
+            self.cell = (int(dict(attrs).get("colspan") or 1), [], {})
+            self.rows[-1].append(self.cell)
+        if tag == "ix:nonfraction" and self.cell is not None:
+            attributes = dict(attrs)
+            inline_id, concept = attributes.get("id"), attributes.get("name")
+            if inline_id and concept:
+                self.cell[2][inline_id] = concept
+
+    def handle_endtag(self, tag: str) -> None:
+        if self.stack and self.stack[-1] == self.table_number and tag in {"td", "th", "tr"}:
+            self.cell = None
+        if self.stack and tag == "table":
+            self.stack.pop()
+
+    def handle_data(self, data: str) -> None:
+        if self.tables < self.table_number and data.strip():
+            self.heading.append(data)
+        if self.cell is not None:
+            self.cell[1].append(data)
+
+
+def visible_text(text: str) -> str:
+    return re.sub(r"[\s\u200b]+", "", text).casefold()
+
+
+def verify_statement(original: bytes, accession: str, review: Record) -> None:
+    table = StatementTable(review["dom_table"])
+    table.feed(original.decode("utf-8-sig"))
+    row_index = review["dom_row"] - 1
+    require(0 <= row_index < len(table.rows), (accession, "statement row"))
+    preceding = "".join(table.heading) + "".join(
+        "".join(parts) for row in table.rows[:row_index] for _, parts, _ in row
+    )
+    require(visible_text(review["statement_title"]) in visible_text(preceding),
+            (accession, "statement heading"))
+    revenue_row = table.rows[row_index]
+    labels = (visible_text("".join(parts)) for _, parts, _ in revenue_row)
+    require(next((label for label in labels if label), None) == visible_text(review["row_label"]),
+            (accession, "statement row label"))
+    original_headers = {}
+    for number, row in enumerate(table.rows[:row_index], 1):
+        cells = [(visible_text("".join(parts)), span) for span, parts, _ in row]
+        if any(text for text, _ in cells):
+            original_headers[number] = cells
+    reviewed_headers = {
+        header["row"]: [(visible_text(text), span) for text, span in header["cells"]]
+        for header in review["fiscal_columns_and_leading_rows"]
+    }
+    require(original_headers == reviewed_headers, (accession, "statement header cells"))
+    observations = review["observations"]
+    concepts = {observation["inline_concept"] for observation in observations}
+    actual_ids = {inline_id for _, _, inline in revenue_row
+                  for inline_id, concept in inline.items() if concept in concepts}
+    require(actual_ids == {obs["inline_id"] for obs in observations},
+            (accession, "full annual value-cell inventory"))
+    fiscal_focus = re.search(
+        rb"""<ix:nonnumeric\b[^>]*\bname=["']dei:DocumentFiscalYearFocus["'][^>]*>(.*?)</ix:nonnumeric>""",
+        original, re.I | re.S,
+    )
+    focus = re.sub(rb"<[^>]*>", b"", fiscal_focus[1]).strip() if fiscal_focus else b""
+    require(focus.isdigit() and [obs["fiscal_year"] for obs in observations] == [
+        int(focus) - index for index in range(len(observations))
+    ], (accession, "original fiscal year inventory"))
+    for observation in observations:
+        column = observation["dom_cell"] - 1
+        require(0 <= column < len(revenue_row) and observation["inline_id"] in revenue_row[column][2],
+                (accession, "statement value cell", column + 1))
 
 
 def verify_cohort(
@@ -140,6 +241,7 @@ def verify_cohort(
                      and review["fiscal_columns_and_leading_rows"]), accession)
         require(observations[0]["end"] == source["report_end"], (accession, "current period"))
         require(len({o["dom_cell"] for o in observations}) == len(observations), accession)
+        verify_statement(original, accession, review)
         facts = load(corroboration.read(f"{accession}/companyfacts.json"))
         for observation in observations:
             verify_observation(original, facts, accession, observation)
@@ -189,12 +291,16 @@ def audit(custody: Path) -> Record:
     }
     require(not paths["held_out_inputs"].resolve().is_relative_to(PHASE.parents[1]), custody)
     require(not paths["held_out_scoring"].resolve().is_relative_to(PHASE.parents[1]), custody)
-    prior = load(paths["prior_inventory"].read_bytes())["originals"]
-    hashes = {name: digest(path.read_bytes()) for name, path in paths.items()}
-    with ZipFile(paths["development_inputs"]) as development, ZipFile(paths["held_out_inputs"]) as runner, \
-            ZipFile(paths["held_out_scoring"]) as scorer:
+    payloads = {name: path.read_bytes() for name, path in paths.items()}
+    prior = load(payloads["prior_inventory"])["originals"]
+    hashes = {name: digest(payload) for name, payload in payloads.items()}
+    with (
+        ZipFile(BytesIO(payloads["development_inputs"])) as development,
+        ZipFile(BytesIO(payloads["held_out_inputs"])) as runner,
+        ZipFile(BytesIO(payloads["held_out_scoring"])) as scorer,
+    ):
         dev_sources, dev_report = verify_cohort(
-            development, load(paths["development_review"].read_bytes()), development, "development"
+            development, load(payloads["development_review"]), development, "development"
         )
         held_sources, held_report = verify_cohort(runner, load(scorer.read("review.json")), scorer, "held_out")
         selection = scorer.read("selection.json")
