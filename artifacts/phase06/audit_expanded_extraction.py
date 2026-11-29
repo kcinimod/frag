@@ -206,16 +206,25 @@ def audit_filing(
         )
     normal_score = exact_matches(original, reviewed, normal["observations"])
     reviewed_score = exact_matches(original, reviewed, diagnostic["facts"])
-    if candidate and not inline_checks:
-        # Expanded layouts reconcile every selected cell's inline evidence before returning facts.
-        inline_checks = [
-            {
-                "fiscal_year": fact["reporting_period"]["fiscal_year"], "status": "matched",
-                "diagnostic": None, "inline_start": fact["reporting_period"]["start"],
-            }
-            for fact in diagnostic["facts"]
-            if fact["inline_xbrl"] and fact["reporting_period"]["fiscal_year"] in reviewed_score["exact_years"]
-        ]
+    inline_status = "ran" if inline_checks else "mapping_did_not_supply_verifier_inputs"
+    if candidate and not inline_checks and diagnostic["facts"]:
+        # Expanded layouts verify inline evidence as part of mapping the actual columns.
+        inline_status = "corroborated_during_mapping"
+        by_year = {fact["reporting_period"]["fiscal_year"]: fact for fact in diagnostic["facts"]}
+        for item in reviewed:
+            expected = item["observation"]
+            year = expected["fiscal_year"]
+            fact = by_year.get(year)
+            inline = fact and fact["inline_xbrl"]
+            start = fact["reporting_period"]["start"] if inline else None
+            matched = bool(inline and start == expected["start"]
+                           and fact["reporting_period"]["end"] == expected["end"]
+                           and locator_byte(original, fact["locators"]["value"]) == item["cell_byte_offset"])
+            inline_checks.append({
+                "fiscal_year": year, "status": "matched" if matched else "mismatch" if inline else "not_mapped",
+                "inline_start": start,
+                "diagnostic": None if matched else "The reviewed cell and period did not receive inline corroboration.",
+            })
     return {
         "cohort": cohort, "issuer": source["issuer"], "accession": source["accession"],
         "source_url": source["source_url"], "original_sha256": inventory.original_sha256,
@@ -232,7 +241,7 @@ def audit_filing(
         "normal": {**normal, **normal_score, "reviewed_selection_matched": normal["selected"] == selection},
         "reviewed_selection": {**diagnostic, **reviewed_score},
         "reviewed_inline_verification": {
-            "status": "ran" if inline_checks else "mapping_did_not_supply_verifier_inputs",
+            "status": inline_status,
             "observations": inline_checks,
         },
     }
@@ -288,7 +297,10 @@ def summarize(cases: list[Record]) -> Record:
             "first_stops": dict(Counter(case["first_stop"] or "none" for case in group)),
             "normal_reviewed_rows": sum(case["normal"]["reviewed_selection_matched"] for case in group),
             "reviewed_inline": {
-                "issuers_reached": sum(case["reviewed_inline_verification"]["status"] == "ran" for case in group),
+                "issuers_reached": sum(
+                    case["reviewed_inline_verification"]["status"] in {"ran", "corroborated_during_mapping"}
+                    for case in group
+                ),
                 "matched_observations": sum(
                     result["status"] == "matched" for case in group
                     for result in case["reviewed_inline_verification"]["observations"]

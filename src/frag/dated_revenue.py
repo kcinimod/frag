@@ -63,6 +63,7 @@ CONTRACT_REVENUE_CONCEPTS = {
 }
 FISCAL_DATE_CAPTION = re.compile(r"(?:for the )?(?:fiscal )?years? ended", re.I)
 MONTH_DAY_CAPTION = re.compile(r"(?:for (?:the )?)?(?:fiscal )?years? ended ([A-Za-z]+ \d{1,2}),?$", re.I)
+SUBANNUAL_CAPTION = re.compile(r"\b(?:months?|quarters?|weeks?) ended\b", re.I)
 DISPLAYED_MONEY = re.compile(
     r"(?:(?:\$|dollars)(?: and shares)? |amounts )?in (thousands|millions|billions)"
     r"|(thousands|millions|billions)(?: of dollars)?|\$([0]+)", re.I,
@@ -301,7 +302,8 @@ def _visible_fact(
     ]
     if not markers and statement.expanded_columns:
         markers = [entry for entry in rows[label.row - 1]
-                   if entry.cell.text.startswith("$") and _normalize(entry.cell.text, 1) is not None]
+                   if entry.cell.text.startswith("$") and _normalize(entry.cell.text, 1) is not None
+                   and set(entry.columns) <= set(header.columns)]
     currency_locator = markers[0].locator(table) if markers else statement.currency_declaration
     if currency_locator is None:
         raise UnsupportedLayout("The visible statement currency could not be established.")
@@ -378,7 +380,7 @@ def _verify_inline(
     if measure.text.casefold() != "iso4217:usd":
         raise UnsupportedLayout("The USD inline XBRL unit and visible statement currency could not be reconciled.")
     if statement.expanded_columns and value.cell.text.startswith("$"):
-        fact["raw_amount"] = tagged.text
+        fact["raw_amount"] = value.cell.text.removeprefix("$").lstrip()
     fact["reporting_period"]["start"] = start.isoformat()
     fact["inline_xbrl"] = {
         "fact_element_id": inline.get("id"), "concept": inline["name"],
@@ -922,8 +924,10 @@ def _expanded_annual_facts(
                  "Expected one filing fiscal year focus for the displayed columns.")
     cover_end = _original_cover_end(document)
     cik = _cover(document, "entitycentralindexkey")
+    company = _cover(document, "entityregistrantname")
+    cover_form = _cover(document, "documenttype")
     if (not isinstance(focus, InlineFact) or not FISCAL_YEAR.fullmatch(focus.text) or cover_end is None
-            or not re.fullmatch(r"[0-9]{10}", cik)):
+            or not re.fullmatch(r"[0-9]{10}", cik) or cover_form not in {"", "10-K"}):
         raise UnsupportedLayout("The filing cover does not establish the current fiscal period and issuer.")
     annual_cells = [cell for header in headers for cell in header if FISCAL_DATE_CAPTION.fullmatch(cell.cell.text)]
     prefixes: dict[date, GridCell] = {}
@@ -936,10 +940,6 @@ def _expanded_annual_facts(
         year_rows = [[cell for cell in header if cell.columns.start >= label.columns.stop
                       and FISCAL_YEAR.fullmatch(cell.cell.text)] for header in headers]
         years = _one([year_row for year_row in year_rows if year_row], "Expected one row of fiscal year labels.")
-        if any(cell not in years and (ADDITIONAL_PERIOD_LABEL.search(cell.cell.text)
-                                     or MONTH_DAY.fullmatch(cell.cell.text))
-               for header in headers for cell in header if cell.columns.start >= label.columns.stop):
-            raise UnsupportedLayout("Other period labels conflict with the displayed fiscal years.")
         date_captions = [(cell, match[1]) for header in headers for cell in header
                          if (match := MONTH_DAY_CAPTION.search(cell.cell.text))]
         if date_captions:
@@ -960,6 +960,13 @@ def _expanded_annual_facts(
             if anchor and end != _displayed_date(f"{anchor}, {year}"):
                 raise UnsupportedLayout("The shared fiscal year-end conflicts with the inline year-end.")
             periods[end] = cell
+    recognized = [annual, *periods.values(), *prefixes.values()]
+    if any(cell not in recognized and (
+        ADDITIONAL_PERIOD_LABEL.search(cell.cell.text)
+        or (MONTH_DAY.fullmatch(cell.cell.text) and cell.cell.text.split()[0].casefold() in DATE_MONTHS)
+        or FISCAL_YEAR.fullmatch(cell.cell.text) or SUBANNUAL_CAPTION.search(cell.cell.text)
+    ) for header in headers for cell in header):
+        raise UnsupportedLayout("Other period labels conflict with the displayed fiscal years.")
     ends = sorted(periods)
     if (len(ends) < 2 or ends[-1] != cover_end
             or any((end - prior).days not in {364, 365, 366, 371} for prior, end in zip(ends, ends[1:]))):
@@ -989,11 +996,15 @@ def _expanded_annual_facts(
                 if end in week_cells:
                     raise UnsupportedLayout("More than one week count is displayed for a fiscal period.")
                 week_cells[end] = cell
+    requirements = ["statement_issuer_verification", "fiscal_calendar_verification", "applicable_notes"]
+    if not company or not cover_form:
+        requirements.append("source_identity_verification")
+    requirements.extend(_shared_source_requirements(source, company, cik, cover_end))
     base = {
-        "source_id": source["source_id"], "company": _cover(document, "entityregistrantname") or None,
+        "source_id": source["source_id"], "company": company or None,
         "filing_date": source["filing_date"], "parser_version": DATED_COLUMNS_PARSER_VERSION,
         "evidence_version": SHARED_YEAR_EVIDENCE_VERSION, "applicable_notes": [], "status": "provisional",
-        "unresolved_requirements": ["statement_issuer_verification", "fiscal_calendar_verification", "applicable_notes"],
+        "unresolved_requirements": requirements,
         "parent_table_id": f'{source["source_id"]}#table-{table.number}',
     }
     facts = []

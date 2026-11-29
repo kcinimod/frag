@@ -95,9 +95,12 @@ def test_rules_recognize_statement_heading_before_separate_units() -> None:
     assert result["selected"] == {"table_id": "table-1", "row_id": "table-1/row-2"}
 
 
-@pytest.mark.parametrize("conflict", [None, "date", "week count", "scale", "duplicate year", "focus"])
+@pytest.mark.parametrize("conflict", [
+    None, "date", "week count", "scale", "duplicate year", "fiscal label", "quarter", "focus", "form", "currency",
+])
 def test_fiscal_dates_map_to_physical_revenue_cells(conflict: str | None) -> None:
     original = b"""
+    <ix:nonNumeric name="dei:DocumentType">FORM</ix:nonNumeric>
     <ix:nonNumeric name="dei:EntityCentralIndexKey">0000000001</ix:nonNumeric>
     <ix:nonNumeric name="dei:DocumentPeriodEndDate">2025-02-01</ix:nonNumeric>
     <ix:nonNumeric name="dei:DocumentFiscalYearFocus" contextRef="current">FOCUS</ix:nonNumeric>
@@ -124,12 +127,21 @@ def test_fiscal_dates_map_to_physical_revenue_cells(conflict: str | None) -> Non
       contextRef="prior" unitRef="usd" format="ixt:num-dot-decimal" scale="6">15</ix:nonFraction></td></tr>
     </table>
     """
-    duplicate = b'<tr><td></td><td colspan="2">2024</td><td colspan="2">2023</td></tr>'
+    competing_header = {
+        "duplicate year": b'<tr><td></td><td colspan="2">2024</td><td colspan="2">2023</td></tr>',
+        "fiscal label": b'<tr><td></td><td colspan="2">FY 2001</td><td colspan="2">FY 2000</td></tr>',
+        "quarter": b'<tr><td></td><td colspan="4">Three Months Ended</td></tr>',
+    }
     original = (original.replace(b"END", b"2025-02-02" if conflict == "date" else b"2025-02-01")
                 .replace(b"WEEKS", b"52" if conflict == "week count" else b"53")
                 .replace(b"SCALE", b"3" if conflict == "scale" else b"6")
                 .replace(b"FOCUS", b"2022" if conflict == "focus" else b"2024")
-                .replace(b"DUPLICATE", duplicate if conflict == "duplicate year" else b""))
+                .replace(b"FORM", b"20-F" if conflict == "form" else b"10-K")
+                .replace(b"DUPLICATE", competing_header.get(conflict or "", b"")))
+    if conflict == "currency":
+        original = original.replace(b"<td>Net sales</td><td>$</td>", b"<td>Net sales</td><td></td>").replace(
+            b"<td>$</td><td><ix:nonFraction name=", b"<td></td><td>$<ix:nonFraction name=",
+        )
     result = run_rules(filing_inventory(original), SYNTHETIC_SOURCE)
     if conflict:
         assert result["stop"] == "extraction_gap"
