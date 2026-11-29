@@ -300,8 +300,11 @@ def run_filing_repair(
     candidates = [] if skip else list(islice(_candidates(inventory), MAX_CANDIDATES + 1))
     evidence = None
     if 0 < len(candidates) <= MAX_CANDIDATES:
-        candidate_input = json.dumps({"diagnostics": baseline["diagnostics"],
-                                      "candidates": [candidate.excerpt() for candidate in candidates]})
+        candidate_input = json.dumps({
+            "stop": baseline["stop"],
+            "diagnostics": baseline["diagnostics"],
+            "candidates": [candidate.excerpt() for candidate in candidates],
+        })
         if len(candidate_input) <= MAX_PROMPT_CHARS:
             evidence = candidate_input
     evidence_ms = elapsed(start)

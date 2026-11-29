@@ -27,7 +27,7 @@
     ]
   },
   "ross": {
-    "baseline_stop": "extraction_gap",
+    "baseline_stop": "verification_gap",
     "diagnostics": [
       {
         "code": "unsupported_notes",
@@ -44,8 +44,8 @@
       2023,
       2022
     ],
-    "model_generation_ms": 7350.595,
-    "model_startup_ms": 3762.95,
+    "model_generation_ms": 7191.532,
+    "model_startup_ms": 3480.134,
     "replay_exact": true,
     "retry_stop": "verification_gap",
     "reviewed_years": [
@@ -54,10 +54,10 @@
       2024
     ],
     "timings_ms": {
-      "baseline": 95.129,
-      "evidence": 5.004,
-      "model": 13350.133,
-      "retry": 5.636
+      "baseline": 96.446,
+      "evidence": 6.408,
+      "model": 12892.895,
+      "retry": 4.301
     },
     "unresolved_requirements": [
       "statement_issuer_verification",
@@ -70,7 +70,7 @@
     "verified_years": []
   },
   "tjx": {
-    "baseline_stop": "no_candidate",
+    "baseline_stop": "verification_gap",
     "diagnostics": [
       {
         "code": "unsupported_notes",
@@ -102,8 +102,8 @@
       2024,
       2023
     ],
-    "model_generation_ms": 6557.706,
-    "model_startup_ms": 3288.646,
+    "model_generation_ms": 7248.556,
+    "model_startup_ms": 3913.506,
     "replay_exact": true,
     "retry_stop": "verification_gap",
     "reviewed_years": [
@@ -112,10 +112,10 @@
       2025
     ],
     "timings_ms": {
-      "baseline": 142.602,
-      "evidence": 4.675,
-      "model": 13555.922,
-      "retry": 6.464
+      "baseline": 137.586,
+      "evidence": 6.329,
+      "model": 14980.577,
+      "retry": 5.83
     },
     "unresolved_requirements": [
       "supplied_company_conflict",

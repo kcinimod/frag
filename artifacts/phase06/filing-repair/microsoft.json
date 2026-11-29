@@ -358,9 +358,9 @@
   "model_error": null,
   "model_input": null,
   "timings_ms": {
-    "baseline": 474.307,
+    "baseline": 467.221,
     "evidence": 0.001,
     "model": null,
-    "retry": 0.003
+    "retry": 0.002
   }
 }

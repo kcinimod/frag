@@ -66,10 +66,9 @@ def test_cli_replays_saved_locators_with_sockets_blocked(
     monkeypatch.setattr(socket, "socket", forbid_socket)
     record = RECORDS / f"{name}.json"
     saved = json.loads(record.read_bytes())
-    # Exact replay reports the intentional change to the rules-only baseline.
-    assert main(["replay-filing-repair", str(record), "--store", str(tmp_path)]) == 1
+    assert main(["replay-filing-repair", str(record), "--store", str(tmp_path)]) == 0
     result = json.loads(capsys.readouterr().out)
-    assert not result["matched"]
+    assert result["matched"]
     assert result["baseline"]["stop"] == "verification_gap"
     assert result["ordinary_extraction"] == saved["ordinary_extraction"]
     retry = result["retry"]
@@ -117,8 +116,10 @@ def test_cli_verifies_consistent_original_evidence_and_rejects_conflicting_units
         original, provenance="local_original",
         metadata=SourceMetadata(company="Example Corp", form="10-K", filing_date="2025-02-15"),
     )
+    expected_stop = "extraction_gap" if conflicting_scale else "verification_gap"
 
     def propose(evidence: str, **options: Any) -> tuple[str, dict[str, Any]]:
+        assert json.loads(evidence)["stop"] == expected_stop
         return json.dumps({
             "table": 1, "heading": 1, "row": 3, "annual": "a-r1c2",
             "periods": [["d-r2c2", "v-r3c3"], ["d-r2c3", "v-r3c5"]],
@@ -128,7 +129,7 @@ def test_cli_verifies_consistent_original_evidence_and_rejects_conflicting_units
     record = tmp_path / "repair.json"
     assert main(["repair-filing", source["source_id"], "--store", str(tmp_path), "--record", str(record)]) == 0
     result = json.loads(capsys.readouterr().out)
-    assert result["baseline"]["stop"] == ("extraction_gap" if conflicting_scale else "verification_gap")
+    assert result["baseline"]["stop"] == expected_stop
     retry = result["retry"]
     facts = retry["result"]["observations"]
     if conflicting_scale:

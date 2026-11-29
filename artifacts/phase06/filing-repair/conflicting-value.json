@@ -1,17 +1,362 @@
 {
   "baseline": {
-    "candidates": [],
-    "diagnostics": [
+    "candidates": [
       {
-        "code": "no_candidate",
-        "message": "Rules did not find a unique consolidated revenue row."
+        "row_id": "table-32/row-5",
+        "table_id": "table-32"
       }
     ],
-    "observations": [],
-    "selected": null,
-    "stop": "no_candidate",
+    "diagnostics": [],
+    "evidence_version": "original-revenue-evidence-v1",
+    "observations": [
+      {
+        "applicable_notes": [],
+        "basis": "as_reported_in_filing",
+        "company": "The TJX Companies, Inc.",
+        "comparative": true,
+        "currency": "USD",
+        "evidence_version": "original-revenue-evidence-v1",
+        "fact_id": "fact:a441fa2b7dcc4b6e47da6343e5e10eacae4d1219cbf1f5f64ead3cbf25446c6e",
+        "filing_date": "2025-04-02",
+        "inline_xbrl": {
+          "concept": "us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax",
+          "context_id": "c-13",
+          "fact_element_id": "f-74",
+          "unit_id": "usd"
+        },
+        "locators": {
+          "annual_header": {
+            "cell": 2,
+            "character": 1001055,
+            "column": 4,
+            "line": 8,
+            "row": 2,
+            "table": 32
+          },
+          "currency_measure": {
+            "character": 1949,
+            "line": 8
+          },
+          "currency_symbol": {
+            "cell": 8,
+            "character": 1004553,
+            "column": 10,
+            "line": 8,
+            "row": 5,
+            "table": 32
+          },
+          "fiscal_year_focus": {
+            "character": 202,
+            "line": 8
+          },
+          "inline_context": {
+            "character": 7420,
+            "line": 8
+          },
+          "inline_fact": {
+            "character": 1004987,
+            "line": 8
+          },
+          "metric_label": {
+            "cell": 1,
+            "character": 1002564,
+            "column": 1,
+            "line": 8,
+            "row": 5,
+            "table": 32
+          },
+          "statement_heading": {
+            "character": 999857,
+            "line": 8
+          },
+          "table": {
+            "character": 1000408,
+            "line": 8,
+            "table": 32
+          },
+          "unit_header": {
+            "character": 1000051,
+            "line": 8
+          },
+          "value": {
+            "cell": 9,
+            "character": 1004780,
+            "column": 11,
+            "line": 8,
+            "row": 5,
+            "table": 32
+          },
+          "year_header": {
+            "cell": 4,
+            "character": 1001845,
+            "column": 10,
+            "line": 8,
+            "row": 3,
+            "table": 32
+          }
+        },
+        "metric": "reported_consolidated_revenue",
+        "metric_label": "Net sales",
+        "normalized_amount": "49936000000",
+        "parent_table_id": "sha256:267a195a79d63c6dbe3763ef245baf6d0d5f0bbf825281ef4bd00dbe99c020eb#table-32",
+        "parser_version": "dated-columns-revenue-v1",
+        "raw_amount": "49,936",
+        "reporting_period": {
+          "end": "2023-01-28",
+          "fiscal_year": 2023,
+          "kind": "annual",
+          "start": "2022-01-30"
+        },
+        "scale": 1000000,
+        "scope": "consolidated",
+        "source_id": "sha256:267a195a79d63c6dbe3763ef245baf6d0d5f0bbf825281ef4bd00dbe99c020eb",
+        "status": "provisional",
+        "unresolved_requirements": [
+          "statement_issuer_verification",
+          "fiscal_calendar_verification",
+          "applicable_notes",
+          "supplied_company_conflict"
+        ]
+      },
+      {
+        "applicable_notes": [],
+        "basis": "as_reported_in_filing",
+        "company": "The TJX Companies, Inc.",
+        "comparative": true,
+        "currency": "USD",
+        "evidence_version": "original-revenue-evidence-v1",
+        "fact_id": "fact:69ca9f4bfb90134f022d5297f1c250b4f80a2e0c5b17d88d1d88e4c27b34a519",
+        "filing_date": "2025-04-02",
+        "inline_xbrl": {
+          "concept": "us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax",
+          "context_id": "c-12",
+          "fact_element_id": "f-73",
+          "unit_id": "usd"
+        },
+        "locators": {
+          "annual_header": {
+            "cell": 2,
+            "character": 1001055,
+            "column": 4,
+            "line": 8,
+            "row": 2,
+            "table": 32
+          },
+          "currency_measure": {
+            "character": 1949,
+            "line": 8
+          },
+          "currency_symbol": {
+            "cell": 5,
+            "character": 1003677,
+            "column": 7,
+            "line": 8,
+            "row": 5,
+            "table": 32
+          },
+          "fiscal_year_focus": {
+            "character": 202,
+            "line": 8
+          },
+          "inline_context": {
+            "character": 7156,
+            "line": 8
+          },
+          "inline_fact": {
+            "character": 1004111,
+            "line": 8
+          },
+          "metric_label": {
+            "cell": 1,
+            "character": 1002564,
+            "column": 1,
+            "line": 8,
+            "row": 5,
+            "table": 32
+          },
+          "statement_heading": {
+            "character": 999857,
+            "line": 8
+          },
+          "table": {
+            "character": 1000408,
+            "line": 8,
+            "table": 32
+          },
+          "unit_header": {
+            "character": 1000051,
+            "line": 8
+          },
+          "value": {
+            "cell": 6,
+            "character": 1003904,
+            "column": 8,
+            "line": 8,
+            "row": 5,
+            "table": 32
+          },
+          "week_count": {
+            "cell": 3,
+            "character": 1002245,
+            "column": 7,
+            "line": 8,
+            "row": 4,
+            "table": 32
+          },
+          "year_header": {
+            "cell": 3,
+            "character": 1001587,
+            "column": 7,
+            "line": 8,
+            "row": 3,
+            "table": 32
+          }
+        },
+        "metric": "reported_consolidated_revenue",
+        "metric_label": "Net sales",
+        "normalized_amount": "54217000000",
+        "parent_table_id": "sha256:267a195a79d63c6dbe3763ef245baf6d0d5f0bbf825281ef4bd00dbe99c020eb#table-32",
+        "parser_version": "dated-columns-revenue-v1",
+        "raw_amount": "54,217",
+        "reporting_period": {
+          "end": "2024-02-03",
+          "fiscal_year": 2024,
+          "kind": "annual",
+          "start": "2023-01-29"
+        },
+        "scale": 1000000,
+        "scope": "consolidated",
+        "source_id": "sha256:267a195a79d63c6dbe3763ef245baf6d0d5f0bbf825281ef4bd00dbe99c020eb",
+        "status": "provisional",
+        "unresolved_requirements": [
+          "statement_issuer_verification",
+          "fiscal_calendar_verification",
+          "applicable_notes",
+          "supplied_company_conflict"
+        ]
+      },
+      {
+        "applicable_notes": [],
+        "basis": "as_reported_in_filing",
+        "company": "The TJX Companies, Inc.",
+        "comparative": false,
+        "currency": "USD",
+        "evidence_version": "original-revenue-evidence-v1",
+        "fact_id": "fact:1347d23c5c64f6f8a3127eec2c5ddaa50aa93bb944b045046154d412625df7dd",
+        "filing_date": "2025-04-02",
+        "inline_xbrl": {
+          "concept": "us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax",
+          "context_id": "c-1",
+          "fact_element_id": "f-72",
+          "unit_id": "usd"
+        },
+        "locators": {
+          "annual_header": {
+            "cell": 2,
+            "character": 1001055,
+            "column": 4,
+            "line": 8,
+            "row": 2,
+            "table": 32
+          },
+          "currency_measure": {
+            "character": 1949,
+            "line": 8
+          },
+          "currency_symbol": {
+            "cell": 2,
+            "character": 1002802,
+            "column": 4,
+            "line": 8,
+            "row": 5,
+            "table": 32
+          },
+          "fiscal_year_focus": {
+            "character": 202,
+            "line": 8
+          },
+          "inline_context": {
+            "character": 3257,
+            "line": 8
+          },
+          "inline_fact": {
+            "character": 1003236,
+            "line": 8
+          },
+          "metric_label": {
+            "cell": 1,
+            "character": 1002564,
+            "column": 1,
+            "line": 8,
+            "row": 5,
+            "table": 32
+          },
+          "statement_heading": {
+            "character": 999857,
+            "line": 8
+          },
+          "table": {
+            "character": 1000408,
+            "line": 8,
+            "table": 32
+          },
+          "unit_header": {
+            "character": 1000051,
+            "line": 8
+          },
+          "value": {
+            "cell": 3,
+            "character": 1003029,
+            "column": 5,
+            "line": 8,
+            "row": 5,
+            "table": 32
+          },
+          "year_header": {
+            "cell": 2,
+            "character": 1001329,
+            "column": 4,
+            "line": 8,
+            "row": 3,
+            "table": 32
+          }
+        },
+        "metric": "reported_consolidated_revenue",
+        "metric_label": "Net sales",
+        "normalized_amount": "56360000000",
+        "parent_table_id": "sha256:267a195a79d63c6dbe3763ef245baf6d0d5f0bbf825281ef4bd00dbe99c020eb#table-32",
+        "parser_version": "dated-columns-revenue-v1",
+        "raw_amount": "56,360",
+        "reporting_period": {
+          "end": "2025-02-01",
+          "fiscal_year": 2025,
+          "kind": "annual",
+          "start": "2024-02-04"
+        },
+        "scale": 1000000,
+        "scope": "consolidated",
+        "source_id": "sha256:267a195a79d63c6dbe3763ef245baf6d0d5f0bbf825281ef4bd00dbe99c020eb",
+        "status": "provisional",
+        "unresolved_requirements": [
+          "statement_issuer_verification",
+          "fiscal_calendar_verification",
+          "applicable_notes",
+          "supplied_company_conflict"
+        ]
+      }
+    ],
+    "parser_version": "dated-columns-revenue-v1",
+    "selected": {
+      "row_id": "table-32/row-5",
+      "table_id": "table-32"
+    },
+    "stop": "verification_gap",
     "unresolved_requirements": [
-      "no_candidate"
+      "statement_issuer_verification",
+      "fiscal_calendar_verification",
+      "applicable_notes",
+      "supplied_company_conflict",
+      "comparison_compatibility"
     ]
   },
   "model_status": "proposed",

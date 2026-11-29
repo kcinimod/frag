@@ -1,11 +1,12 @@
 # Local filing repair pilot
 
 Issue #70 runs the standalone extractor on a preserved domestic Form 10-K.
-When extraction stops on an eligible layout, the CLI gives a local model the
-diagnostic and excerpts of candidate statements. The model returns original
-cell IDs. The retry checks that each proposed value belongs to its displayed
-date column and resolves the fiscal labels, currency, and scale from the
-filing. The original verifier still checks the observations and disclosures.
+When extraction stops on an eligible layout, the CLI gives a local model
+the first stop, any diagnostics, and excerpts of candidate statements.
+The model returns original cell IDs. The retry checks each proposed value
+against its displayed date column and resolves the fiscal labels, currency,
+and scale from the filing. The original verifier checks the observations and
+disclosures.
 
 The pilot covers a shared annual label above full-date columns. The stored
 facts and ordinary extraction remain available through the source store. The
@@ -13,20 +14,24 @@ repair result lives in the run record.
 
 | Filing | Standalone first stop | Exact mappings | Verified facts | Local model call | Generation |
 | --- | --- | ---: | ---: | ---: | ---: |
-| TJX | `no_candidate` | 3/3 (FY2023–2025) | 0/3 | 13.56 s | 6.56 s |
-| Ross Stores | `extraction_gap` | 3/3 (FY2022–2024) | 0/3 | 13.35 s | 7.35 s |
+| TJX | `verification_gap` | 3/3 (FY2023–2025) | 0/3 | 14.98 s | 7.25 s |
+| Ross Stores | `verification_gap` | 3/3 (FY2022–2024) | 0/3 | 12.89 s | 7.19 s |
 
-TJX stopped at statement recognition. Ross stopped while mapping fiscal
-headers after selecting the statement and sales row.
+The initial pilot at `9a21d3f` stopped at statement recognition for TJX and
+at fiscal period mapping for Ross Stores. With the #67 extraction rules,
+the baseline already maps the three annual observations for each issuer and
+stops at verification without a diagnostic message. The fresh local retries
+also reach `verification_gap` and report the evidence gaps below.
 
 The local model call includes digest checks, server startup, and generation.
 The independent score checks physical value cells, fiscal years, reporting
 start and end dates, raw and normalized amounts, currency, scale, and scope
-against the #66 review. TJX has open company, inline XBRL concept, fiscal
-calendar, and applicable-notes checks. Ross has open statement issuer,
-fiscal calendar, and applicable-notes checks. The conflicting value control
-returns `invalid_locator` and zero observations. Microsoft retains verified
-FY2022 and FY2023 observations from ordinary extraction and skips inference.
+against the #66 review. The TJX retry reports a supplied company conflict and
+open inline XBRL concept, fiscal calendar, and applicable-notes checks. The
+Ross Stores retry reports open statement issuer, fiscal calendar, and
+applicable-notes checks. The conflicting value control returns
+`invalid_locator` and zero observations. Microsoft retains verified FY2022
+and FY2023 observations from ordinary extraction and skips inference.
 [Independent score and remaining stops](filing-repair/score.json)
 
 ## Windows PowerShell
