@@ -28,3 +28,4 @@ artifacts/phase06/revenue-selection-acceptance/SHA256SUMS -text diff
 artifacts/phase06/revenue-extraction-fresh/*.json -text diff
 artifacts/phase06/EXPANDED_EXTRACTION_PROTOCOL.md -text diff
 artifacts/phase06/expanded-extraction/*.json -text diff
+artifacts/phase06/expanded-extraction/holdout/*.json -text diff

@@ -564,3 +564,12 @@ and the filing's fiscal year focus. Carry the original verifier's requirements
 through the retry and score exact mappings separately. Keep independently
 reviewed references in the offline scorer.
 [Local filing repair pilot](../artifacts/phase06/FILING_REPAIR.md)
+
+### Defer browser and CLI integration after the expanded holdout (#68)
+
+The frozen candidate matched all reviewed annual cells and reporting
+periods for seven of the required eleven issuers. It issued zero incorrect
+numeric answers but grounded zero of four absent-period controls.
+Publish the exact mappings, lookup outcomes, and offline replay for both
+revisions. Defer browser and CLI integration at this checkpoint.
+[Expanded extraction decision](../artifacts/phase06/EXPANDED_EXTRACTION_HOLDOUT.md)

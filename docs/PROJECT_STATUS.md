@@ -1,5 +1,13 @@
 # Project status
 
+Issue #68 reproduced the frozen expanded holdout offline. The candidate
+matched 21 of 36 reviewed observations across seven complete issuers,
+up from six observations across two issuers. The candidate issued zero
+incorrect numeric answers and grounded zero of four absent-period
+controls. The checkpoint missed and browser and CLI integration stays
+deferred.
+[Holdout results and offline replay](../artifacts/phase06/EXPANDED_EXTRACTION_HOLDOUT.md)
+
 Issue #67 matched 48 of 48 reviewed annual revenue observations across
 the expanded development cohort, up from 9 of 48. All 48 remain provisional.
 The candidate revision is recorded for the separate held-out evaluation.

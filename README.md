@@ -447,6 +447,29 @@ Get-FileHash -LiteralPath $out
 
 [Development scores and expected replay hash](artifacts/phase06/REVENUE_EXTRACTION_FOLLOWUPS.md)
 
+## Phase 6 expanded extraction holdout replay
+
+Run in Windows PowerShell from the repository root with the project Python
+environment and the sealed #65 runner and scorer archives in custody.
+
+```powershell
+$holdout = 'artifacts/phase06/expanded_extraction_holdout.py'
+$freeze = 'artifacts/phase06/expanded-extraction/holdout-freeze.json'
+$published = 'artifacts/phase06/expanded-extraction/holdout'
+New-Item -ItemType Directory -Force build | Out-Null
+$replay = "build/issue68-replay-$([guid]::NewGuid().ToString('N'))"
+.venv/Scripts/python.exe $holdout run $freeze ../FRAG-SEC-Holdout-65 $replay
+if ($LASTEXITCODE -ne 0) { throw 'Holdout replay failed.' }
+foreach ($name in 'run.json.gz', 'score.json') {
+    if ((Get-FileHash "$replay/$name").Hash -ne (Get-FileHash "$published/$name").Hash) {
+        throw "Holdout replay differs for $name."
+    }
+    Get-FileHash "$replay/$name"
+}
+```
+
+[Checkpoint decision and per-issuer results](artifacts/phase06/EXPANDED_EXTRACTION_HOLDOUT.md)
+
 ## Phase 6 local filing repair
 
 Use `frag repair-filing` on a preserved domestic Form 10-K to capture the
