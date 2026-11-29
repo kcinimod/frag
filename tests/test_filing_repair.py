@@ -49,14 +49,14 @@ def test_replay_rejects_an_original_other_than_the_saved_filing(
     assert "original hash" in error["error"]
 
 
-@pytest.mark.parametrize(("cik", "name", "first_stop", "years"), [
-    ("0000109198", "tjx", "no_candidate", [2023, 2024, 2025]),
-    ("0000745732", "ross", "extraction_gap", [2022, 2023, 2024]),
-    ("0000109198", "conflicting-value", "no_candidate", []),
+@pytest.mark.parametrize(("cik", "name", "years"), [
+    ("0000109198", "tjx", [2023, 2024, 2025]),
+    ("0000745732", "ross", [2022, 2023, 2024]),
+    ("0000109198", "conflicting-value", []),
 ])
 def test_cli_replays_saved_locators_with_sockets_blocked(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch,
-    cik: str, name: str, first_stop: str, years: list[int],
+    cik: str, name: str, years: list[int],
 ) -> None:
     preserve_development(tmp_path, cik)
 
@@ -64,11 +64,16 @@ def test_cli_replays_saved_locators_with_sockets_blocked(
         raise AssertionError("Offline filing replay tried to open a socket.")
 
     monkeypatch.setattr(socket, "socket", forbid_socket)
-    assert main(["replay-filing-repair", str(RECORDS / f"{name}.json"), "--store", str(tmp_path)]) == 0
+    record = RECORDS / f"{name}.json"
+    saved = json.loads(record.read_bytes())
+    # Exact replay reports the intentional change to the rules-only baseline.
+    assert main(["replay-filing-repair", str(record), "--store", str(tmp_path)]) == 1
     result = json.loads(capsys.readouterr().out)
-    assert result["matched"]
-    assert result["baseline"]["stop"] == first_stop
+    assert not result["matched"]
+    assert result["baseline"]["stop"] == "verification_gap"
+    assert result["ordinary_extraction"] == saved["ordinary_extraction"]
     retry = result["retry"]
+    assert retry == saved["retry"]
     if not years:
         assert retry["validation"] == "rejected"
         assert retry["result"]["stop"] == "invalid_locator"
@@ -123,7 +128,7 @@ def test_cli_verifies_consistent_original_evidence_and_rejects_conflicting_units
     record = tmp_path / "repair.json"
     assert main(["repair-filing", source["source_id"], "--store", str(tmp_path), "--record", str(record)]) == 0
     result = json.loads(capsys.readouterr().out)
-    assert result["baseline"]["stop"] == "extraction_gap"
+    assert result["baseline"]["stop"] == ("extraction_gap" if conflicting_scale else "verification_gap")
     retry = result["retry"]
     facts = retry["result"]["observations"]
     if conflicting_scale:

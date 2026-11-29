@@ -3,24 +3,32 @@
 from dataclasses import asdict, dataclass, replace
 from collections.abc import Iterator
 from datetime import date
+from decimal import Decimal
 from hashlib import sha256
 import re
 from typing import Any
 
-from frag.dated_revenue import SHARED_REVENUE_LABELS, TOTAL_REVENUE_NOTE, inspect_original_revenue
+from frag.dated_revenue import (
+    CONTRACT_REVENUE_CONCEPTS, SHARED_REVENUE_LABELS, TOTAL_REVENUE_NOTE, displayed_money_scale,
+    inspect_original_revenue,
+)
 from frag.income_html import (
     Cell, EvidenceText, GridRow, StatementHTML, Table, UnsupportedLayout,
     is_statement_heading, table_grid,
 )
-from frag.revenue import REVENUE_CONCEPT, _normalize
+from frag.revenue import _normalize
 
 REVENUE_LABELS = SHARED_REVENUE_LABELS | {"net revenue", "net revenues", "net sales"}
-AMOUNT = re.compile(r"[0-9][0-9,]*(?:\.[0-9]+)?")
 OPERATING_REVENUE_TOTAL = re.compile(r"total operating revenues?")
 COMPONENT_LABEL = re.compile(r"\b(?:subtotals?|segments?|divisions?)\b", re.I)
+REVENUE_WORD = re.compile(r"\b(?:sales|revenues?)\b")
 STATEMENT_CONTEXT = re.compile(
     r"^(?:\((?:in|dollars in|amounts in)\s|(?:for the )?(?:fiscal )?years? ended\b)"
-    r"|\b(?:inc\.?|corp\.?|corporation|company)(?: and subsidiaries)?$", re.I,
+    r"|\b(?:inc\.?|corp\.?|corporation|company)(?: and (?:subsidiaries|subsidiary companies))?$", re.I,
+)
+STATEMENT_TITLE = re.compile(
+    r"consolidated (?:statements? of (?:income|earnings|operations)|income statements?|results of operations)",
+    re.I,
 )
 
 
@@ -60,6 +68,12 @@ def filing_inventory(original: bytes) -> FilingInventory:
     document = StatementHTML(inventory=True)
     document.feed(html)
     document.close()
+    for previous, table in zip(document.visible_tables, document.visible_tables[1:]):
+        if not previous.complete or previous.nested or previous.number + 1 != table.number or table.nearby:
+            continue
+        cells = [cell for row in previous.rows for cell in row if cell.text]
+        if len(cells) == 1 and _consolidated_heading(cells[0].text):
+            table.preceding_title = cells[0]
     return FilingInventory(sha256(original).hexdigest(), document, html.split("\n"))
 
 
@@ -164,22 +178,38 @@ def _statement_heading(table: Table) -> EvidenceText | None:
         return table.caption if _consolidated_heading(table.caption.text) else None
     if table.embedded_heading:
         return table.heading
-    first_cell = next((cell for row in table.rows for cell in row if cell.text), None)
-    for heading in (table.heading, first_cell):
-        if heading and _consolidated_heading(heading.text):
-            return heading
+    if table.heading and _consolidated_heading(table.heading.text):
+        return table.heading
+    for row in table.rows:
+        for cell in row:
+            if _consolidated_heading(cell.text):
+                return cell
+        if any(re.search(r"\d", cell.text) for cell in row if not re.fullmatch(r"statement \d+", cell.text, re.I)):
+            break
     for block in reversed(table.nearby):
         if _consolidated_heading(block.text):
             return block
-        if not STATEMENT_CONTEXT.search(block.text):
+        if not STATEMENT_CONTEXT.search(block.text) and displayed_money_scale(block.text) is None:
             break
-    return None
+    return table.preceding_title
 
 
 def _consolidated_heading(text: str) -> bool:
-    return is_statement_heading(text, allow_short_income_heading=False) or text.casefold() in {
-        "consolidated income statement", "consolidated income statements",
-    }
+    if is_statement_heading(text, allow_short_income_heading=False):
+        return True
+    title = STATEMENT_TITLE.search(text)
+    if title is None:
+        return False
+    prefix, suffix = text[:title.start()].strip(), text[title.end():].strip()
+    if prefix and not (STATEMENT_CONTEXT.search(prefix) or prefix.casefold().endswith(" and subsidiaries")):
+        return False
+    if not suffix:
+        return True
+    units = re.fullmatch(r"(\([^()]+\))(?:\s*\(note \d+\))?", suffix, re.I)
+    return bool(
+        (units and displayed_money_scale(units[1]) is not None)
+        or re.fullmatch(r"for the years? ended [A-Za-z]+ \d{1,2},?", suffix, re.I)
+    )
 
 
 def _supports_consolidated_total(document: StatementHTML, table: Table, selected_row: int) -> bool:
@@ -193,6 +223,7 @@ def _supports_consolidated_total(document: StatementHTML, table: Table, selected
             continue
         label = texts[0].casefold()
         if (TOTAL_REVENUE_NOTE.fullmatch(label) or OPERATING_REVENUE_TOTAL.fullmatch(label)
+                or _corroborated_total(document, table, row_number, label)
                 or (label in REVENUE_LABELS and label.startswith("total "))):
             totals.append(row_number)
         elif label in REVENUE_LABELS or _tagged_annual_revenue(document, row):
@@ -204,12 +235,14 @@ def _revenue_rows(document: StatementHTML, table: Table) -> dict[int, bool]:
     candidates = {}
     for row_number, row in enumerate(table.rows, 1):
         texts = [cell.text for cell in row if cell.text]
-        if (not texts or sum(AMOUNT.fullmatch(text) is not None for text in texts[1:]) < 2
+        if (not texts or sum(_normalize(text, 1) is not None for text in texts[1:]) < 2
                 or _has_dimensioned_context(document, row)):
             continue
         label = texts[0].casefold()
         if label in REVENUE_LABELS or TOTAL_REVENUE_NOTE.fullmatch(label):
             candidates[row_number] = label.startswith("total ")
+        elif _corroborated_total(document, table, row_number, label):
+            candidates[row_number] = True
         elif _tagged_annual_revenue(document, row):
             candidates[row_number] = False
     return candidates
@@ -220,7 +253,54 @@ def _has_dimensioned_context(document: StatementHTML, row: list[Cell]) -> bool:
                for context in document.contexts.get(fact.attrs.get("contextref") or "", []))
 
 
-def _tagged_annual_revenue(document: StatementHTML, row: list[Cell]) -> bool:
+def _inline_amount_cells(row: list[Cell]) -> list[Cell]:
+    return [cell for cell in row[1:] if cell.inline_facts and _normalize(cell.text, 1) is not None]
+
+
+def _corroborated_total(document: StatementHTML, table: Table, row_number: int, label: str) -> bool:
+    row = table.rows[row_number - 1]
+    if OPERATING_REVENUE_TOTAL.fullmatch(label):
+        return _tagged_annual_revenue(document, row)
+    if (not label.startswith("total ") or not REVENUE_WORD.search(label)
+            or not _tagged_annual_revenue(document, row, aggregate=True)):
+        return False
+    # An unfamiliar total needs independent support from the adjacent statement rows.
+    total = _inline_amount_cells(row)
+    components = []
+    for preceding in reversed(table.rows[:row_number - 1]):
+        cells = _inline_amount_cells(preceding)
+        if len(cells) != len(total):
+            break
+        if not all(_same_revenue_period(document, component, amount)
+                   for component, amount in zip(cells, total, strict=True)):
+            return False
+        components.append([Decimal(_normalize(cell.text, 1) or "0") for cell in cells])
+    return len(components) >= 2 and all(
+        Decimal(_normalize(cell.text, 1) or "0") == sum(amounts)
+        for cell, amounts in zip(total, zip(*components, strict=True), strict=True)
+    )
+
+
+def _same_revenue_period(document: StatementHTML, component: Cell, total: Cell) -> bool:
+    if len(component.inline_facts) != 1:
+        return False
+    attrs = component.inline_facts[0].attrs
+    total_attrs = total.inline_facts[0].attrs
+    if ((attrs.get("name") or "").casefold() not in CONTRACT_REVENUE_CONCEPTS | {"us-gaap:revenues"}
+            or attrs.get("unitref") != total_attrs.get("unitref") or attrs.get("scale") != total_attrs.get("scale")):
+        return False
+    context = document.contexts.get(attrs.get("contextref") or "", [])
+    if len(context) != 1:
+        return False
+    total_context = document.contexts[total_attrs.get("contextref") or ""][0]
+    for key in ("xbrli:identifier", "xbrli:startdate", "xbrli:enddate"):
+        field = context[0].fields.get(key)
+        if field is None or field.text != total_context.fields[key].text:
+            return False
+    return True
+
+
+def _tagged_annual_revenue(document: StatementHTML, row: list[Cell], *, aggregate: bool = False) -> bool:
     """Recognize unfamiliar labels through consistent company-wide annual revenue tags."""
     visible = [cell for cell in row if cell.text]
     amounts = [cell for cell in visible[1:] if _normalize(cell.text, 1) is not None]
@@ -229,12 +309,13 @@ def _tagged_annual_revenue(document: StatementHTML, row: list[Cell]) -> bool:
     registrants = document.cover_facts.get("dei:entitycentralindexkey", [])
     if len(registrants) != 1 or not re.fullmatch(r"[0-9]{10}", registrants[0].text):
         return False
+    concepts = CONTRACT_REVENUE_CONCEPTS | {"us-gaap:revenues"} if aggregate else CONTRACT_REVENUE_CONCEPTS
     ends = set()
     for cell in amounts:
         if len(cell.inline_facts) != 1:
             return False
         fact = cell.inline_facts[0].attrs
-        if (fact.get("name") or "").casefold() != REVENUE_CONCEPT.casefold():
+        if (fact.get("name") or "").casefold() not in concepts:
             return False
         contexts = document.contexts.get(fact.get("contextref") or "", [])
         measures = document.unit_measures.get(fact.get("unitref") or "", [])

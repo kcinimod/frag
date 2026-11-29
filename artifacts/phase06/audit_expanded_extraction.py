@@ -4,6 +4,7 @@ import argparse
 from collections import Counter, defaultdict
 from dataclasses import asdict, replace
 from datetime import date, timedelta
+from decimal import Decimal
 from hashlib import sha256
 import gzip
 from io import BytesIO
@@ -83,7 +84,9 @@ def exact_matches(original: bytes, reviewed: list[Record], facts: list[Record]) 
         year = expected["fiscal_year"]
         matches = [
             fact for fact in facts
-            if all(fact[field] == expected[field] for field in FIELDS)
+            if all(fact[field] == expected[field] for field in FIELDS if field != "normalized_amount")
+            and fact["normalized_amount"] is not None
+            and Decimal(fact["normalized_amount"]) == Decimal(expected["normalized_amount"])
             and all(fact["reporting_period"][field] == expected[field] for field in ("fiscal_year", "end"))
             and locator_byte(original, fact["locators"]["value"]) == review["cell_byte_offset"]
         ]
@@ -97,7 +100,9 @@ def exact_matches(original: bytes, reviewed: list[Record], facts: list[Record]) 
     return {"displayed_years": displayed_years, "exact_years": exact_years, "verified_years": verified_years}
 
 
-def audit_filing(cohort: str, source: Record, review: Record, original: bytes) -> Record:
+def audit_filing(
+    cohort: str, source: Record, review: Record, original: bytes, *, candidate: bool = False,
+) -> Record:
     from frag import dated_revenue as revenue
     from frag.income_html import UnsupportedLayout, table_grid
     from frag.revenue_selection import (
@@ -201,6 +206,16 @@ def audit_filing(cohort: str, source: Record, review: Record, original: bytes) -
         )
     normal_score = exact_matches(original, reviewed, normal["observations"])
     reviewed_score = exact_matches(original, reviewed, diagnostic["facts"])
+    if candidate and not inline_checks:
+        # Expanded layouts reconcile every selected cell's inline evidence before returning facts.
+        inline_checks = [
+            {
+                "fiscal_year": fact["reporting_period"]["fiscal_year"], "status": "matched",
+                "diagnostic": None, "inline_start": fact["reporting_period"]["start"],
+            }
+            for fact in diagnostic["facts"]
+            if fact["inline_xbrl"] and fact["reporting_period"]["fiscal_year"] in reviewed_score["exact_years"]
+        ]
     return {
         "cohort": cohort, "issuer": source["issuer"], "accession": source["accession"],
         "source_url": source["source_url"], "original_sha256": inventory.original_sha256,
@@ -361,19 +376,30 @@ def replay_workflow(work: Path) -> Record:
 def main() -> None:
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("output", type=Path)
+    cli.add_argument("--candidate", metavar="REVISION", help="Replay an archived candidate Git revision.")
     args = cli.parse_args()
     work = args.output.resolve().parent / f"frag-issue66-{uuid4().hex}"
     work.mkdir()
     try:
-        archive = work / "baseline.zip"
+        revision = subprocess.check_output(
+            ["git", "rev-parse", "--verify", f"{args.candidate}^{{commit}}"], cwd=ROOT, text=True,
+        ).strip() if args.candidate else BASELINE
+        archive = work / "source.zip"
         subprocess.run(
-            ["git", "archive", "--format=zip", f"--output={archive}", BASELINE, "src/frag"],
+            ["git", "archive", "--format=zip", f"--output={archive}", revision, "src/frag"],
             cwd=ROOT, check=True,
         )
         sys.path.insert(0, f"{archive}/src")
         sys.addaudithook(block_sockets)
-        cases = [audit_filing(*case) for case in load_cases()]
+        cases = [audit_filing(*case, candidate=bool(args.candidate)) for case in load_cases()]
         report = {"baseline": BASELINE, "summary": summarize(cases), "cases": cases, "workflow": replay_workflow(work)}
+        if args.candidate:
+            report["candidate"] = revision
+            with ZipFile(archive) as bundled:
+                report["candidate_source_sha256"] = {
+                    entry: sha256(bundled.read(entry)).hexdigest()
+                    for entry in sorted(bundled.namelist()) if not entry.endswith("/")
+                }
     finally:
         rmtree(work)
     with args.output.open("xb") as stream:

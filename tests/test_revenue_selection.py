@@ -82,6 +82,68 @@ def test_rules_abstain_between_consolidated_statement_candidates() -> None:
     assert result["stop"] == "ambiguous_candidates"
 
 
+def test_rules_recognize_statement_heading_before_separate_units() -> None:
+    original = b"""
+    <h2>Consolidated Statements of Income</h2>
+    <p>In millions except per share amounts</p>
+    <table>
+    <tr><td>Years ended December 31</td><td>2024</td><td>2023</td></tr>
+    <tr><td>Net sales</td><td>$19</td><td>$15</td></tr>
+    </table>
+    """
+    result = run_rules(filing_inventory(original), SYNTHETIC_SOURCE)
+    assert result["selected"] == {"table_id": "table-1", "row_id": "table-1/row-2"}
+
+
+@pytest.mark.parametrize("conflict", [None, "date", "week count", "scale", "duplicate year", "focus"])
+def test_fiscal_dates_map_to_physical_revenue_cells(conflict: str | None) -> None:
+    original = b"""
+    <ix:nonNumeric name="dei:EntityCentralIndexKey">0000000001</ix:nonNumeric>
+    <ix:nonNumeric name="dei:DocumentPeriodEndDate">2025-02-01</ix:nonNumeric>
+    <ix:nonNumeric name="dei:DocumentFiscalYearFocus" contextRef="current">FOCUS</ix:nonNumeric>
+    <xbrli:context id="current"><xbrli:entity>
+    <xbrli:identifier scheme="http://www.sec.gov/CIK">0000000001</xbrli:identifier></xbrli:entity>
+    <xbrli:period><xbrli:startDate>2024-02-04</xbrli:startDate><xbrli:endDate>END</xbrli:endDate></xbrli:period>
+    </xbrli:context>
+    <xbrli:context id="prior"><xbrli:entity>
+    <xbrli:identifier scheme="http://www.sec.gov/CIK">0000000001</xbrli:identifier></xbrli:entity>
+    <xbrli:period><xbrli:startDate>2023-01-29</xbrli:startDate><xbrli:endDate>2024-02-03</xbrli:endDate></xbrli:period>
+    </xbrli:context>
+    <xbrli:unit id="usd"><xbrli:measure>iso4217:USD</xbrli:measure></xbrli:unit>
+    <h2>Consolidated Statements of Income</h2>
+    <p>In millions except per share amounts</p>
+    <table>
+    <tr><th></th><th colspan="4">Fiscal Years Ended</th></tr>
+    <tr><td></td><td colspan="2">February 1, 2025</td><td colspan="2">February 3, 2024</td></tr>
+    DUPLICATE
+    <tr><td></td><td colspan="2"></td><td colspan="2">(WEEKS weeks)</td></tr>
+    <tr><td>Net sales</td><td>$</td><td><ix:nonFraction
+      name="us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax"
+      contextRef="current" unitRef="usd" format="ixt:num-dot-decimal" scale="SCALE">19</ix:nonFraction></td>
+    <td>$</td><td><ix:nonFraction name="us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax"
+      contextRef="prior" unitRef="usd" format="ixt:num-dot-decimal" scale="6">15</ix:nonFraction></td></tr>
+    </table>
+    """
+    duplicate = b'<tr><td></td><td colspan="2">2024</td><td colspan="2">2023</td></tr>'
+    original = (original.replace(b"END", b"2025-02-02" if conflict == "date" else b"2025-02-01")
+                .replace(b"WEEKS", b"52" if conflict == "week count" else b"53")
+                .replace(b"SCALE", b"3" if conflict == "scale" else b"6")
+                .replace(b"FOCUS", b"2022" if conflict == "focus" else b"2024")
+                .replace(b"DUPLICATE", duplicate if conflict == "duplicate year" else b""))
+    result = run_rules(filing_inventory(original), SYNTHETIC_SOURCE)
+    if conflict:
+        assert result["stop"] == "extraction_gap"
+        assert result["observations"] == []
+    else:
+        assert result["stop"] == "verification_gap"
+        assert [
+            (fact["reporting_period"]["fiscal_year"], fact["reporting_period"]["start"],
+             fact["normalized_amount"], fact["locators"]["value"]["cell"], fact["status"])
+            for fact in result["observations"]
+        ] == [(2023, "2023-01-29", "15000000", 5, "provisional"),
+              (2024, "2024-02-04", "19000000", 3, "provisional")]
+
+
 @pytest.mark.parametrize(("label", "segment", "competing", "expected"), [
     ("Sales", False, False, "table-1/row-2"),
     ("Total revenue", True, False, None),

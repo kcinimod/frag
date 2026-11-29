@@ -11,8 +11,8 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from frag.income_html import (
-    EvidenceText, GridCell, StatementHTML, Table, UnsupportedLayout, is_statement_heading, original_span,
-    statement_periods, table_grid,
+    ADDITIONAL_PERIOD_LABEL, EvidenceText, GridCell, InlineFact, StatementHTML, Table, UnsupportedLayout,
+    is_statement_heading, original_span, statement_periods, table_grid,
 )
 from frag.revenue import MONTHS, REVENUE_CONCEPT, SCALES, _normalize, _value_cell, revenue_fact_id
 from frag.revenue_notes import (
@@ -58,6 +58,29 @@ EXTERNAL_YEAR_ENDS = re.compile(
     rf"(?:, {DATE_HEADER.pattern})*,? and {DATE_HEADER.pattern}", re.I,
 )
 DISPLAYED_WEEKS = re.compile(r"\((52|53) weeks\)", re.I)
+CONTRACT_REVENUE_CONCEPTS = {
+    REVENUE_CONCEPT.casefold(), "us-gaap:revenuefromcontractwithcustomerincludingassessedtax",
+}
+FISCAL_DATE_CAPTION = re.compile(r"(?:for the )?(?:fiscal )?years? ended", re.I)
+MONTH_DAY_CAPTION = re.compile(r"(?:for (?:the )?)?(?:fiscal )?years? ended ([A-Za-z]+ \d{1,2}),?$", re.I)
+DISPLAYED_MONEY = re.compile(
+    r"(?:(?:\$|dollars)(?: and shares)? |amounts )?in (thousands|millions|billions)"
+    r"|(thousands|millions|billions)(?: of dollars)?|\$([0]+)", re.I,
+)
+PER_SHARE_SUFFIX = re.compile(
+    r"\s*,?\s+except per[- ]share(?: and percentage)? (?:data|amounts)(?:,)?$", re.I,
+)
+
+
+def displayed_money_scale(text: str) -> int | None:
+    declaration = PER_SHARE_SUFFIX.sub("", text.strip().removeprefix("(").removesuffix(")"))
+    declaration = re.sub(r"; per-share amounts in dollars$", "", declaration, flags=re.I)
+    match = DISPLAYED_MONEY.fullmatch(declaration.strip())
+    if match is None:
+        return None
+    if match[3]:
+        return {"000": 1000, "000000": 1000000}.get(match[3])
+    return SCALES[(match[1] or match[2]).casefold()]
 
 
 @dataclass(frozen=True)
@@ -77,7 +100,9 @@ class DatedStatement:
     external_annual_header: EvidenceText | None = None
     displayed_week_cells: dict[date, GridCell] = field(default_factory=dict)
     accepts_aggregate_revenues_tag: bool = False
-    repaired_fiscal_focus: EvidenceText | None = None
+    fiscal_year_focus: EvidenceText | None = None
+    expanded_columns: bool = False
+    currency_declaration: dict[str, int] | None = None
 
     @property
     def uses_original_evidence(self) -> bool:
@@ -145,7 +170,9 @@ def _original_cover_end(document: StatementHTML) -> date | None:
     dates: set[date] = set()
     for fact in document.cover_facts.get("dei:documentperiodenddate", []):
         try:
-            if numeric := re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", fact.text):
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", fact.text):
+                dates.add(date.fromisoformat(fact.text))
+            elif numeric := re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", fact.text):
                 dates.add(date(int(numeric[3]), int(numeric[1]), int(numeric[2])))
             else:
                 dates.add(_displayed_date(fact.text))
@@ -272,7 +299,11 @@ def _visible_fact(
         entry for row in rows[header.row:label.row] for entry in row
         if entry.cell.text in {"$", "US$", "USD"} and set(entry.columns) <= set(header.columns)
     ]
-    if not markers:
+    if not markers and statement.expanded_columns:
+        markers = [entry for entry in rows[label.row - 1]
+                   if entry.cell.text.startswith("$") and _normalize(entry.cell.text, 1) is not None]
+    currency_locator = markers[0].locator(table) if markers else statement.currency_declaration
+    if currency_locator is None:
         raise UnsupportedLayout("The visible statement currency could not be established.")
     assert table.heading is not None
     locators = {
@@ -281,14 +312,14 @@ def _visible_fact(
         "annual_header": (statement.external_annual_header.locator() if statement.external_annual_header
                           else statement.annual.locator(table)),
         "year_header": header.locator(table), "value": value.locator(table),
-        "unit_header": statement.unit_header, "currency_symbol": markers[0].locator(table),
+        "unit_header": statement.unit_header, "currency_symbol": currency_locator,
     }
     if statement.uses_original_evidence and not table.separate_title and (issuer := statement.issuer_heading):
         locators["statement_issuer"] = issuer.locator()
     if end in statement.date_prefixes:
         locators["date_prefix"] = statement.date_prefixes[end].locator(table)
-    if statement.repaired_fiscal_focus is not None:
-        locators["fiscal_year_focus"] = statement.repaired_fiscal_focus.locator()
+    if statement.fiscal_year_focus is not None:
+        locators["fiscal_year_focus"] = statement.fiscal_year_focus.locator()
     calendar_start = statement.calendar_starts.get(end)
     start = calendar_start.isoformat() if calendar_start else None
     if statement.shared_year:
@@ -325,6 +356,8 @@ def _verify_inline(
         and statement.label.cell.text.casefold() in {"revenue", "revenues", "total revenue", "total revenues"}
     ):
         concepts.add("us-gaap:revenues")
+    if statement.expanded_columns:
+        concepts.update(CONTRACT_REVENUE_CONCEPTS)
     if (inline.get("name") or "").casefold() not in concepts:
         raise UnsupportedLayout("The inline XBRL concept conflicts with the total revenue row.")
     start, context = _inline_period(document, inline, cik, end, prior_end,
@@ -332,7 +365,7 @@ def _verify_inline(
     if inline.get("scale") != str(len(str(statement.scale)) - 1):
         raise UnsupportedLayout("Inline XBRL scale conflicts with the visible statement scale.")
     formats = {"ixt:num-dot-decimal"}
-    if statement.external_annual_header is not None:
+    if statement.external_annual_header is not None or statement.expanded_columns:
         formats.add("ixt:numdotdecimal")
     if (inline.get("format") not in formats or inline.get("sign") is not None
             or inline.get("xsi:nil") in {"true", "1"}
@@ -344,6 +377,8 @@ def _verify_inline(
     )
     if measure.text.casefold() != "iso4217:usd":
         raise UnsupportedLayout("The USD inline XBRL unit and visible statement currency could not be reconciled.")
+    if statement.expanded_columns and value.cell.text.startswith("$"):
+        fact["raw_amount"] = tagged.text
     fact["reporting_period"]["start"] = start.isoformat()
     fact["inline_xbrl"] = {
         "fact_element_id": inline.get("id"), "concept": inline["name"],
@@ -365,7 +400,7 @@ def _annual_facts(
         fact = None
         year = statement.fiscal_labels.get(end, end.year)
         if (statement.fiscal_labels and statement.external_annual_header is None
-                and statement.repaired_fiscal_focus is None):
+                and statement.fiscal_year_focus is None):
             weekday = statement.disclosed_year_end_weekday
             prior_end = _fiscal_week_year_end(year - 1, weekday if weekday is not None else 6)
         week_count = weeks.get(year)
@@ -386,7 +421,7 @@ def _annual_facts(
             fact.update(status="provisional",
                         unresolved_requirements=[*fact["unresolved_requirements"], "inline_xbrl_verification"])
             # An independently valid duration is useful even when another inline check fails.
-            if statement.repaired_fiscal_focus is not None and len(value.cell.inline_facts) == 1:
+            if statement.fiscal_year_focus is not None and len(value.cell.inline_facts) == 1:
                 try:
                     start, context = _inline_period(
                         document, value.cell.inline_facts[0].attrs, cik, end, prior_end,
@@ -608,7 +643,7 @@ def inspect_original_revenue(
                                    disclosed_year_end_weekday=policy.year_end_weekday if fiscal_labels else None,
                                    calendar_starts=calendar_starts, external_annual_header=external_header,
                                    displayed_week_cells=displayed_week_cells,
-                                   repaired_fiscal_focus=repair.focus if repair else None,
+                                   fiscal_year_focus=repair.focus if repair else None,
                                    accepts_aggregate_revenues_tag=selected_label is not None and (
                                        external_header is not None or (
                                            parser_version == DATED_COLUMNS_PARSER_VERSION
@@ -736,6 +771,15 @@ def inspect_original_revenue(
             comparison["scope_caveats"].extend(caveats)
     except UnsupportedLayout as exc:
         diagnostics.append({"code": "unsupported_layout", "message": str(exc)})
+        if selected_label is not None and repair is None and len(tables) == 1:
+            try:
+                facts = _expanded_annual_facts(document, tables[0], selected_label, source)
+            except UnsupportedLayout as expanded_error:
+                diagnostics.append({"code": "unsupported_layout", "message": str(expanded_error)})
+            else:
+                diagnostics.clear()
+                requirements = facts[0]["unresolved_requirements"]
+                parser_version = DATED_COLUMNS_PARSER_VERSION
     unresolved = list(dict.fromkeys([*requirements, *(
         requirement for fact in facts for requirement in fact["unresolved_requirements"]
     )]))
@@ -763,10 +807,11 @@ def _original_revenue_label(table: Table, rows: list[list[GridCell]]) -> GridCel
 
 
 def _dated_columns(
-    rows: list[list[GridCell]], label: GridCell,
+    rows: list[list[GridCell]], label: GridCell, *, annual: GridCell | None = None,
 ) -> tuple[GridCell, dict[date, GridCell], dict[date, GridCell]]:
-    annual = _one([cell for row in rows for cell in row if cell.cell.text.casefold() in DATED_ANNUAL_HEADERS],
-                  "Expected one annual period header above the revenue row.")
+    if annual is None:
+        annual = _one([cell for row in rows for cell in row if cell.cell.text.casefold() in DATED_ANNUAL_HEADERS],
+                      "Expected one annual period header above the revenue row.")
     dated_rows = []
     for row in rows[annual.row - 1:]:
         cells = [cell for cell in row if cell is not annual and cell.cell.text
@@ -800,6 +845,173 @@ def _dated_columns(
             ))):
         raise UnsupportedLayout(message)
     return annual, periods, prefixes
+
+
+def _expanded_scale(
+    table: Table, headers: list[list[GridCell]],
+) -> tuple[int, dict[str, int], bool]:
+    assert table.heading is not None
+    entries: list[tuple[EvidenceText, dict[str, int]]] = [
+        (cell.cell, cell.locator(table)) for row in headers for cell in row
+    ]
+    entries.extend((block, block.locator()) for block in table.nearby if block.position >= table.heading.position)
+    entries.append((table.heading, table.heading.locator()))
+    scales = {}
+    for entry, locator in entries:
+        text = entry.text
+        if match := MONTH_DAY_CAPTION.search(text):
+            text = text[:match.start()].rstrip(" ,;")
+        if entry is table.heading:
+            units = re.search(r"\(([^()]+)\)(?:\s*\(note \d+\))?$", text, re.I)
+            text = units[1] if units else text
+        scale = displayed_money_scale(text)
+        if scale is not None:
+            scales[entry.position] = (scale, locator, bool(re.search(r"\$|\bdollars\b", text, re.I)))
+    return _one(list(scales.values()), "Expected one original monetary scale for the displayed columns.")
+
+
+def _expanded_revenue_row(
+    headers: list[list[GridCell]], periods: dict[date, GridCell], row: list[GridCell],
+) -> list[GridCell]:
+    """Remove explicitly labelled percent-of-sales columns from a paired layout."""
+    percentages = [cell for header in headers for cell in header if cell.cell.text.casefold() == "% sales"]
+    if not percentages:
+        return row
+    amount_headers = [cell for header in headers for cell in header if cell.cell.text.casefold() == "amount"]
+    paired = [
+        [cell for cell in (*amount_headers, *percentages) if set(cell.columns) <= set(period.columns)]
+        for period in periods.values()
+    ]
+    if (len(amount_headers) != len(percentages) or len(percentages) != len(periods)
+            or any({cell.cell.text.casefold() for cell in cells} != {"amount", "% sales"}
+                   or len(cells) != 2 or len({cell.row for cell in cells}) != 1 for cells in paired)):
+        raise UnsupportedLayout("The amount and percentage subcolumns do not align with the fiscal periods.")
+    for cell in row:
+        if not cell.cell.text or not any(set(cell.columns) <= set(period.columns) for period in periods.values()):
+            continue
+        if sum(set(cell.columns) <= set(header.columns) for header in (*amount_headers, *percentages)) != 1:
+            raise UnsupportedLayout("A fiscal period cell crosses the amount and percentage subcolumns.")
+    return [cell for cell in row if not any(set(cell.columns) <= set(percent.columns) for percent in percentages)]
+
+
+def _expanded_context(
+    document: StatementHTML, value: GridCell | None,
+) -> tuple[str, date]:
+    if value is None:
+        raise UnsupportedLayout("A displayed fiscal column has no revenue amount.")
+    tag = _one(value.cell.inline_facts, "Expected one inline revenue fact per displayed fiscal column.")
+    context_id = tag.attrs.get("contextref") or ""
+    context = _one(document.contexts.get(context_id, []), "The inline revenue context is ambiguous.")
+    end = context.fields.get("xbrli:enddate")
+    try:
+        return context_id, date.fromisoformat(end.text if end else "")
+    except ValueError as exc:
+        raise UnsupportedLayout("The inline revenue context has no valid year-end.") from exc
+
+
+def _expanded_annual_facts(
+    document: StatementHTML, table: Table, selection: tuple[int, int], source: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Reconcile unfamiliar layouts as provisional facts using the original evidence."""
+    rows = [row.cells for row in table_grid(table)]
+    row_number, cell_number = selection
+    label = rows[row_number - 1][cell_number - 1]
+    headers = rows[:row_number - 1]
+    row = rows[row_number - 1]
+    focus = _one(document.cover_facts.get("dei:documentfiscalyearfocus", []),
+                 "Expected one filing fiscal year focus for the displayed columns.")
+    cover_end = _original_cover_end(document)
+    cik = _cover(document, "entitycentralindexkey")
+    if (not isinstance(focus, InlineFact) or not FISCAL_YEAR.fullmatch(focus.text) or cover_end is None
+            or not re.fullmatch(r"[0-9]{10}", cik)):
+        raise UnsupportedLayout("The filing cover does not establish the current fiscal period and issuer.")
+    annual_cells = [cell for header in headers for cell in header if FISCAL_DATE_CAPTION.fullmatch(cell.cell.text)]
+    prefixes: dict[date, GridCell] = {}
+    anchor = None
+    if annual_cells:
+        annual = _one(annual_cells, "Expected one caption for the displayed fiscal dates.")
+        annual, periods, prefixes = _dated_columns(headers, label, annual=annual)
+        row = _expanded_revenue_row(headers, periods, row)
+    else:
+        year_rows = [[cell for cell in header if cell.columns.start >= label.columns.stop
+                      and FISCAL_YEAR.fullmatch(cell.cell.text)] for header in headers]
+        years = _one([year_row for year_row in year_rows if year_row], "Expected one row of fiscal year labels.")
+        if any(cell not in years and (ADDITIONAL_PERIOD_LABEL.search(cell.cell.text)
+                                     or MONTH_DAY.fullmatch(cell.cell.text))
+               for header in headers for cell in header if cell.columns.start >= label.columns.stop):
+            raise UnsupportedLayout("Other period labels conflict with the displayed fiscal years.")
+        date_captions = [(cell, match[1]) for header in headers for cell in header
+                         if (match := MONTH_DAY_CAPTION.search(cell.cell.text))]
+        if date_captions:
+            annual, anchor = _one(date_captions, "Expected one shared fiscal year-end caption.")
+            if annual.row > years[0].row or (
+                annual.columns.stop > label.columns.stop
+                and any(not set(cell.columns) <= set(annual.columns) for cell in years)
+            ):
+                raise UnsupportedLayout("The shared fiscal year-end does not cover the displayed years.")
+        else:
+            annual = years[0]
+        periods = {}
+        for cell in years:
+            _, end = _expanded_context(document, _value_cell(row, label, cell))
+            if end in periods:
+                raise UnsupportedLayout("The displayed fiscal years reference the same inline year-end.")
+            year = int(cell.cell.text)
+            if anchor and end != _displayed_date(f"{anchor}, {year}"):
+                raise UnsupportedLayout("The shared fiscal year-end conflicts with the inline year-end.")
+            periods[end] = cell
+    ends = sorted(periods)
+    if (len(ends) < 2 or ends[-1] != cover_end
+            or any((end - prior).days not in {364, 365, 366, 371} for prior, end in zip(ends, ends[1:]))):
+        raise UnsupportedLayout("The displayed columns do not establish consecutive years through the filing year-end.")
+    fiscal_labels = {end: int(focus.text) - index for index, end in enumerate(reversed(ends))}
+    if any(end.year - year not in {0, 1} or (
+        not annual_cells and int(periods[end].cell.text) != year
+    ) for end, year in fiscal_labels.items()):
+        raise UnsupportedLayout("The fiscal year labels conflict with the filing's fiscal year focus.")
+    _check_revenue_columns(row, label, periods)
+    rows[row_number - 1] = row
+    current_context, _ = _expanded_context(document, _value_cell(row, label, periods[cover_end]))
+    if current_context != focus.attrs.get("contextref"):
+        raise UnsupportedLayout("The fiscal year focus does not identify the current revenue period.")
+    scale, unit, declares_dollars = _expanded_scale(table, headers)
+    statement = DatedStatement(
+        table, rows, label, annual, scale, unit, date_prefixes=prefixes, original_dated_columns=True,
+        fiscal_labels=fiscal_labels, accepts_aggregate_revenues_tag=True, fiscal_year_focus=focus,
+        expanded_columns=True, currency_declaration=unit if declares_dollars else None,
+    )
+    week_cells: dict[date, GridCell] = {}
+    for header in headers:
+        for cell in header:
+            if DISPLAYED_WEEKS.fullmatch(cell.cell.text):
+                end = _one([end for end, period in periods.items() if set(cell.columns) <= set(period.columns)],
+                           "A displayed week count does not identify one fiscal period.")
+                if end in week_cells:
+                    raise UnsupportedLayout("More than one week count is displayed for a fiscal period.")
+                week_cells[end] = cell
+    base = {
+        "source_id": source["source_id"], "company": _cover(document, "entityregistrantname") or None,
+        "filing_date": source["filing_date"], "parser_version": DATED_COLUMNS_PARSER_VERSION,
+        "evidence_version": SHARED_YEAR_EVIDENCE_VERSION, "applicable_notes": [], "status": "provisional",
+        "unresolved_requirements": ["statement_issuer_verification", "fiscal_calendar_verification", "applicable_notes"],
+        "parent_table_id": f'{source["source_id"]}#table-{table.number}',
+    }
+    facts = []
+    prior = None
+    for end in ends:
+        fact, value = _visible_fact(statement, periods[end], end, base)
+        week_cell = week_cells.get(end)
+        count = DISPLAYED_WEEKS.fullmatch(week_cell.cell.text) if week_cell else None
+        _verify_inline(document, statement, value, end, prior, cik, fact, int(count[1]) if count else None)
+        if anchor and date.fromisoformat(fact["reporting_period"]["start"]) != _displayed_date(
+            f"{anchor}, {end.year - 1}"
+        ) + timedelta(days=1):
+            raise UnsupportedLayout("The inline start conflicts with the displayed shared year-end.")
+        if week_cell:
+            fact["locators"]["week_count"] = week_cell.locator(table)
+        facts.append(fact | {"comparative": end < cover_end})
+        prior = end
+    return facts
 
 
 def _january_calendar_starts(

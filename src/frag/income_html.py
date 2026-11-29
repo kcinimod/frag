@@ -131,6 +131,7 @@ class Table:
     html_id: str | None = None
     nearby: list[TextBlock] = field(default_factory=list)
     row_sources: list[tuple[tuple[int, int], str | None]] = field(default_factory=list)
+    preceding_title: Cell | None = None
 
     def locator(self) -> dict[str, int]:
         return {"table": self.number, **EvidenceText(self.position).locator()}
