@@ -99,6 +99,8 @@ class TextBlock(EvidenceText):
 class Cell(EvidenceText):
     attrs: dict[str, str | None] = field(default_factory=dict)
     inline_facts: list["InlineFact"] = field(default_factory=list)
+    original_number: int | None = None
+    original_row: int | None = None
 
 
 @dataclass
@@ -145,7 +147,10 @@ class StatementHTML(HTMLParser):
         self.tables: list[Table] = []
         self.visible_tables: list[Table] = []
         self._inventory = inventory
-        self._outer_tables: list[tuple[Table, Cell | None, EvidenceText | None, InlineFact | None]] = []
+        self._outer_tables: list[tuple[Table, Cell | None, EvidenceText | None, InlineFact | None, int, int]] = []
+        self._hidden_table_depth = 0
+        self._row_number = 0
+        self._row_cell_number = 0
         self._blocks_before_table = 0
         self.unit_measures: dict[str, list[EvidenceText]] = {}
         self.contexts: dict[str, list[InlineContext]] = {}
@@ -179,6 +184,15 @@ class StatementHTML(HTMLParser):
             return
         attrs = dict(attributes)
         self._visibility.start(tag, attrs)
+        if self._inventory and tag == "table" and self._visibility.hidden:
+            self._hidden_table_depth += 1
+        if self._inventory and self._table and not self._hidden_table_depth:
+            # Hidden rows and cells still contribute to the original DOM coordinates.
+            if tag == "tr":
+                self._row_number += 1
+                self._row_cell_number = 0
+            elif tag in {"td", "th"} and self._table.rows:
+                self._row_cell_number += 1
         if tag == "ix:nonnumeric":
             name = (attrs.get("name") or "").casefold()
             if self._cover_fact:
@@ -221,6 +235,7 @@ class StatementHTML(HTMLParser):
                 self._table = Table(self._count, self.getpos(), self._heading,
                                     preamble=self._preamble, issuer=self._issuer, separate_title=self._separate_title,
                                     wrapper=self._block.position if self._block and not self._block.text else None)
+                self._row_number = self._row_cell_number = 0
                 self._heading = None
                 self._preamble = None
                 self._issuer = None
@@ -228,8 +243,12 @@ class StatementHTML(HTMLParser):
             elif self._table:
                 self._table.nested = True
                 if self._inventory:
-                    self._outer_tables.append((self._table, self._cell, self._caption, self._inline_fact))
+                    self._outer_tables.append(
+                        (self._table, self._cell, self._caption, self._inline_fact,
+                         self._row_number, self._row_cell_number),
+                    )
                     self._table = Table(self._count, self.getpos(), None)
+                    self._row_number = self._row_cell_number = 0
                     self._cell = self._caption = self._inline_fact = None
             if self._inventory and self._table:
                 self._table.html_id = attrs.get("id")
@@ -257,7 +276,8 @@ class StatementHTML(HTMLParser):
             if self._inventory:
                 table.row_sources.append((self.getpos(), attrs.get("id")))
         elif tag in {"td", "th"} and table.rows:
-            self._cell = Cell(self.getpos(), attrs=attrs)
+            self._cell = Cell(self.getpos(), attrs=attrs, original_number=self._row_cell_number or None,
+                              original_row=self._row_number or None)
             table.rows[-1].append(self._cell)
         elif self._cell and tag == "ix:nonfraction":
             self._inline_fact = InlineFact(self.getpos(), attrs=attrs)
@@ -286,13 +306,16 @@ class StatementHTML(HTMLParser):
         elif tag in CONTEXT_FIELDS:
             self._context_field = None
         if self._visibility.hidden:
+            if tag == "table" and self._hidden_table_depth:
+                self._hidden_table_depth -= 1
             self._visibility.end(tag)
             return
         if tag == "table" and self._depth:
             self._depth -= 1
             if self._outer_tables and self._table:
                 self._table.complete = True
-                self._table, self._cell, self._caption, self._inline_fact = self._outer_tables.pop()
+                (self._table, self._cell, self._caption, self._inline_fact,
+                 self._row_number, self._row_cell_number) = self._outer_tables.pop()
             elif self._depth == 0 and self._table:
                 self._table.complete = True
                 self._finish_table()
@@ -404,9 +427,11 @@ class GridCell:
     physical_cell: int
     columns: range
 
-    def locator(self, table: Table) -> dict[str, int]:
+    def locator(self, table: Table, *, original_position: bool = False) -> dict[str, int]:
+        row = self.cell.original_row if original_position else None
+        cell_number = self.cell.original_number if original_position else None
         return {
-            "table": table.number, "row": self.row, "cell": self.physical_cell,
+            "table": table.number, "row": row or self.row, "cell": cell_number or self.physical_cell,
             "column": self.columns.start, **self.cell.locator(),
         }
 
@@ -438,10 +463,14 @@ def statement_periods(
            for row in rows[:label.row] for entry in row):
         return None
     return {
-        "heading": heading.locator(), "annual_header": annual.locator(table),
-        "metric_label": label.locator(table),
-        "period_headers": {str(year): header.locator(table) for year, header in sorted(headers.items())},
-        **({"date_prefixes": {str(year): cell.locator(table) for year, cell in prefixes.items()}} if prefixes else {}),
+        "heading": heading.locator(), "annual_header": annual.locator(table, original_position=True),
+        "metric_label": label.locator(table, original_position=True),
+        "period_headers": {
+            str(year): header.locator(table, original_position=True) for year, header in sorted(headers.items())
+        },
+        **({"date_prefixes": {
+            str(year): cell.locator(table, original_position=True) for year, cell in prefixes.items()
+        }} if prefixes else {}),
     }
 
 

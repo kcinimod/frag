@@ -10,7 +10,7 @@ from typing import Any
 
 from frag.dated_revenue import (
     ADJACENT_STATEMENT_PERIODS, COMPANY_CAPTION, CONTRACT_REVENUE_CONCEPTS, SHARED_REVENUE_LABELS, TOTAL_REVENUE_NOTE,
-    compare_original_revenue, displayed_money_scale, inspect_original_revenue,
+    compare_original_revenue, displayed_money_scale, inspect_original_revenue, original_statement_periods,
 )
 from frag.income_html import (
     Cell, EvidenceText, GridRow, StatementHTML, Table, UnsupportedLayout,
@@ -28,7 +28,8 @@ STATEMENT_CONTEXT = re.compile(
     r"|\b(?:inc\.?|corp\.?|corporation|company)(?: and (?:subsidiaries|subsidiary companies))?$", re.I,
 )
 STATEMENT_TITLE = re.compile(
-    r"consolidated (?:statements? of (?:income|earnings|operations)|income statements?|results of operations)",
+    r"consolidated (?:statements? of (?:income|earnings|operations"
+    r"(?: and comprehensive (?:income(?: \(loss\))?|loss))?)|income statements?|results of operations)",
     re.I,
 )
 
@@ -97,6 +98,7 @@ def shortlist_revenue(inventory: FilingInventory) -> list[Selection]:
 
 def run_rules(
     inventory: FilingInventory, source: dict[str, Any], *, verify_lettered_notes: bool = True,
+    include_statement_periods: bool = False,
 ) -> dict[str, Any]:
     """Shortlist plausible statement rows and select a unique strongest total."""
     candidates: list[Selection] = []
@@ -105,7 +107,12 @@ def run_rules(
         candidates.extend(_selection(table, row) for row in rows)
         strongest.extend(_selection(table, row) for row in _strongest_rows(rows))
     if len(strongest) == 1:
-        result = extract_selection(inventory, source, strongest[0], verify_lettered_notes=verify_lettered_notes)
+        selection = strongest[0]
+        result = extract_selection(
+            inventory, source, selection, verify_lettered_notes=verify_lettered_notes,
+            include_statement_periods=include_statement_periods
+            and all(candidate.table_id == selection.table_id for candidate in candidates),
+        )
     else:
         stop = "ambiguous_candidates" if strongest else "no_candidate"
         result = selection_stop(stop, "Rules did not find a unique consolidated revenue row.")
@@ -116,7 +123,7 @@ def standalone_revenue_evidence(
     inventory: FilingInventory, source: dict[str, Any], prior_year: int, current_year: int,
 ) -> dict[str, Any]:
     """Supply the filing answer interfaces with standalone facts and one requested comparison."""
-    result = run_rules(inventory, source)
+    result = run_rules(inventory, source, include_statement_periods=True)
     facts = result["observations"]
     years = [prior_year, current_year]
     pair = [fact for fact in facts if fact["status"] == "verified"
@@ -146,12 +153,13 @@ def standalone_revenue_evidence(
         "facts": facts,
         "diagnostics": result["diagnostics"],
         "comparison": comparison,
+        **({"statement_periods": result["statement_periods"]} if "statement_periods" in result else {}),
     }
 
 
 def extract_selection(
     inventory: FilingInventory, source: dict[str, Any], selection: Selection,
-    *, verify_lettered_notes: bool = True,
+    *, verify_lettered_notes: bool = True, include_statement_periods: bool = False,
 ) -> dict[str, Any]:
     """Resolve a selector's IDs and apply the original-evidence checks to the chosen cells."""
     table = next((table for table in inventory.document.visible_tables
@@ -178,7 +186,14 @@ def extract_selection(
         selected_label=(label.row, label.physical_cell),
         verify_lettered_notes=verify_lettered_notes,
     )
-    return selection_result(selection, result)
+    selected = selection_result(selection, result)
+    if include_statement_periods:
+        coverage = original_statement_periods(inventory.document, statement, [row.cells for row in rows], label, source)
+        if coverage is not None and all(
+            str(fact["reporting_period"]["fiscal_year"]) in coverage["period_headers"] for fact in result["facts"]
+        ):
+            selected["statement_periods"] = coverage
+    return selected
 
 
 def selection_result(selection: Selection, result: dict[str, Any]) -> dict[str, Any]:

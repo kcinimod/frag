@@ -1,5 +1,11 @@
 # Project status
 
+Issue #78 grounded all four opened #77 absent-period controls offline. Each
+lookup reopened the reviewed consolidated statement heading, revenue label,
+and complete annual headers. Listed-year revenue verification remains open
+for these four issuers.
+[Opened controls and remaining evidence gaps](../artifacts/phase06/OPENED_ABSENT_PERIODS.md)
+
 Issue #77 replayed 40 lookups on 12 fresh issuer families. Both revisions
 matched 12 of 36 annual mappings across four complete issuers. The candidate
 verified zero facts, grounded zero of four absent-period controls, and gave

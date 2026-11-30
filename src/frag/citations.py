@@ -31,13 +31,16 @@ def statement_period_citation(source: dict[str, Any]) -> dict[str, Any]:
         period_context[f"year_{year}"] = locator
     if last[0] in prefixes:
         period_context[f"date_prefix_{last[0]}"] = prefixes[last[0]]
+    annual = statement["annual_header"]
+    focus = statement.get("fiscal_year_focus")
     return {
         "id": "statement-periods", "title": "Consolidated revenue statement periods",
         "locator": last[1],
         "context_locators": {
             "statement_heading": statement["heading"],
             "metric_label": statement["metric_label"],
-            "annual_header": statement["annual_header"],
+            **({"annual_header": annual} if annual not in statement["period_headers"].values() else {}),
+            **({"fiscal_year_focus": focus} if focus else {}),
             **period_context,
         },
     }
@@ -208,7 +211,8 @@ def _context_text(lines: list[str], key: str, locator: dict[str, int]) -> str:
     if key == "statement_heading" and re.match(r"<(?:td|th)[\s>]", fragment, re.IGNORECASE):
         return _cell_text(lines, locator)
     tags = {"currency_measure": "xbrli:measure", "inline_context": "xbrli:context",
-            "cover_registrant": "ix:nonnumeric", "cover_incorporation": "ix:nonnumeric"}.get(
+            "cover_registrant": "ix:nonnumeric", "cover_incorporation": "ix:nonnumeric",
+            "fiscal_year_focus": "ix:nonnumeric"}.get(
         key, "div|p|h[1-6]|caption",
     )
     start = re.match(rf"<({tags})[\s>]", fragment, re.IGNORECASE)
@@ -216,7 +220,8 @@ def _context_text(lines: list[str], key: str, locator: dict[str, int]) -> str:
     if not start:
         raise SourceError("The statement context cannot be opened at its verified locator.")
     end = re.compile(rf"</{start[1]}\s*>{boundary}", re.IGNORECASE)
-    return _bounded_text(lines, locator, fragment, end)
+    text = _bounded_text(lines, locator, fragment, end)
+    return f"Filing fiscal year focus · FY{text}" if key == "fiscal_year_focus" else text
 
 
 def _bounded_text(

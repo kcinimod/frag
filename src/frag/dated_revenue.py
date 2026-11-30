@@ -77,6 +77,8 @@ CONTRACT_REVENUE_CONCEPTS = {
     REVENUE_CONCEPT.casefold(), "us-gaap:revenuefromcontractwithcustomerincludingassessedtax",
 }
 FISCAL_DATE_CAPTION = re.compile(r"(?:for the )?(?:fiscal )?years? ended", re.I)
+STATEMENT_DATE_CAPTION = re.compile(r"(?:for the )?(?:fiscal )?years? (?:ended|ending)", re.I)
+EXPLICIT_FISCAL_YEAR = re.compile(r"(?:fiscal(?: year)?|fy)\s*((?:19|20)\d{2})", re.I)
 MONTH_DAY_CAPTION = re.compile(r"(?:for (?:the )?)?(?:fiscal )?years? ended ([A-Za-z]+ \d{1,2}),?$", re.I)
 SUBANNUAL_CAPTION = re.compile(r"\b(?:months?|quarters?|weeks?) ended\b", re.I)
 DISPLAYED_MONEY = re.compile(
@@ -814,6 +816,160 @@ def inspect_original_revenue(
     }
 
 
+@dataclass(frozen=True)
+class StatementPeriodHeader:
+    header: GridCell
+    end: date | None = None
+    prefix: GridCell | None = None
+
+
+def original_statement_periods(
+    document: StatementHTML, table: Table, rows: list[list[GridCell]], label: GridCell, source: dict[str, Any],
+) -> dict[str, Any] | None:
+    """Verify the visible annual period inventory for the selected consolidated revenue row."""
+    company = _cover(document, "entityregistrantname")
+    cik = _cover(document, "entitycentralindexkey")
+    cover_end = _original_cover_end(document)
+    if (not company or not re.fullmatch(r"[0-9]{10}", cik) or cover_end is None
+            or _cover(document, "documenttype") != "10-K"):
+        return None
+    conflicts = _shared_source_requirements(source, company, cik, cover_end)
+    if conflicts and not (
+        conflicts == ["supplied_company_conflict"] and _delaware_company_variant(document, source["company"], company)
+    ):
+        return None
+    try:
+        revenue_row = rows[label.row - 1]
+        headers = rows[:label.row - 1]
+        focus = _statement_fiscal_focus(document, cik, cover_end)
+        offset = cover_end.year - int(focus.text) if focus else 0
+        annual, periods = _visible_period_headers(headers, label, cover_end, focus)
+        ends = sorted(period.end for period in periods.values() if period.end is not None)
+        if _expanded_statement_issuer(document, table, company, ends) is None:
+            return None
+        columns = {year: period.header for year, period in periods.items()}
+        _check_revenue_columns(revenue_row, label, columns)
+        if any(
+            cell.columns.start >= label.columns.stop and _normalize(cell.cell.text, 1) is not None
+            and not any(set(cell.columns) <= set(header.columns) for header in columns.values())
+            for row in rows[label.row:] for cell in row
+        ):
+            return None
+        latest_year = max(periods)
+        inline_periods: dict[int, tuple[date, date]] = {}
+        for cell in revenue_row:
+            if cell is label or not cell.cell.inline_facts:
+                continue
+            year = _one([year for year, header in columns.items() if set(cell.columns) <= set(header.columns)],
+                        "A revenue cell does not align with one displayed fiscal year.")
+            start, end = _statement_inline_dates(document, cell, cik)
+            if (end.year - year != cover_end.year - latest_year
+                    or (periods[year].end is not None and end != periods[year].end)
+                    or (year == latest_year and end != cover_end)
+                    or (year in inline_periods and inline_periods[year] != (start, end))):
+                return None
+            inline_periods[year] = (start, end)
+        for year, (start, _) in inline_periods.items():
+            previous = inline_periods.get(year - 1)
+            prior_header = periods.get(year - 1)
+            prior_end = prior_header.end if prior_header is not None else None
+            if previous is not None:
+                prior_end = previous[1]
+            if prior_end is not None and (start - prior_end).days != 1:
+                return None
+        prefixes = {year: period.prefix for year, period in periods.items() if period.prefix is not None}
+        coverage = statement_periods(table, annual, columns, label, rows, date_prefixes=prefixes)
+        if coverage is not None and focus is not None and offset and ends:
+            coverage["fiscal_year_focus"] = focus.locator()
+        return coverage
+    except UnsupportedLayout:
+        return None
+
+
+def _visible_period_headers(
+    rows: list[list[GridCell]], label: GridCell, cover_end: date, focus: InlineFact | None,
+) -> tuple[GridCell, dict[int, StatementPeriodHeader]]:
+    cells = [cell for row in rows for cell in row if cell.cell.text]
+    shared = [cell for cell in cells if SHARED_YEAR_HEADER.fullmatch(cell.cell.text)]
+    dated = [cell for cell in cells if STATEMENT_DATE_CAPTION.fullmatch(cell.cell.text)]
+    explicit = [(int(match[1]), cell) for cell in cells if (match := EXPLICIT_FISCAL_YEAR.fullmatch(cell.cell.text))]
+    if sum(map(bool, (shared, dated, explicit))) != 1:
+        raise UnsupportedLayout("Expected one kind of annual statement period header.")
+    fiscal_year = int(focus.text) if focus else None
+    if explicit:
+        annual = explicit[0][1]
+        periods = {year: StatementPeriodHeader(cell) for year, cell in explicit}
+        if len(periods) != len(explicit) or fiscal_year != max(periods):
+            raise UnsupportedLayout("The visible fiscal year labels conflict with the filing cover.")
+    else:
+        annual = _one(shared or dated, "Expected one annual statement period caption.")
+        date_prefixes: dict[date, GridCell] = {}
+        if shared:
+            dated_periods = _shared_year_columns(rows, annual, label, shared_row=annual.columns.stop <= label.columns.stop)
+            if fiscal_year is not None and fiscal_year != cover_end.year:
+                raise UnsupportedLayout("The shared calendar year-end conflicts with the filing fiscal year focus.")
+        else:
+            if fiscal_year is None:
+                raise UnsupportedLayout("The filing cover does not identify the displayed fiscal year labels.")
+            _, dated_periods, date_prefixes = _dated_columns(rows, label, annual=annual)
+        offset = cover_end.year - fiscal_year if fiscal_year is not None else 0
+        periods = {end.year - offset: StatementPeriodHeader(cell, end, date_prefixes.get(end))
+                   for end, cell in dated_periods.items()}
+        ordered_ends = sorted(dated_periods)
+        if (ordered_ends[-1] != cover_end
+                or any((end - prior).days not in {364, 365, 366, 371}
+                       for prior, end in zip(ordered_ends, ordered_ends[1:]))):
+            raise UnsupportedLayout("The displayed annual dates do not align through the filing year-end.")
+    years = sorted(periods)
+    header_row = {period.header.row for period in periods.values()}
+    if (len(years) < 2 or years != list(range(years[0], years[-1] + 1)) or len(header_row) != 1
+            or any(period.header.columns.start < label.columns.stop for period in periods.values())):
+        raise UnsupportedLayout("The visible fiscal year headers do not establish a complete period inventory.")
+    recognized = [annual, *(period.header for period in periods.values()), *(period.prefix for period in periods.values())]
+    if any(cell not in recognized and (
+        cell.columns.start >= label.columns.stop or ADDITIONAL_PERIOD_LABEL.search(cell.cell.text)
+        or SUBANNUAL_CAPTION.search(cell.cell.text) or FISCAL_YEAR.fullmatch(cell.cell.text)
+        or EXPLICIT_FISCAL_YEAR.fullmatch(cell.cell.text)
+        or (MONTH_DAY.fullmatch(cell.cell.text) and cell.cell.text.split()[0].casefold() in DATE_MONTHS)
+    ) for cell in cells):
+        raise UnsupportedLayout("Other period labels conflict with the displayed fiscal years.")
+    return annual, periods
+
+
+def _statement_fiscal_focus(document: StatementHTML, cik: str, cover_end: date) -> InlineFact | None:
+    candidates = document.cover_facts.get("dei:documentfiscalyearfocus", [])
+    if not candidates:
+        return None
+    focus = _one(candidates, "Expected a unique filing fiscal year focus.")
+    if (not isinstance(focus, InlineFact) or not FISCAL_YEAR.fullmatch(focus.text)
+            or cover_end.year - int(focus.text) not in {0, 1}):
+        raise UnsupportedLayout("Invalid filing fiscal year focus.")
+    context = _one(document.contexts.get(focus.attrs.get("contextref") or "", []),
+                   "The filing fiscal year focus has no unique inline context.")
+    fields = {name: field.text for name, field in context.fields.items()}
+    if (context.dimensioned or context.identifier_scheme not in {"http://www.sec.gov/CIK", "https://www.sec.gov/CIK"}
+            or fields.get("xbrli:identifier") != cik
+            or fields.get("xbrli:enddate") != cover_end.isoformat()):
+        raise UnsupportedLayout("The filing fiscal year focus conflicts with the filing cover.")
+    return focus
+
+
+def _statement_inline_dates(document: StatementHTML, cell: GridCell, cik: str) -> tuple[date, date]:
+    context_id, end = _expanded_context(document, cell)
+    context = document.contexts[context_id][0]
+    identifier = context.fields.get("xbrli:identifier")
+    start_field = context.fields.get("xbrli:startdate")
+    try:
+        start = date.fromisoformat(start_field.text if start_field else "")
+    except ValueError as exc:
+        raise UnsupportedLayout("The inline statement context has no valid annual start date.") from exc
+    if (context.dimensioned or context.identifier_scheme not in {"http://www.sec.gov/CIK", "https://www.sec.gov/CIK"}
+            or identifier is None or identifier.text != cik
+            or (end - start).days + 1 not in {364, 365, 366, 371}):
+        raise UnsupportedLayout("The inline context conflicts with the consolidated annual statement.")
+    return start, end
+
+
 def _original_revenue_label(table: Table, rows: list[list[GridCell]]) -> GridCell:
     labels = SHARED_REVENUE_LABELS | {"net revenue"} if table.separate_title else SHARED_REVENUE_LABELS
     candidates = [cell for row in rows for cell in row
@@ -1261,7 +1417,7 @@ def _transaction_in_period(disclosed: str | None, prior_end: date, current_end: 
         return False
 
 
-def _check_revenue_columns(row: list[GridCell], label: GridCell, periods: dict[date, GridCell]) -> None:
+def _check_revenue_columns[T](row: list[GridCell], label: GridCell, periods: dict[T, GridCell]) -> None:
     """Reject values without one visible period column before verifying any observations."""
     for cell in row:
         if cell is label or not cell.cell.text:

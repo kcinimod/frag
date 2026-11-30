@@ -1,5 +1,13 @@
 # Decision log
 
+## Issue #78 statement period inventory
+
+Establish the standalone statement period inventory independently of the
+checks that verify a reported amount. A complete inventory can support an
+absent-year lookup with citations. A displayed year still requires a
+verified revenue observation to support a numeric answer.
+[Opened controls and offline replay](../artifacts/phase06/OPENED_ABSENT_PERIODS.md)
+
 ## Issue #77 fresh verification checkpoint
 
 Keep standalone revenue integration deferred. The #76 candidate tied the
