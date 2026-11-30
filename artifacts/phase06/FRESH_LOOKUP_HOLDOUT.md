@@ -81,8 +81,10 @@ The final evaluator was committed in `8041cd3`, and the freeze and sealed
 archives were committed in `4791993` before the first candidate run. The
 pinned #77 candidate and #85 candidate received identical runner inputs
 in separate processes. The candidate's normal standalone selector was
-called with its period-inventory option. The filing workflow used the
-existing inspection, answer, and citation functions. The fixed lookup
+called with its period-inventory option. Both standalone scores use the
+selector's returned evidence. The historical #77 worker also forwarded
+period inventory from an internal inspection call. The filing workflow
+used the existing inspection, answer, and citation functions. The fixed lookup
 adapter exercised plan validation locally. Scorer references were held
 in a separate archive, and the worker received originals, submissions,
 and questions. The earlier #77 freeze, run, and score are retained as
