@@ -31,6 +31,7 @@ DATED_COLUMNS_PARSER_VERSION = "dated-columns-revenue-v1"
 ORIGINAL_EVIDENCE_PARSERS = {SHARED_YEAR_PARSER_VERSION, TITLED_TABLE_PARSER_VERSION, DATED_COLUMNS_PARSER_VERSION}
 FILING_SCOPED_PARSERS = ORIGINAL_EVIDENCE_PARSERS | {PARSER_VERSION}
 SHARED_YEAR_EVIDENCE_VERSION = "original-revenue-evidence-v1"
+ADJACENT_STATEMENT_PERIODS = "adjacent_statement_periods"
 REFERENCE = json.loads(files("frag").joinpath("apple-revenue-reference.json").read_text(encoding="utf-8"))
 EVIDENCE_VERSION: str = REFERENCE["evidence_version"]
 EXTRACTION_CACHE_REVISION = "statement-periods-v10"
@@ -784,7 +785,7 @@ def inspect_original_revenue(
                 fact["applicable_notes"] = [*fact["applicable_notes"], *acquisition_notes]
         pair_years = [fiscal_labels.get(end, end.year) for end in pair]
         disclosures = comparison_disclosures(document, lines, after=table.position, years=set(pair_years))
-        comparison = _original_comparison(facts, pair_years, weeks, disclosures, unresolved_notes=caveats is None)
+        comparison = compare_original_revenue(facts, pair_years, weeks, disclosures, unresolved_notes=caveats is None)
         if comparison["status"] == "compatible" and caveats:
             comparison["scope_caveats"].extend(caveats)
     except UnsupportedLayout as exc:
@@ -1269,7 +1270,7 @@ def _check_revenue_columns(row: list[GridCell], label: GridCell, periods: dict[d
             raise UnsupportedLayout("A revenue cell cannot be associated with one displayed fiscal year column.")
 
 
-def _original_comparison(
+def compare_original_revenue(
     facts: list[dict[str, Any]], years: list[int], weeks: dict[int, int], disclosures: list[dict[str, Any]],
     *, unresolved_notes: bool,
 ) -> dict[str, Any]:

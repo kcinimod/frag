@@ -9,6 +9,7 @@ from frag.store import SourceError
 from frag.verification import REFERENCE
 
 CELL_END = re.compile(r"</(?:td|th)\s*>", re.IGNORECASE)
+INLINE_FACT_TAG = re.compile(r"""<ix:nonfraction\s+(?:[^>'"]|"[^"]*"|'[^']*')*>""", re.I)
 BLOCK_TAGS = {"div", "p", "tr", "h1", "h2", "h3", "li", "xbrli:identifier", "xbrli:startdate", "xbrli:enddate"}
 FISCAL_CALENDAR_CITATION = "fiscal-calendar"
 
@@ -44,6 +45,7 @@ def statement_period_citation(source: dict[str, Any]) -> dict[str, Any]:
 
 def revenue_cell_citation(
     fact: dict[str, Any], citation_id: str, *, include_statement_context: bool = False,
+    include_inline_concept: bool = False,
 ) -> dict[str, Any]:
     year = fact["reporting_period"]["fiscal_year"]
     locators = fact["locators"]
@@ -57,6 +59,8 @@ def revenue_cell_citation(
     if "date_prefix" in locators:
         index = keys.index("year_header")
         keys = (*keys[:index], "date_prefix", *keys[index:])
+    if include_inline_concept:
+        keys = (*keys, "inline_fact")
     return {
         "id": citation_id,
         "title": f'FY{year} {fact["metric_label"]} cell',
@@ -81,11 +85,14 @@ def fiscal_calendar_citation(operands: list[dict[str, Any]]) -> dict[str, Any] |
 class _ExcerptText(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
+        self.inline_concept: str | None = None
         self.parts: list[str] = []
         self.ignored: str | None = None
         self.visibility = HTMLVisibility()
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "ix:nonfraction":
+            self.inline_concept = dict(attrs).get("name")
         if not self.ignored:
             if tag in {"script", "style"}:
                 self.ignored = tag
@@ -188,6 +195,16 @@ def _context_text(lines: list[str], key: str, locator: dict[str, int]) -> str:
     if "cell" in locator:
         return _cell_text(lines, locator)
     fragment = _fragment_at(lines, locator)
+    if key == "inline_fact":
+        tag = INLINE_FACT_TAG.match(fragment)
+        if tag is None:
+            tag = INLINE_FACT_TAG.match("\n".join([fragment, *lines[locator["line"]:]]))
+        if tag:
+            parser = _ExcerptText()
+            parser.feed(tag[0])
+            if parser.inline_concept:
+                return f"Inline XBRL concept · {parser.inline_concept}"
+        raise SourceError("The revenue concept cannot be opened at its verified locator.")
     if key == "statement_heading" and re.match(r"<(?:td|th)[\s>]", fragment, re.IGNORECASE):
         return _cell_text(lines, locator)
     tags = {"currency_measure": "xbrli:measure", "inline_context": "xbrli:context",

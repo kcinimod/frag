@@ -595,3 +595,13 @@ explicit applicable-notes gap on the affected observation. Comparison
 compatibility is evaluated independently. The filing-repair CLI stays on
 its recorded verification rules during standalone development.
 [Applicable notes and offline replay](../artifacts/phase06/APPLICABLE_REVENUE_NOTES.md)
+
+### Assess each adjacent reported growth pair from standalone evidence (#76)
+
+Bind compatibility to the requested pair of verified observations from
+the same consolidated statement. Use the original fiscal-calendar
+disclosure and inline periods to qualify unequal weeks. Withhold the
+percentage when the request requires equal lengths or when the applicable
+comparison evidence leaves a gap. Preserve the verified lookups and cite
+the original evidence for the decision.
+[Comparison review and offline replay](../artifacts/phase06/REPORTED_REVENUE_GROWTH.md)

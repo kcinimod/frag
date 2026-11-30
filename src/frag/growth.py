@@ -6,7 +6,7 @@ from fractions import Fraction
 from typing import Any
 
 from frag.citations import fiscal_calendar_citation, has_citable_amount, revenue_cell_citation, statement_period_citation
-from frag.dated_revenue import PARSER_VERSION as REVIEWED_DATED_PARSER
+from frag.dated_revenue import ADJACENT_STATEMENT_PERIODS, PARSER_VERSION as REVIEWED_DATED_PARSER
 from frag.revenue import PARSER_VERSION as LEGACY_STATEMENT_PARSER
 from frag.store import SourceError
 
@@ -32,6 +32,7 @@ def assess_growth(
 
     facts = annual_revenue_facts(source)
     comparison = source.get("comparison") or {}
+    adjacent_statement_periods = comparison.get("pair_kind") == ADJACENT_STATEMENT_PERIODS
     result: dict[str, Any] = {
         **{key: source.get(key) for key in ("source_id", "source_hash", "parser_version", "evidence_version")},
         "prior_year": prior_year,
@@ -65,6 +66,8 @@ def assess_growth(
         detail = _comparison_issue(comparison, facts, prior, current)
         if detail is None and equal_length:
             detail, calendar_citation = _equal_length_issue(prior, current)
+            if detail and adjacent_statement_periods:
+                calendar_citation = fiscal_calendar_citation(selected)
         if detail:
             result["issues"].append({
                 "code": "incompatible", "role": None, "fiscal_year": None, "detail": detail,
@@ -74,7 +77,8 @@ def assess_growth(
         result["status"] = "unavailable"
         supported = [fact for fact in result["operands"] if fact["status"] == "verified" and has_citable_amount(fact)]
         comparison_evidence = comparison if (
-            comparison.get("status") == "unresolved" and _matches_comparison_pair(comparison.get("fact_ids", []), supported)
+            (comparison.get("status") == "unresolved" or (adjacent_statement_periods and calendar_citation is not None))
+            and _matches_comparison_pair(comparison.get("fact_ids", []), supported, ordered=adjacent_statement_periods)
         ) else {}
         result["citations"] = _citations(supported, comparison_evidence, include_statement_context=not legacy_gaps)
         if calendar_citation and not legacy_gaps:
@@ -184,7 +188,8 @@ def _comparison_issue(
 ) -> str | None:
     # Older verifiers reviewed their only extracted pair. Newer records identify it explicitly.
     fact_ids = comparison.get("fact_ids", [fact["fact_id"] for fact in facts])
-    matches = _matches_comparison_pair(fact_ids, [prior, current])
+    adjacent_statement_periods = comparison.get("pair_kind") == ADJACENT_STATEMENT_PERIODS
+    matches = _matches_comparison_pair(fact_ids, [prior, current], ordered=adjacent_statement_periods)
     if "fact_ids" in comparison and not matches:
         return "The selected fiscal years do not match the filing's verified comparative and current pair."
     if comparison.get("status") != "compatible":
@@ -193,15 +198,18 @@ def _comparison_issue(
         requirements = ", ".join(item.replace("_", " ") for item in comparison.get("unresolved_requirements", []))
         message = "The filing's comparison evidence does not establish compatibility."
         return f"{message} Open requirements · {requirements}" if requirements else message
-    if not matches or not prior["comparative"] or current["comparative"]:
+    if not matches or (not adjacent_statement_periods and (not prior["comparative"] or current["comparative"])):
         return "The selected fiscal years do not match the filing's verified comparative and current pair."
     if prior["currency"] != current["currency"]:
         return f'The verified revenue amounts use different currencies ({prior["currency"]} and {current["currency"]}).'
     return None
 
 
-def _matches_comparison_pair(fact_ids: list[str], operands: list[dict[str, Any]]) -> bool:
-    return len(fact_ids) == len(operands) == 2 and set(fact_ids) == {fact["fact_id"] for fact in operands}
+def _matches_comparison_pair(fact_ids: list[str], operands: list[dict[str, Any]], *, ordered: bool) -> bool:
+    operand_ids = [fact["fact_id"] for fact in operands]
+    return len(fact_ids) == len(operand_ids) == 2 and (
+        fact_ids == operand_ids if ordered else set(fact_ids) == set(operand_ids)
+    )
 
 
 def _equal_length_issue(
@@ -228,9 +236,11 @@ def _citations(
     operands: list[dict[str, Any]], comparison: dict[str, Any], *, include_statement_context: bool = False,
 ) -> list[dict[str, Any]]:
     return [
-        *(revenue_cell_citation(fact, fact["role"], include_statement_context=(
-            include_statement_context and fact.get("parser_version") == LEGACY_STATEMENT_PARSER
-        )) for fact in operands),
+        *(revenue_cell_citation(
+            fact, fact["role"],
+            include_statement_context=include_statement_context and fact.get("parser_version") == LEGACY_STATEMENT_PARSER,
+            include_inline_concept=comparison.get("pair_kind") == ADJACENT_STATEMENT_PERIODS,
+        ) for fact in operands),
         *disclosure_citations(operands, comparison).values(),
     ]
 

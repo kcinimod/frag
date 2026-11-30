@@ -9,14 +9,15 @@ import re
 from typing import Any
 
 from frag.dated_revenue import (
-    COMPANY_CAPTION, CONTRACT_REVENUE_CONCEPTS, SHARED_REVENUE_LABELS, TOTAL_REVENUE_NOTE, displayed_money_scale,
-    inspect_original_revenue,
+    ADJACENT_STATEMENT_PERIODS, COMPANY_CAPTION, CONTRACT_REVENUE_CONCEPTS, SHARED_REVENUE_LABELS, TOTAL_REVENUE_NOTE,
+    compare_original_revenue, displayed_money_scale, inspect_original_revenue,
 )
 from frag.income_html import (
     Cell, EvidenceText, GridRow, StatementHTML, Table, UnsupportedLayout,
     is_statement_heading, table_grid,
 )
 from frag.revenue import _normalize
+from frag.revenue_notes import comparison_disclosures
 
 REVENUE_LABELS = SHARED_REVENUE_LABELS | {"net revenue", "net revenues", "net sales"}
 OPERATING_REVENUE_TOTAL = re.compile(r"total operating revenues?")
@@ -109,6 +110,43 @@ def run_rules(
         stop = "ambiguous_candidates" if strongest else "no_candidate"
         result = selection_stop(stop, "Rules did not find a unique consolidated revenue row.")
     return {**result, "candidates": [asdict(candidate) for candidate in candidates]}
+
+
+def standalone_revenue_evidence(
+    inventory: FilingInventory, source: dict[str, Any], prior_year: int, current_year: int,
+) -> dict[str, Any]:
+    """Supply the filing answer interfaces with standalone facts and one requested comparison."""
+    result = run_rules(inventory, source)
+    facts = result["observations"]
+    years = [prior_year, current_year]
+    pair = [fact for fact in facts if fact["status"] == "verified"
+            and fact["reporting_period"]["fiscal_year"] in years]
+    calendar = pair[0]["locators"].get("fiscal_calendar") if pair else None
+    shared_calendar = (calendar is not None and len(pair) == 2
+                       and all(fact["locators"].get("fiscal_calendar") == calendar for fact in pair))
+    weeks = {}
+    if shared_calendar:
+        for fact in pair:
+            period = fact["reporting_period"]
+            days = (date.fromisoformat(period["end"]) - date.fromisoformat(period["start"])).days + 1
+            if days % 7 == 0:
+                weeks[period["fiscal_year"]] = days // 7
+    disclosures = comparison_disclosures(
+        inventory.document, inventory.lines, after=(0, 0), years=set(years), match_pair=True,
+    )
+    comparison = compare_original_revenue(facts, years, weeks, disclosures, unresolved_notes=not shared_calendar)
+    comparison["pair_kind"] = ADJACENT_STATEMENT_PERIODS
+    if shared_calendar:
+        comparison["evidence"].append({"id": "fiscal_calendar_disclosure", "locator": calendar})
+    return {
+        "source_id": f"sha256:{inventory.original_sha256}",
+        "source_hash": inventory.original_sha256,
+        "parser_version": result.get("parser_version"),
+        "evidence_version": result.get("evidence_version"),
+        "facts": facts,
+        "diagnostics": result["diagnostics"],
+        "comparison": comparison,
+    }
 
 
 def extract_selection(

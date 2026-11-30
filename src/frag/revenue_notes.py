@@ -66,6 +66,7 @@ COMPARISON_QUALIFICATION = re.compile(
     r"\bconsolidated (?:revenues?|net sales)\b[^.!?]*\b"
     r"(?:not (?:directly )?comparable|cannot be (?:directly )?compared)\b", re.I,
 )
+COMPARISON_FISCAL_YEAR = re.compile(r"\b(?:FY\s*|fiscal(?: year)?\s+)((?:19|20)\d{2})\b", re.I)
 NUMBERED_BASIS = re.compile(r"1\.\s*Basis of Presentation", re.I)
 NUMBERED_POLICIES = re.compile(r"2\.\s*Summary of Significant Accounting Policies", re.I)
 NUMBERED_ACQUISITIONS = re.compile(r"(\d+)\.\s*Acquisitions", re.I)
@@ -700,6 +701,7 @@ def reporting_period_policy(
 
 def comparison_disclosures(
     document: StatementHTML, lines: list[str], *, after: tuple[int, int], years: set[int],
+    match_pair: bool = False,
 ) -> list[dict[str, Any]]:
     """Locate explicit qualifications of comparability for the selected annual periods."""
     disclosures: list[dict[str, Any]] = []
@@ -709,8 +711,11 @@ def comparison_disclosures(
         for sentence in re.split(r"(?<=[.!?])\s+", block.text):
             if not COMPARISON_QUALIFICATION.search(sentence):
                 continue
-            mentioned_years = {int(year) for year in re.findall(r"\b(?:19|20)\d{2}\b", sentence)}
+            fiscal_years = COMPARISON_FISCAL_YEAR.findall(sentence) if match_pair else []
+            mentioned_years = {int(year) for year in (fiscal_years or re.findall(r"\b(?:19|20)\d{2}\b", sentence))}
             if mentioned_years and years.isdisjoint(mentioned_years):
+                continue
+            if match_pair and len(mentioned_years) > 1 and not years <= mentioned_years:
                 continue
             locator = _disclosure_locator(lines, block, block.end)
             if locator:

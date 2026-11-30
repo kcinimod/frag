@@ -1,9 +1,15 @@
 # Project status
 
+Issue #76 reproduced four supported TJX and Ross Stores reported revenue
+growth comparisons and four cited equal-length abstentions from the pinned
+originals. All six individual observations remained available as verified
+lookups. Socket-blocked replay reproduced the answers and original citations.
+[Comparison review and offline replay](../artifacts/phase06/REPORTED_REVENUE_GROWTH.md)
+
 Issue #75 verified all six reviewed TJX and Ross Stores consolidated revenue
 observations through the standalone extractor. Each observation links to the
-applicable Note A disclosures in the pinned original. Comparison compatibility
-remains open for both issuers.
+applicable Note A disclosures in the pinned original. Issue #76 assessed
+comparison compatibility separately.
 [Applicable notes and offline replay](../artifacts/phase06/APPLICABLE_REVENUE_NOTES.md)
 
 Issue #73 resolved statement issuer evidence for all six reviewed TJX and
