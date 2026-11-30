@@ -3,12 +3,14 @@
 import re
 from dataclasses import dataclass, field
 from datetime import date
+from fractions import Fraction
 from typing import Any, Literal
 
 from frag.income_html import (
-    ACCOUNTING_POLICIES_HEADING, BASIS_NOTE_HEADING, EvidenceText, GridCell, StatementHTML, TextBlock,
+    ACCOUNTING_POLICIES_HEADING, BASIS_NOTE_HEADING, EvidenceText, GridCell, StatementHTML, Table, TextBlock,
     UnsupportedLayout, original_span, table_grid,
 )
+from frag.revenue import MONTHS
 
 NOTES_HEADING = "notes to consolidated financial statements"
 NOTE_HEADING = re.compile(r"note\s+(\d+)(?:\s*[.\-–—:]\s*\w|$)", re.I)
@@ -71,6 +73,12 @@ AMOUNT_REFERENCE = re.compile(r"^(?:(?:the|this|that) (?:amount|figure)|it)\b", 
 COMPARISON_QUALIFICATION = re.compile(
     r"\bconsolidated (?:revenues?|net sales)\b[^.!?]*\b"
     r"(?:not (?:directly )?comparable|cannot be (?:directly )?compared)\b", re.I,
+)
+REPORTED_NET_SALES_QUALIFICATION = re.compile(
+    r"(?:^(?:(?:reported|total) )?net sales for fiscal(?: year)? (?:19|20)\d{2}\b"
+    r"|\bconsolidated net sales\b)[^.!?]*\b"
+    r"(?:not (?:directly )?comparable|cannot be (?:directly )?compared|different (?:accounting|reporting) bas(?:is|es))\b",
+    re.I,
 )
 COMPARISON_FISCAL_YEAR = re.compile(r"\b(?:FY\s*|fiscal(?: year)?\s+)((?:19|20)\d{2})\b", re.I)
 NUMBERED_BASIS = re.compile(r"1\.\s*Basis of Presentation", re.I)
@@ -1247,7 +1255,8 @@ def comparison_disclosures(
         if block.position <= after:
             continue
         for sentence in re.split(r"(?<=[.!?])\s+", block.text):
-            if not COMPARISON_QUALIFICATION.search(sentence):
+            if not (COMPARISON_QUALIFICATION.search(sentence)
+                    or (match_pair and REPORTED_NET_SALES_QUALIFICATION.search(sentence))):
                 continue
             fiscal_years = COMPARISON_FISCAL_YEAR.findall(sentence) if match_pair else []
             mentioned_years = {int(year) for year in (fiscal_years or re.findall(r"\b(?:19|20)\d{2}\b", sentence))}
@@ -1264,6 +1273,92 @@ def comparison_disclosures(
                 })
             break
     return disclosures
+
+
+def retail_net_sales_comparison(
+    document: StatementHTML, lines: list[str], years: list[int], weeks: dict[int, int],
+    period_ends: dict[int, date], amounts: tuple[Fraction, Fraction],
+) -> list[dict[str, Any]]:
+    """Reopen Item 7's reported net sales change and discussion for an annual pair."""
+    prior, current = years
+    prior_amount, current_amount = amounts
+    if not prior_amount:
+        return []
+    expected_percent = format((current_amount - prior_amount) / prior_amount * 100, ".1f")
+    blocks = document.blocks
+    item = _unique_heading(blocks, re.compile(
+        r"ITEM 7\s*[-–—]\s*MANAGEMENT'S DISCUSSION AND ANALYSIS OF FINANCIAL CONDITION AND RESULTS OF OPERATIONS",
+        re.I,
+    ))
+    if item is None:
+        return []
+    start = blocks[item].position
+    body = _policy_body(blocks, item, re.compile(r"ITEM (?:7A|8)\s*[-–—]", re.I))
+    heading = _unique_heading(body, re.compile(rf"Fiscal {current} Compared to Fiscal {prior}", re.I))
+    if heading is None or heading + 1 >= len(body):
+        return []
+    title, discussion = body[heading:heading + 2]
+    months = {number: name for name, number in MONTHS.items()}
+    dates = {year: f"{months[end.month]} {end.day}, {end.year}" for year, end in period_ends.items()}
+    # The earlier pair refers to its own 10-K, while Item 7 still tabulates its reported change here.
+    referral = re.match(
+        rf"A discussion of fiscal {prior} and year-over-year comparisons between fiscal {current} and fiscal {prior} "
+        rf"can be found in PART II, ITEM 7, .*Annual Report on Form 10-K for the fiscal year ended {dates[current]}\b",
+        discussion.text, re.I,
+    )
+    reported_prior = re.escape(f"${prior_amount / 1_000_000_000:.3f} billion")
+    reported_current = re.escape(f"${current_amount / 1_000_000_000:.3f} billion")
+    full_years = re.match(
+        rf"Net sales for the {weeks[current]}-week fiscal year ended {dates[current]}, "
+        rf"decreased {re.escape(expected_percent.removeprefix('-'))}% to {reported_current} "
+        rf"from net sales of {reported_prior} "
+        rf"for the {weeks[prior]}-week fiscal year ended {dates[prior]}\.", discussion.text, re.I,
+    )
+    if not (referral or (expected_percent.startswith("-") and full_years)):
+        return []
+    discussion_locator = _disclosure_locator(lines, title, discussion.end)
+    changes = [
+        locator for table in document.visible_tables if start < table.position < title.position
+        if (locator := _retail_net_sales_change(lines, table, prior, current, expected_percent))
+    ]
+    if discussion_locator is None or len(changes) != 1:
+        return []
+    return [
+        {"id": "year_to_year_net_sales", "locator": changes[0]},
+        {"id": "year_to_year_discussion", "locator": discussion_locator},
+    ]
+
+
+def _retail_net_sales_change(
+    lines: list[str], table: Table, prior: int, current: int, expected_percent: str,
+) -> dict[str, Any] | None:
+    if not table.complete or table.nested:
+        return None
+    try:
+        rows = table_grid(table)
+    except UnsupportedLayout:
+        return None
+    cells = [cell for row in rows for cell in row.cells if cell.cell.text]
+    headings = [cell for cell in cells if cell.cell.text.casefold() == f"fiscal year {prior} to {current}"]
+    if len(headings) != 1:
+        return None
+    heading = headings[0]
+    increases = [cell for cell in cells if cell.row < heading.row and cell.cell.text == "Percentage Increase"
+                 and set(heading.columns) <= set(cell.columns)]
+    decreases = [cell for cell in cells if cell.row < heading.row and cell.cell.text == "(Decrease)"
+                 and set(heading.columns) <= set(cell.columns)]
+    labels = [cell for cell in cells if cell.row > heading.row and cell.cell.text.casefold() == "net sales"
+              and cell.columns.start == 1]
+    if len(increases) != 1 or len(decreases) != 1 or len(labels) != 1 or increases[0].row >= decreases[0].row:
+        return None
+    label = labels[0]
+    amounts = [cell.cell.text for cell in rows[label.row - 1].cells if cell.cell.text
+               and set(cell.columns) <= set(heading.columns)]
+    displayed = f"({expected_percent[1:]})" if expected_percent.startswith("-") else expected_percent
+    if amounts != [displayed, "%"] or label.row >= len(rows):
+        return None
+    next_row = rows[label.row].cells
+    return _disclosure_locator(lines, increases[0].cell, next_row[0].cell.position if next_row else None)
 
 
 def accounting_policy_notes(
@@ -1622,7 +1717,7 @@ def _note(
 
 
 def _disclosure_locator(
-    lines: list[str], start: TextBlock, end: tuple[int, int] | None,
+    lines: list[str], start: EvidenceText, end: tuple[int, int] | None,
 ) -> dict[str, Any] | None:
     if end is None:
         return None

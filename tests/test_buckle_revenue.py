@@ -12,7 +12,9 @@ from frag.lookup import ask_revenue, lookup_citation, replay_revenue
 from frag.revenue_selection import filing_inventory, standalone_revenue_evidence
 from test_opened_absent_periods import block_sockets as block_sockets
 from test_opened_absent_periods import byte_offset, lookup, preserved_case
-from test_standalone_revenue_growth import propose
+from test_standalone_revenue_growth import (
+    excerpts, fail_if_planned, growth_question, propose, verify_no_calculation, verify_replay,
+)
 
 
 def reopen(original: bytes, source: dict[str, Any], answer: dict[str, Any]) -> dict[str, str]:
@@ -30,8 +32,6 @@ def test_buckle_verified_lookup_reopens_original_evidence_offline(year: int) -> 
     expected, = (fact for fact in review["observations"] if fact["fiscal_year"] == year)
     source = standalone_revenue_evidence(filing_inventory(original), metadata, year, year + 1)
     assert source["source_hash"] == "d7821d197801d0f5693583f4e828d206981fdd2132cfd9ca99f3da714294d0a0"
-    if year < 2024:
-        assert source["comparison"]["unresolved_requirements"] == ["comparison_compatibility"]
     record: dict[str, Any] = {}
     answer = ask_revenue(source, f"What was revenue in FY{year}?", propose, record=record)
     assert answer["status"] == "answered", answer
@@ -77,6 +77,101 @@ def test_buckle_verified_lookup_reopens_original_evidence_offline(year: int) -> 
     replayed = replay_revenue(replay_source, json.loads(json.dumps(record)))
     assert replayed == answer
     assert reopen(original, replay_source, replayed) == excerpts
+
+
+@pytest.mark.parametrize(("prior", "current", "percent", "change", "discussion"), [
+    (2022, 2023, "-6.25", "-84085000", "year-over-year comparisons between fiscal 2023 and fiscal 2022"),
+    (2023, 2024, "-3.44", "-43413000", "decreased 3.4% to $1.218 billion"),
+])
+def test_buckle_growth_reopens_reported_basis_and_replays_equal_length_abstention(
+    prior: int, current: int, percent: str, change: str, discussion: str,
+) -> None:
+    original, metadata, _, review = preserved_case("BKE-2021")
+    by_year = {fact["fiscal_year"]: fact for fact in review["observations"]}
+    source = standalone_revenue_evidence(filing_inventory(original), metadata, prior, current)
+    replay_source = standalone_revenue_evidence(filing_inventory(original), metadata, prior, current)
+    question = growth_question(prior, current)
+    record: dict[str, Any] = {}
+    result = ask_revenue(source, question + "?", propose, record=record)
+    assert result["status"] == "calculated", result["issues"]
+    assert result["percent"] == {"unit": "percent", "value": percent}
+    assert result["trace"][0]["result"] == change
+    assert "same statement and reporting basis" in result["comparison_basis"]
+    cited = excerpts(original, result)
+    for role, year, operand in zip(("prior", "current"), (prior, current), result["operands"], strict=True):
+        expected = by_year[year]
+        assert operand["role"] == role
+        for field in ("normalized_amount", "currency", "scale", "scope"):
+            assert operand[field] == expected[field]
+        assert operand["reporting_period"] == {
+            "kind": "annual", "fiscal_year": year, "start": expected["start"], "end": expected["end"],
+        }
+        assert cited[role].splitlines()[-1] == expected["raw_amount"]
+        assert review["statement_title"].casefold() in cited[role].casefold()
+        assert "iso4217:USD" in cited[role]
+    assert discussion in cited["year_to_year_discussion"]
+    assert f"Fiscal {current} Compared to Fiscal {prior}" in cited["year_to_year_discussion"]
+    change_table = cited["year_to_year_net_sales"]
+    assert f"Fiscal Year {prior} to {current}" in change_table
+    assert "Net sales" in change_table
+    assert "(3.4) %" in change_table and "(6.3) %" in change_table
+    assert "Note A" in cited["note-consolidation"]
+    assert "generally accepted in the United States of America" in cited["note-accounting-estimates"]
+    assert "net of expected returns" in cited["note-revenue"]
+    assert "Note M" in cited["note-revenue-scope"]
+    assert "online revenues" in cited["note-revenue-scope"]
+    assert "52-week" in cited["fiscal_calendar_disclosure"]
+    assert "53-week" in cited["fiscal_calendar_disclosure"]
+    difference = f"FY{prior} spans {by_year[prior]['days'] // 7} weeks and FY{current} spans {by_year[current]['days'] // 7} weeks"
+    assert any(difference in caveat for caveat in result["scope_caveats"])
+    verify_replay(original, replay_source, record, result)
+
+    abstention = ask_revenue(source, question + " using equal-length fiscal years?", fail_if_planned, record=record)
+    assert difference in verify_no_calculation(abstention)
+    assert abstention["operands"] == result["operands"]
+    reopened = excerpts(original, abstention)
+    assert {key: reopened[key] for key in cited} == cited
+    for year in (prior, current):
+        assert f"FY{year}" in reopened["fiscal-calendar"]
+        assert by_year[year]["start"] in reopened["fiscal-calendar"]
+        assert by_year[year]["end"] in reopened["fiscal-calendar"]
+    verify_replay(original, replay_source, record, abstention)
+
+
+@pytest.mark.parametrize(("original_text", "replacement", "reason"), [
+    (b"ended February&#160;1, 2025, decreased 3.4%", b"ended March 1, 2025, decreased 3.4%",
+     "applicable comparison disclosures could not be established"),
+    (b"to $1.218 billion from net sales", b"to $9.999 billion from net sales",
+     "applicable comparison disclosures could not be established"),
+    (b"ended February&#160;3, 2024. Comparable store",
+     b"ended February 3, 2024. Net sales for fiscal 2024 are not comparable with fiscal 2023. Comparable store",
+     "not comparable across these fiscal years"),
+], ids=["conflicting-discussion-date", "conflicting-discussion-amount", "explicit-comparison-conflict"])
+def test_synthetic_buckle_comparison_conflict_preserves_verified_lookups(
+    original_text: bytes, replacement: bytes, reason: str,
+) -> None:
+    original, metadata, _, review = preserved_case("BKE-2021")
+    # Change only the Item 7 comparison paragraph. Leave all three statement observations intact.
+    assert original.count(original_text) == 1
+    changed = original.replace(original_text, replacement, 1)
+    source = standalone_revenue_evidence(filing_inventory(changed), metadata, 2023, 2024)
+    record: dict[str, Any] = {}
+    result = ask_revenue(source, growth_question(2023, 2024) + "?", fail_if_planned, record=record)
+    assert reason in verify_no_calculation(result)
+    assert [fact["status"] for fact in result["operands"]] == ["verified", "verified"]
+    if "not comparable" in reason:
+        assert replacement.decode() in excerpts(changed, result)["comparison_qualification_1"]
+    verify_replay(changed, source, record, result)
+    for expected in review["observations"]:
+        answer = ask_revenue(source, f"What was revenue in FY{expected['fiscal_year']}?", propose, record=record)
+        assert answer["status"] == "answered"
+        assert answer["fact"]["normalized_amount"] == expected["normalized_amount"]
+        assert reopen(changed, source, answer)["revenue"].splitlines()[-1] == expected["raw_amount"]
+        verify_replay(changed, source, record, answer)
+
+    unaffected = standalone_revenue_evidence(filing_inventory(changed), metadata, 2022, 2023)
+    other = ask_revenue(unaffected, growth_question(2022, 2023) + "?", propose)
+    assert other["percent"] == {"unit": "percent", "value": "-6.25"}
 
 
 @pytest.mark.parametrize(("old", "new", "requirement", "detail", "affected"), [

@@ -1,5 +1,10 @@
 # Project status
 
+Issue #84 verified Buckle's FY2022 to FY2023 and FY2023 to FY2024 reported
+consolidated net sales growth offline. Both equal-length requests abstain
+with the original fiscal calendar and verified companion amounts.
+[Buckle growth results and offline replay](../artifacts/phase06/BUCKLE_REVENUE_GROWTH.md)
+
 Issue #83 verified Urban Outfitters' FY2023 through FY2025 reported
 consolidated revenue offline. The three lookups reopen the net sales cells,
 shared January 31 caption, monetary declaration, and applicable notes.

@@ -4,6 +4,7 @@ from dataclasses import asdict, dataclass, replace
 from collections.abc import Iterator
 from datetime import date
 from decimal import Decimal
+from fractions import Fraction
 from hashlib import sha256
 import re
 from typing import Any
@@ -17,7 +18,7 @@ from frag.income_html import (
     is_statement_heading, table_grid,
 )
 from frag.revenue import _normalize
-from frag.revenue_notes import comparison_disclosures
+from frag.revenue_notes import comparison_disclosures, retail_net_sales_comparison
 
 REVENUE_LABELS = SHARED_REVENUE_LABELS | {"net revenue", "net revenues", "net sales"}
 OPERATING_REVENUE_TOTAL = re.compile(r"total operating revenues?")
@@ -142,7 +143,24 @@ def standalone_revenue_evidence(
         inventory.document, inventory.lines, after=(0, 0), years=set(years), match_pair=True,
     )
     unresolved_notes = not shared_calendar or any(fact.get("comparison_notes_unverified") for fact in pair)
+    discussion = []
+    if not disclosures and len(weeks) == 2 and all(
+        fact.get("comparison_notes_unverified")
+        and any(note["id"] == "note-revenue-scope" for note in fact["applicable_notes"])
+        for fact in pair
+    ):
+        prior, current = sorted(pair, key=lambda fact: fact["reporting_period"]["fiscal_year"])
+        period_ends = {
+            fact["reporting_period"]["fiscal_year"]: date.fromisoformat(fact["reporting_period"]["end"])
+            for fact in pair
+        }
+        discussion = retail_net_sales_comparison(
+            inventory.document, inventory.lines, years, weeks, period_ends,
+            (Fraction(prior["normalized_amount"]), Fraction(current["normalized_amount"])),
+        )
+        unresolved_notes = not discussion
     comparison = compare_original_revenue(facts, years, weeks, disclosures, unresolved_notes=unresolved_notes)
+    comparison["evidence"].extend(discussion)
     comparison["pair_kind"] = ADJACENT_STATEMENT_PERIODS
     if shared_calendar:
         comparison["evidence"].append({"id": "fiscal_calendar_disclosure", "locator": calendar})

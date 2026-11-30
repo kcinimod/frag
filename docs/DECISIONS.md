@@ -1,5 +1,13 @@
 # Decision log
 
+## Issue #84 Buckle adjacent-period net sales growth
+
+Establish each pair's reported basis from the verified annual statement cells,
+Notes A and M, and the Item 7 net sales change table and discussion. Allow
+growth on the filing's 52- and 53-week periods and cite both week counts
+when withholding an explicit equal-length comparison.
+[Original evidence and offline replay](../artifacts/phase06/BUCKLE_REVENUE_GROWTH.md)
+
 ## Issue #83 Urban Outfitters shared fiscal year-end
 
 Associate each visible fiscal-year cell with the shared January 31 caption.
