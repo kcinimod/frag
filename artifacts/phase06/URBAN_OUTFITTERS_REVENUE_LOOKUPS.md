@@ -41,7 +41,8 @@ the three lookups. Growth comparison compatibility remains unresolved.
 
 Run from the repository root in Windows PowerShell. The focused tests block
 sockets and replay the serialized answers through the existing lookup and
-citation interfaces.
+citation interfaces. The focused run passed 81 tests, and type checking
+passed.
 
 ```powershell
 .venv/Scripts/python.exe -m pytest -q tests/test_urban_outfitters_revenue.py tests/test_opened_absent_periods.py tests/test_standalone_revenue_growth.py tests/test_revenue_selection.py --tb=short

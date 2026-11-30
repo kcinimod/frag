@@ -315,7 +315,7 @@ def _retail_policy_heading(blocks: list[TextBlock], company: str) -> int | None:
     return policies
 
 
-def fixed_year_retail_disclosures(
+def january_31_retail_disclosures(
     document: StatementHTML, lines: list[str], *, after: tuple[int, int], company: str, ends: set[date],
 ) -> tuple[bool, RevenuePolicyEvidence]:
     blocks = [block for block in document.blocks if block.position > after]
@@ -327,16 +327,17 @@ def fixed_year_retail_disclosures(
     section = _numbered_note_body(blocks, policies)
     topics = (
         ("fiscal-year", "Fiscal Year-End", (
-            r"The Company operates on a fiscal year ending January 31 of each year\. "
+            r"^The Company operates on a fiscal year ending January 31 of each year\. "
             r"All references to fiscal years of the Company refer to the fiscal years ended on January 31 in those years\. "
             rf"For example, the Company.s fiscal {max(ends).year} ended on January 31, {max(ends).year}\.$",
         )),
         ("consolidation", "Principles of Consolidation", (
-            r"The Consolidated Financial Statements include the accounts of the Company and all of its subsidiaries\. "
+            r"^The Consolidated Financial Statements include the accounts of the Company and all of its subsidiaries\. "
             r"All intercompany transactions and accounts have been eliminated in consolidation\.",
         )),
         ("accounting-estimates", "Use of Estimates", (
-            r"in conformity with accounting principles generally accepted in the United States",
+            r"^The preparation of financial statements, in conformity with accounting principles "
+            r"generally accepted in the United States",
         )),
         ("revenue", "Revenue Recognition", (
             r"^Merchandise: .*recognized when control of the promised goods is transferred to the customer\."
@@ -346,9 +347,15 @@ def fixed_year_retail_disclosures(
             r"^Gift Cards: .*until the card is redeemed by the customer, at which time the Company recognizes revenue"
             r".*Gift card breakage revenue is included in net sales",
         )),
-        ("sales-returns", "Sales Return Reserve", (r"records a sales return reserve for estimated product returns",)),
-        ("shipping", "Shipping and Handling Revenues and Costs", (r"includes shipping and handling revenues in net sales",)),
-        ("currency", "Foreign Currency", (r"financial statements of the Company.s foreign operations are translated into U\.S\. dollars",)),
+        ("sales-returns", "Sales Return Reserve", (
+            r"^The Company records a sales return reserve for estimated product returns",
+        )),
+        ("shipping", "Shipping and Handling Revenues and Costs", (
+            r"^The Company includes shipping and handling revenues in net sales",
+        )),
+        ("currency", "Foreign Currency", (
+            r"^The financial statements of the Company.s foreign operations are translated into U\.S\. dollars",
+        )),
     )
     notes = []
     calendar_verified = False
@@ -378,6 +385,8 @@ def fixed_year_retail_disclosures(
     segment_body = _numbered_note_body(blocks, segments)
     references = [block for block in contract_body
                   if re.match(r"See Note 17, .Segment Reporting,. for additional information", block.text, re.I)]
+    liabilities = [block for block in contract_body
+                   if re.match(r"Contract liabilities represent unearned revenue", block.text, re.I)]
     eliminations = [
         (block, match) for block in segment_body
         if (match := re.match(
@@ -385,15 +394,14 @@ def fixed_year_retail_disclosures(
             r"for fiscal (20\d{2}(?:, 20\d{2})*(?:,? and 20\d{2})?), respectively\.", block.text, re.I,
         ))
     ]
-    if len(references) != 1 or not any(
-        re.match(r"Contract liabilities represent unearned revenue", block.text, re.I) for block in contract_body
-    ):
+    if len(references) != 1 or len(liabilities) != 1:
         return calendar_verified, RevenuePolicyEvidence(gap="Note 3 does not establish contract revenue and its segment reference.")
     if len(eliminations) != 1:
         return calendar_verified, RevenuePolicyEvidence(gap="Note 17 does not establish intercompany net sales eliminations.")
     elimination, period_list = eliminations[0]
+    contract_end = max(references[0], liabilities[0], key=lambda block: block.position).end
     supplement = _complete_notes(
-        _note(lines, "contract-revenue", blocks[contracts], references[0].end, number=3),
+        _note(lines, "contract-revenue", blocks[contracts], contract_end, number=3),
         _note(lines, "segment-reporting", elimination, elimination.end, number=17, title="Segment Reporting"),
     )
     if not supplement:

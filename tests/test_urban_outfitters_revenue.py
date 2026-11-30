@@ -85,6 +85,22 @@ def test_urban_outfitters_absence_reopens_shared_caption_and_all_year_cells() ->
     }
 
 
+def test_synthetic_reordered_contract_disclosure_still_reopens_the_supporting_paragraph() -> None:
+    original, metadata, _, _ = preserved_case("URBN-2022")
+    liabilities = original.index(b"Contract liabilities represent unearned revenue")
+    start = original.rindex(b"<p ", 0, liabilities)
+    stop = original.index(b"</p>", liabilities) + len(b"</p>")
+    reference = original.index(b"See Note 17,", stop)
+    reference_end = original.index(b"</p>", reference) + len(b"</p>")
+    changed = original[:start] + original[stop:reference_end] + original[start:stop] + original[reference_end:]
+    source = standalone_revenue_evidence(filing_inventory(changed), metadata, 2024, 2025)
+    answer = ask_revenue(source, "What was revenue in FY2024?", propose)
+    assert answer["status"] == "answered", answer
+    excerpt = reopen(changed, source, answer)["note-3-contract-revenue"]
+    assert "Contract liabilities represent unearned revenue" in excerpt
+    assert "See Note 17," in excerpt
+
+
 @pytest.mark.parametrize(("line", "old", "new", "gap", "affected"), [
     (4423, b"in thousands", b"in unspecified units", "currency or scale declaration is unsupported", {2023, 2024, 2025}),
     (4423, b"in thousands", b"in millions", "scale conflicts with the visible statement scale", {2023, 2024, 2025}),
@@ -101,6 +117,10 @@ def test_urban_outfitters_absence_reopens_shared_caption_and_all_year_cells() ->
      "applicable policy for Principles of Consolidation", {2023, 2024, 2025}),
     (6117, b"Revenue is recognized net of estimated customer returns.", b"Revenue includes estimated customer returns.",
      "applicable policy for Revenue Recognition", {2023, 2024, 2025}),
+    (6121, b"The Company records a sales return reserve", b"The Company never records a sales return reserve",
+     "applicable policy for Sales Return Reserve", {2023, 2024, 2025}),
+    (6121, b"The Company includes shipping and handling revenues", b"The Company never includes shipping and handling revenues",
+     "applicable policy for Shipping and Handling Revenues and Costs", {2023, 2024, 2025}),
     (9970, b". Segment Reporting", b". Other Disclosures",
      "Missing or ambiguous contract revenue or segment disclosures", {2023, 2024, 2025}),
     (10729, b"Eliminated from Wholesale segment cost of sales were intercompany charges of ",
@@ -113,7 +133,8 @@ def test_urban_outfitters_absence_reopens_shared_caption_and_all_year_cells() ->
 ], ids=[
     "missing-scale-declaration", "conflicting-scale-declaration", "missing-dollar-marker", "conflicting-dollar-marker",
     "missing-inline-unit", "conflicting-inline-unit", "missing-inline-scale", "conflicting-fiscal-year-note",
-    "conflicting-consolidation-note", "incomplete-recognition-policy", "missing-segment-heading",
+    "conflicting-consolidation-note", "incomplete-recognition-policy", "contradictory-sales-returns",
+    "contradictory-shipping-policy", "missing-segment-heading",
     "limited-note-coverage", "qualified-revenue-basis",
 ])
 def test_synthetic_evidence_gap_withholds_only_affected_years(

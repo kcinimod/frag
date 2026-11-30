@@ -17,7 +17,7 @@ from frag.income_html import (
 from frag.revenue import MONTHS, REVENUE_CONCEPT, SCALES, _normalize, _value_cell, revenue_fact_id
 from frag.revenue_notes import (
     FiscalCalendarDisclosure, StatementPolicies, accounting_policy_notes, acquisition_revenue_notes, comparison_disclosures,
-    cross_section_policy_notes, dated_policy_notes, fiscal_year_policy_notes, fixed_year_retail_disclosures,
+    cross_section_policy_notes, dated_policy_notes, fiscal_year_policy_notes, january_31_retail_disclosures,
     january_calendar_policy_notes,
     lettered_revenue_policies,
     nearest_january_saturday_disclosure, nearest_weekday_calendar,
@@ -125,7 +125,7 @@ class DatedStatement:
     fiscal_year_focus: EvidenceText | None = None
     expanded_columns: bool = False
     currency_declaration: dict[str, int] | None = None
-    fixed_year_retail: bool = False
+    requires_separate_currency_marker: bool = False
 
     @property
     def uses_original_evidence(self) -> bool:
@@ -312,7 +312,7 @@ def _visible_fact(
 ) -> tuple[dict[str, Any], GridCell]:
     table, rows, label, scale = statement.table, statement.rows, statement.label, statement.scale
     revenue_row = rows[label.row - 1]
-    if statement.fixed_year_retail:
+    if statement.requires_separate_currency_marker:
         value = _value_cell([entry for entry in revenue_row if _normalize(entry.cell.text, 1) is not None],
                             label, header)
     else:
@@ -327,7 +327,7 @@ def _visible_fact(
         entry for row in rows[header.row:label.row] for entry in row
         if entry.cell.text in {"$", "US$", "USD"} and set(entry.columns) <= set(header.columns)
     ]
-    if statement.fixed_year_retail:
+    if statement.requires_separate_currency_marker:
         markers = [entry for entry in revenue_row if entry is not value
                    and entry.cell.text and set(entry.columns) <= set(header.columns)]
         if len(markers) != 1 or markers[0].cell.text not in {"$", "US$", "USD"}:
@@ -663,11 +663,8 @@ def inspect_original_revenue(
             requirements.append("source_identity_verification")
         scale, unit_locator = (repair.units if repair else
                                _original_statement_scale(table, headers, annual, external_header=external_header))
-        fixed_year_retail = bool(
-            has_shared_header and label.cell.text.casefold() == "net sales" and table.preamble
-            and SHARE_AND_PER_SHARE_UNITS.fullmatch(table.preamble.text)
-        )
-        if fixed_year_retail:
+        shared_retail_year_end = _has_shared_retail_year_end(table, annual, label)
+        if shared_retail_year_end:
             calendar_starts = {end: date(end.year - 1, 2, 1) for end in periods if (end.month, end.day) == (1, 31)}
         singular_annual_header = parser_version == DATED_COLUMNS_PARSER_VERSION and annual.cell.text.casefold() == "year ended"
         if singular_annual_header:
@@ -692,7 +689,7 @@ def inspect_original_revenue(
                                    calendar_starts=calendar_starts, external_annual_header=external_header,
                                    displayed_week_cells=displayed_week_cells,
                                    fiscal_year_focus=repair.focus if repair else None,
-                                   fixed_year_retail=fixed_year_retail,
+                                   requires_separate_currency_marker=shared_retail_year_end,
                                    accepts_aggregate_revenues_tag=selected_label is not None and (
                                        external_header is not None or (
                                            parser_version == DATED_COLUMNS_PARSER_VERSION
@@ -729,8 +726,8 @@ def inspect_original_revenue(
         caveats: list[str] | None = []
         pair = sorted(periods)[-2:]
         current_year = fiscal_labels.get(current, current.year)
-        if fixed_year_retail:
-            calendar_verified, evidence = fixed_year_retail_disclosures(
+        if shared_retail_year_end:
+            calendar_verified, evidence = january_31_retail_disclosures(
                 document, lines, after=table.position, company=company, ends=set(periods),
             )
             notes = evidence.notes
@@ -828,7 +825,7 @@ def inspect_original_revenue(
         }
         facts = _annual_facts(document, statement, periods, cik, base, diagnostics, weeks, qualified_years)
         for fact in facts:
-            if fixed_year_retail and fact.get("inline_xbrl"):
+            if shared_retail_year_end and fact.get("inline_xbrl"):
                 fact["include_inline_period_citation"] = True
             if fact["reporting_period"]["fiscal_year"] == current_year and acquisition_notes:
                 fact["applicable_notes"] = [*fact["applicable_notes"], *acquisition_notes]
@@ -911,10 +908,7 @@ def original_statement_periods(
                     or (year in inline_periods and inline_periods[year] != (start, end))):
                 return None
             inline_periods[year] = (start, end)
-        shared_january_years = (
-            SHARED_YEAR_HEADER.fullmatch(annual.cell.text) and table.preamble
-            and SHARE_AND_PER_SHARE_UNITS.fullmatch(table.preamble.text)
-        )
+        shared_retail_year_end = _has_shared_retail_year_end(table, annual, label)
         for year, (start, end) in inline_periods.items():
             previous = inline_periods.get(year - 1)
             prior_header = periods.get(year - 1)
@@ -923,7 +917,7 @@ def original_statement_periods(
                 prior_end = previous[1]
             if prior_end is not None and (start - prior_end).days != 1:
                 return None
-            if shared_january_years and (end.month, end.day) == (1, 31) and start != date(year - 1, 2, 1):
+            if shared_retail_year_end and (end.month, end.day) == (1, 31) and start != date(year - 1, 2, 1):
                 return None
         prefixes = {year: period.prefix for year, period in periods.items() if period.prefix is not None}
         coverage = statement_periods(table, annual, columns, label, rows, date_prefixes=prefixes)
@@ -1564,6 +1558,13 @@ def compare_original_revenue(
         unresolved_requirements=[],
     )
     return comparison
+
+
+def _has_shared_retail_year_end(table: Table, annual: GridCell, label: GridCell) -> bool:
+    return bool(
+        label.cell.text.casefold() == "net sales" and SHARED_YEAR_HEADER.fullmatch(annual.cell.text)
+        and table.preamble and SHARE_AND_PER_SHARE_UNITS.fullmatch(table.preamble.text)
+    )
 
 
 def _original_statement_scale(
