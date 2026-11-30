@@ -4,6 +4,7 @@ import argparse
 from collections import Counter
 import gzip
 from io import BytesIO
+from inspect import signature
 import json
 from pathlib import Path
 import subprocess
@@ -12,7 +13,9 @@ from tempfile import TemporaryDirectory
 from typing import Any
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-from expanded_extraction_holdout import ROOT, exact_match, git, json_bytes, score_answer, write_new
+from expanded_extraction_holdout import (
+    ROOT, exact_match, git, json_bytes, lookup_plan, score_answer, value_byte, write_new,
+)
 from fresh_verification_holdout import PATHS, check_hash, score_absence, verification_gap
 from prepare_fresh_verification import OriginalTables, cover_incorporation, first_filing, review_filing
 from revenue_extraction_fresh_replay import block_sockets
@@ -38,9 +41,9 @@ CHECKS = (
 )
 
 
-def issuer_order() -> list[list[Any]]:
+def issuer_order() -> list[tuple[str, int]]:
     order = load((PUBLIC / "order.json").read_bytes())
-    return order["primary"] + order["reserves"]
+    return [(ticker, cik) for ticker, cik in order["primary"] + order["reserves"]]
 
 
 def zip_write(archive: ZipFile, name: str, payload: bytes) -> None:
@@ -153,8 +156,8 @@ def freeze_record(runner_bytes: bytes, scorer_bytes: bytes) -> Record:
 
 
 def checkpoint(standalone: Record) -> bool:
-    outcomes = standalone["lookup_outcomes"]
-    return (
+    outcomes: dict[str, int] = standalone["lookup_outcomes"]
+    return bool(
         standalone["issuers"] == GATE["issuers"]
         and standalone["complete_issuers"] >= GATE["complete_issuers"]
         and outcomes.get("grounded_abstention", 0) == GATE["absent_period_controls"]
@@ -162,7 +165,21 @@ def checkpoint(standalone: Record) -> bool:
     )
 
 
-def mapping_checks(original: bytes, review: Record, selection: Record, path: str, evidence: Record) -> Record:
+def reviewed_cells(original: bytes, review: Record) -> dict[int, Record]:
+    lower = original.lower()
+    cells = {}
+    for expected in review["observations"]:
+        year = expected["fiscal_year"]
+        inline = expected["original_byte_offset"]
+        cell = lower.rfind(b"<td", 0, inline)
+        require(0 <= cell < inline < lower.find(b"</td", cell), (review["accession"], year, "original value cell"))
+        cells[year] = {"expected": expected, "value_cell_byte": cell}
+    return cells
+
+
+def mapping_checks(
+    original: bytes, review: Record, cells: dict[int, Record], selection: Record, path: str, evidence: Record,
+) -> Record:
     if path == "standalone":
         facts = selection["observations"]
         selected = selection["selected"] or {}
@@ -171,37 +188,67 @@ def mapping_checks(original: bytes, review: Record, selection: Record, path: str
         row_matched = statement_matched and selected.get("row_id") == f'{table}/row-{review["dom_row"]}'
     else:
         facts = evidence["facts"]
-        locators = [fact["locators"].get("metric_label", {}) for fact in facts]
-        locators.append(evidence.get("statement_periods", {}).get("metric_label", {}))
-        statement_matched = any(locator.get("table") == review["dom_table"] for locator in locators)
+        locators = [fact["locators"]["metric_label"] for fact in facts if fact["locators"].get("metric_label")]
+        coverage = evidence.get("statement_periods", {}).get("metric_label")
+        if coverage:
+            locators.append(coverage)
+        statement_matched = any(locator.get("table") == review["dom_table"] for locator in locators) if locators else None
         row_matched = any((locator.get("table"), locator.get("row")) == (review["dom_table"], review["dom_row"])
-                          for locator in locators)
+                          for locator in locators) if locators else None
     observations = {}
-    lower = original.lower()
-    for expected in review["observations"]:
-        year = expected["fiscal_year"]
-        inline = expected["original_byte_offset"]
-        cell = lower.rfind(b"<td", 0, inline)
-        require(0 <= cell < inline < lower.find(b"</td", cell), (review["accession"], year, "original value cell"))
+    for year, reference in cells.items():
+        expected = reference["expected"]
         extracted = [fact for fact in facts if fact["reporting_period"]["fiscal_year"] == year]
+        locator = extracted[0]["locators"].get("value", {}) if len(extracted) == 1 else {}
         exact = (
-            row_matched and len(extracted) == 1
+            row_matched is True and len(extracted) == 1
             and extracted[0]["reporting_period"]["kind"] == "annual"
-            and exact_match(original, extracted[0], expected, cell)
+            and (locator.get("table"), locator.get("row"), locator.get("cell"))
+            == (review["dom_table"], review["dom_row"], expected["dom_cell"])
+            and exact_match(original, extracted[0], expected, reference["value_cell_byte"])
         )
-        observations[year] = {"expected": expected, "value_cell_byte": cell, "extracted": extracted,
+        observations[year] = {**reference, "extracted": extracted,
                               "exact": exact, "verified": exact and extracted[0]["status"] == "verified"}
     return {"statement_matched": statement_matched, "row_matched": row_matched,
+            "verified_annual_facts": sum(fact["status"] == "verified"
+                                         and fact["reporting_period"]["kind"] == "annual" for fact in facts),
             "observations": observations, "complete": all(obs["exact"] for obs in observations.values())}
+
+
+def score_lookup_absence(original: bytes, record: Record, question: Record, evidence: Record, review: Record) -> str:
+    headers = [obs["header_cells"] for obs in review["observations"]]
+    anchor = headers[0][0]
+    if all(len(cells) == 2 and cells[0] == anchor for cells in headers):
+        citations: list[Record] = record["answer"].get("citations", [])
+        citation = next((cite for cite in citations if cite["id"] == "statement-periods"), {})
+        annual = citation.get("context_locators", {}).get("annual_header")
+        if annual:
+            if (annual != evidence.get("statement_periods", {}).get("annual_header")
+                    or (annual.get("table"), annual.get("row"), annual.get("cell"), value_byte(original, annual))
+                    != (review["dom_table"], anchor["row"], anchor["cell"], anchor["byte"])):
+                return "unsupported_absence"
+            review = {**review, "observations": [
+                {**obs, "header_cells": obs["header_cells"][1:]} for obs in review["observations"]
+            ]}
+    return score_absence(original, record, question, evidence, review)
 
 
 def first_gap(checks: Record, question: Record, outcome: str, evidence: Record) -> Record | None:
     if outcome in {"supported_answer", "grounded_abstention"}:
         return None
-    diagnostics = evidence.get("diagnostics", [])
-    detail = diagnostics[0] if diagnostics else None
-    observation = checks["observations"].get(question["fiscal_year"])
-    if not checks["statement_matched"]:
+    year = question["fiscal_year"]
+    detail = next((item for item in evidence.get("diagnostics", []) if item.get("fiscal_year", year) == year), None)
+    observation = checks["observations"].get(year)
+    if checks["statement_matched"] is None:
+        message = detail["message"].casefold() if detail else ""
+        recorded_checks = {
+            "cover fields": "source_identity_verification",
+            "one total revenue row": "revenue_row_selection",
+            "currency or scale": "original_currency_or_scale",
+        }
+        stage = next((check for text, check in recorded_checks.items() if text in message),
+                     detail["code"] if detail else "statement_selection_unobserved")
+    elif not checks["statement_matched"]:
         stage = "statement_selection"
     elif not checks["row_matched"]:
         stage = "revenue_row_selection"
@@ -220,7 +267,8 @@ def score(runner: ZipFile, scorer: ZipFile, runs: Record) -> Record:
     sources = load(runner.read("manifest.json"))["sources"]
     reference = load(scorer.read("review.json"))
     reviews = {review["accession"]: review for review in reference["reviews"]}
-    cases, totals = {}, {}
+    cases: Record = {}
+    totals: Record = {}
     for variant in REVISIONS:
         require(runs[variant].keys() == reviews.keys(), (variant, "filing coverage"))
         cases[variant] = {}
@@ -229,21 +277,20 @@ def score(runner: ZipFile, scorer: ZipFile, runs: Record) -> Record:
             original, review = runner.read(source["path"]), reviews[accession]
             result = runs[variant][accession]
             require(result["original_sha256"] == digest(original), (variant, accession))
+            cells = reviewed_cells(original, review)
             questions = [case for case in reference["expected"] if case["accession"] == accession]
             paths = {}
             for path in PATHS:
                 evidence, answers = (result[path][name] for name in ("evidence", "answers"))
-                checks = mapping_checks(original, review, result["selection"], path, evidence)
+                checks = mapping_checks(original, review, cells, result["selection"], path, evidence)
                 require(answers.keys() == {q["case_id"] for q in questions}, (variant, accession, path))
                 lookups = {}
                 for question in questions:
                     key = question["case_id"]
                     record = answers[key]
                     observation = checks["observations"].get(question["fiscal_year"])
-                    if record["answer"].get("reason") == "absent":
-                        outcome = score_absence(original, record, question, evidence, review)
-                        if review["row_context"]:
-                            outcome = "unsupported_absence"
+                    if record["answer"]["status"] != "answered" and record["answer"].get("reason") == "absent":
+                        outcome = score_lookup_absence(original, record, question, evidence, review)
                     else:
                         outcome = score_answer(original, record, question, observation, evidence, review)
                     lookups[key] = {"outcome": outcome, "first_gap": first_gap(checks, question, outcome, evidence)}
@@ -263,13 +310,70 @@ def summarize(cases: list[Record]) -> Record:
     lookups = [lookup for case in cases for lookup in case["lookups"].values()]
     return {
         "issuers": len(cases), "complete_issuers": sum(case["complete"] for case in cases),
-        "statements_matched": sum(case["statement_matched"] for case in cases),
-        "rows_matched": sum(case["row_matched"] for case in cases),
+        "statements_matched": sum(case["statement_matched"] is True for case in cases),
+        "rows_matched": sum(case["row_matched"] is True for case in cases),
+        "selection_unobserved": sum(case["statement_matched"] is None for case in cases),
         "observations": len(observations), "exact_mappings": sum(obs["exact"] for obs in observations),
         "exact_verified_facts": sum(obs["verified"] for obs in observations),
+        "verified_annual_facts": sum(case["verified_annual_facts"] for case in cases),
         "lookup_outcomes": dict(Counter(lookup["outcome"] for lookup in lookups)),
         "first_gaps": dict(Counter(lookup["first_gap"]["check"] for lookup in lookups if lookup["first_gap"])),
     }
+
+
+def run_worker(archive: Path, runner_path: Path, runner_hash: str, output: Path) -> None:
+    sys.addaudithook(block_sockets)
+    sys.path.insert(0, f"{archive}/src")
+    from frag import revenue_selection
+    from frag.citations import citation_text
+    from frag.lookup import ask_revenue
+    from frag.store import SourceError
+    from frag.verification import inspect_revenue
+
+    module_file = revenue_selection.__file__
+    require(module_file is not None and Path(module_file).is_relative_to(archive), "production import")
+    rules_options = (
+        {"include_statement_periods": True}
+        if "include_statement_periods" in signature(revenue_selection.run_rules).parameters else {}
+    )
+    payload = runner_path.read_bytes()
+    require(digest(payload) == runner_hash, "runner archive hash")
+    cases = {}
+    with ZipFile(BytesIO(payload)) as runner:
+        manifest = load(runner.read("manifest.json"))
+        for filing in manifest["sources"]:
+            original = runner.read(filing["path"])
+            source_hash = digest(original)
+            accession = filing["accession"]
+            require(source_hash == filing["file_sha256"]["original.htm"], accession)
+            metadata = {key: filing[key] for key in ("accession", "form", "filing_date", "source_url")}
+            metadata.update(company=filing["issuer"], provenance={"kind": "local_original"},
+                            source_id=f"sha256:{source_hash}", source_hash=source_hash)
+            inventory = revenue_selection.filing_inventory(original)
+            selected = revenue_selection.run_rules(inventory, metadata, **rules_options)
+            standalone = {"facts": selected["observations"], **{
+                key: selected[key] for key in (
+                    "diagnostics", "unresolved_requirements", "parser_version", "evidence_version", "statement_periods",
+                ) if key in selected
+            }}
+            workflow = inspect_revenue(original, metadata)
+            outcomes = {}
+            for path, evidence in zip(PATHS, (standalone, workflow), strict=True):
+                answers = {}
+                for question in manifest["questions"]:
+                    if question["accession"] != accession:
+                        continue
+                    answer = ask_revenue(metadata | evidence, question["question"], lookup_plan)
+                    excerpts = {}
+                    for citation in answer.get("citations", []):
+                        try:
+                            excerpts[citation["id"]] = {"text": citation_text(original, source_hash, citation)}
+                        except SourceError as exc:
+                            excerpts[citation["id"]] = {"error": str(exc)}
+                    answers[question["case_id"]] = {"answer": answer, "excerpts": excerpts}
+                outcomes[path] = {"evidence": evidence, "answers": answers}
+            cases[accession] = {"original_sha256": source_hash, "selection": selected, **outcomes}
+    write_new(output, json_bytes(cases))
 
 
 def run(custody: Path, output: Path) -> None:
@@ -286,12 +390,12 @@ def run(custody: Path, output: Path) -> None:
         runner_path = work / "inputs.zip"
         write_new(runner_path, runner_bytes)
         for name, revision in REVISIONS.items():
-            archive, result = work / f"{name}.zip", work / f"{name}.json"
+            archive, worker_output = work / f"{name}.zip", work / f"{name}.json"
             write_new(archive, git("archive", "--format=zip", revision, "src/frag"))
-            subprocess.run([sys.executable, str(PHASE / "expanded_extraction_holdout.py"), "worker",
-                            str(archive), str(runner_path), frozen["runner_sha256"], str(result)],
+            subprocess.run([sys.executable, str(Path(__file__).resolve()), "worker",
+                            str(archive), str(runner_path), frozen["runner_sha256"], str(worker_output)],
                            cwd=work, check=True)
-            runs[name] = load(result.read_bytes())
+            runs[name] = load(worker_output.read_bytes())
     with ZipFile(BytesIO(runner_bytes)) as runner, ZipFile(BytesIO(scorer_bytes)) as scorer:
         result = score(runner, scorer, runs)
     raw = json_bytes(runs)
@@ -309,6 +413,11 @@ def main() -> None:
     prepare.add_argument("selections", type=Path)
     freeze = commands.add_parser("freeze")
     replay = commands.add_parser("run")
+    worker = commands.add_parser("worker")
+    worker.add_argument("archive", type=Path)
+    worker.add_argument("runner", type=Path)
+    worker.add_argument("runner_hash")
+    worker.add_argument("output", type=Path)
     for command in (prepare, freeze, replay):
         command.add_argument("custody", type=Path)
     replay.add_argument("output", type=Path)
@@ -319,8 +428,10 @@ def main() -> None:
         runner = (args.custody / "runner/inputs.zip").read_bytes()
         scorer = (args.custody / "scorer/expected.zip").read_bytes()
         write_new(args.custody / "freeze.json", json_bytes(freeze_record(runner, scorer)))
-    else:
+    elif args.command == "run":
         run(args.custody, args.output)
+    else:
+        run_worker(args.archive, args.runner, args.runner_hash, args.output)
 
 
 if __name__ == "__main__":
