@@ -289,7 +289,8 @@ def run_filing_repair(
         raise SourceError("Filing repair requires an original UTF-8 HTML filing.") from exc
     if saved is not None and saved.get("original_sha256") != inventory.original_sha256:
         raise SourceError("The replay original hash differs from the saved filing.")
-    baseline = run_rules(inventory, source)
+    # Keep the filing-repair CLI on its recorded verification rules until integration.
+    baseline = run_rules(inventory, source, verify_lettered_notes=False)
     baseline_ms = elapsed(start)
     # The source store also recognizes reference-backed filings outside the standalone rules.
     ordinary = {key: source[key] for key in ("facts", "diagnostics", "unresolved_requirements")}

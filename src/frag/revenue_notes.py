@@ -11,6 +11,22 @@ from frag.income_html import (
 NOTES_HEADING = "notes to consolidated financial statements"
 NOTE_HEADING = re.compile(r"note\s+(\d+)(?:\s*[.\-–—:]\s*\w|$)", re.I)
 LETTERED_NOTE = re.compile(r"note [A-Z]\s*[.:]\s*\w", re.I)
+LETTERED_POLICY_TITLES = (
+    r"basis of presentation and summary of accounting policies|summary of significant accounting policies"
+)
+LETTERED_POLICY = re.compile(rf"note A\s*[.:]\s*({LETTERED_POLICY_TITLES})", re.I)
+LETTERED_POLICY_CONFLICT = re.compile(
+    r"\b(?:revenues?|net sales|merchandise sales) (?:includes? (?:collected )?sales taxes"
+    r"|(?:is|are) (?:recognized|reported|recorded) (?:gross of|before deducting) "
+    r"(?:sales taxes|(?:estimated (?:future )?)?returns)"
+    r"|(?:is|are) recognized (?:when cash is received|on a cash basis))\b"
+    r"|\bintercompany (?:transactions|accounts|balances)(?: and (?:transactions|accounts|balances))?"
+    r" (?:are|have been) (?:retained|not eliminated)\b"
+    r"|\b(?:sales taxes|intercompany sales)\b[^.!?]*\b(?:are|were) included in "
+    r"(?:consolidated |reported |net )?(?:sales|revenues?)\b"
+    r"|\b(?:gift|stored value) cards? revenue is recognized (?:at (?:issuance|the time of sale)"
+    r"|when (?:the )?cards? (?:is|are) (?:sold|issued))\b", re.I,
+)
 NUMBERED_POLICY = re.compile(r"1\.\s*(?:Organization and )?Summary of Significant Accounting Policies", re.I)
 CONSOLIDATION = re.compile(r"(?:principles|basis) of consolidation", re.I)
 BASIS_OF_PRESENTATION = re.compile(r"Basis of Presentation", re.I)
@@ -147,8 +163,7 @@ def nearest_january_saturday_disclosure(
     blocks = [block for block in document.blocks if block.position > after]
     section = _policy_section(
         blocks,
-        r"^note [A-Z]\s*[.:]\s*(?:basis of presentation and summary of accounting policies"
-        r"|summary of significant accounting policies)$",
+        rf"^note [A-Z]\s*[.:]\s*(?:{LETTERED_POLICY_TITLES})$",
         next_note=LETTERED_NOTE,
     )
     if not section:
@@ -202,10 +217,152 @@ def _policy_section(
     matches = [i for i, block in enumerate(blocks) if re.match(heading, block.text, re.I)]
     if len(matches) != 1:
         return []
-    start = matches[0] + 1
+    return _policy_body(blocks, matches[0], next_note)
+
+
+def _policy_body(blocks: list[TextBlock], heading: int, next_note: re.Pattern[str]) -> list[TextBlock]:
+    start = heading + 1
     end = next((i for i in range(start, len(blocks))
                 if next_note.match(blocks[i].text) or NUMBERED_NOTE.match(blocks[i].text)), len(blocks))
     return blocks[start:end]
+
+
+@dataclass
+class LetteredRevenuePolicies:
+    notes: list[dict[str, Any]] = field(default_factory=list)
+    covered_years: set[int] = field(default_factory=set)
+    qualified_years: set[int] = field(default_factory=set)
+    gap: str | None = None
+
+
+def lettered_revenue_policies(
+    document: StatementHTML, lines: list[str], *, after: tuple[int, int], company: str,
+) -> LetteredRevenuePolicies:
+    blocks = [block for block in document.blocks if block.position > after]
+    headings = [(index, match) for index, block in enumerate(blocks)
+                if (match := LETTERED_POLICY.fullmatch(block.text))]
+    if not headings:
+        return LetteredRevenuePolicies(gap="Missing Note A accounting policies.")
+    if len(headings) != 1:
+        return LetteredRevenuePolicies(gap="Ambiguous Note A accounting policies.")
+    index, heading = headings[0]
+    if index == 0 or blocks[index - 1].text.casefold() != NOTES_HEADING:
+        return LetteredRevenuePolicies(gap="Note A is outside the consolidated financial statement notes.")
+    section = _policy_body(blocks, index, LETTERED_NOTE)
+    if heading[1].casefold().startswith("basis of presentation"):
+        evidence = _separate_lettered_policies(section, company)
+    else:
+        evidence = _inline_lettered_policies(section, company)
+    if isinstance(evidence, str):
+        return LetteredRevenuePolicies(gap=evidence)
+    if any(LETTERED_POLICY_CONFLICT.search(block.text) for block in section):
+        return LetteredRevenuePolicies(gap="Note A contains conflicting consolidation or revenue policies.")
+    group, years = evidence
+    qualified = _revenue_basis_gaps(blocks[index:])
+    if qualified is None:
+        return LetteredRevenuePolicies(gap="A revenue basis qualification has ambiguous period coverage.")
+    notes = _complete_notes(*(
+        _note(lines, topic, start, end.end, number=None, title=f"Note A · {title}")
+        for topic, title, start, end in group
+    ))
+    if not notes:
+        return LetteredRevenuePolicies(gap="The Note A disclosure spans cannot be reopened.")
+    return LetteredRevenuePolicies(notes, years, qualified)
+
+
+PolicySpan = tuple[str, str, TextBlock, TextBlock]
+
+
+def _separate_lettered_policies(
+    section: list[TextBlock], company: str,
+) -> tuple[list[PolicySpan], set[int]] | str:
+    topics = ("Basis of Presentation", "Revenue Recognition", "Deferred Gift Card Revenue", "Sales Return Reserve")
+    matches = [[i for i, block in enumerate(section) if block.text.casefold() == title.casefold()]
+               for title in topics]
+    if any(len(indices) > 1 for indices in matches):
+        return "Ambiguous Note A consolidation or revenue disclosures."
+    if any(not indices or indices[0] + 1 >= len(section) for indices in matches):
+        return "Missing Note A consolidation or revenue disclosure."
+    basis, revenue, cards, returns = (indices[0] for indices in matches)
+    if not (basis < revenue and revenue + 2 < cards and cards + 1 < returns):
+        return "Note A revenue disclosures do not form a single consolidated policy."
+    if not re.match(
+        rf"The Consolidated Financial Statements and Notes thereto of {re.escape(company)} \(referred to as "
+        r"[^)]+\) have been prepared in accordance with accounting principles generally accepted in the United States "
+        r"of America \([^)]+\) and include the Consolidated Financial Statements of all of .+? subsidiaries, "
+        r"all of which are wholly owned\. All of the Company's activities are conducted by .+? and are consolidated "
+        r"in these Consolidated Financial Statements\. All intercompany transactions have been eliminated in consolidation\.",
+        section[basis + 1].text, re.I,
+    ):
+        return "Note A conflicts with the issuer or consolidated reporting basis."
+    sales = section[revenue + 2].text
+    if (section[revenue + 1].text.casefold() != "net sales"
+            or not re.match(r"Net sales consist primarily of merchandise sales, which are recorded net of a reserve "
+                            r"for estimated returns, any discounts and sales taxes,", sales, re.I)
+            or not re.search(r"\brecognized at the point of sale\b.*\bonline are recognized when the product has been shipped\b",
+                             sales, re.I)):
+        return "Note A revenue recognition does not corroborate consolidated net sales."
+    if (not re.match(r"Proceeds from the sale of gift cards .* are deferred until the customers use the cards",
+                     section[cards + 1].text, re.I)
+            or not re.search(r"\bwhen estimating the amount of revenue to recognize\b", section[returns + 1].text, re.I)):
+        return "Note A gift card or sales return disclosures do not corroborate consolidated net sales."
+    breakage = [(block, match[1]) for block in section[cards + 2:returns]
+                if (match := re.search(r"\bRevenue recognized from breakage was ([^.]+)\.$", block.text, re.I))]
+    if len(breakage) != 1:
+        return "Missing or ambiguous Note A gift card breakage disclosure."
+    breakage_block, amounts = breakage[0]
+    year_labels = re.findall(r"\$[\d,]+ million in fiscal (20\d{2})\b", amounts, re.I)
+    if len(year_labels) != len(set(year_labels)):
+        return "Ambiguous fiscal years in the Note A gift card breakage disclosure."
+    years = set(map(int, year_labels))
+    return [
+        ("consolidation", topics[0], section[basis], section[basis + 1]),
+        ("revenue", topics[1], section[revenue], section[revenue + 2]),
+        ("gift-cards", topics[2], section[cards], section[cards + 1]),
+        ("gift-card-breakage", "Gift card breakage", breakage_block, breakage_block),
+        ("sales-returns", topics[3], section[returns], section[returns + 1]),
+    ], years
+
+
+def _inline_lettered_policies(
+    section: list[TextBlock], company: str,
+) -> tuple[list[PolicySpan], set[int]] | str:
+    basis = [block for block in section if block.text.casefold().startswith("basis of presentation")]
+    estimates = [block for block in section if block.text.casefold().startswith("use of accounting estimates")]
+    revenue = [i for i, block in enumerate(section) if block.text.casefold().startswith("revenue recognition")]
+    if len(basis) > 1 or len(estimates) > 1 or len(revenue) > 1:
+        return "Ambiguous Note A consolidation or revenue disclosures."
+    if not basis or not estimates or not revenue or revenue[0] + 1 >= len(section):
+        return "Missing Note A consolidation or revenue disclosure."
+    if (not re.match(rf"Business\. {re.escape(company)} and its subsidiaries\b", section[0].text, re.I)
+            or not re.match(r"Basis of presentation and fiscal year\. The consolidated financial statements include "
+                            r"the accounts of the Company and its subsidiaries, all of which are wholly-owned\. "
+                            r"Intercompany transactions and accounts have been eliminated\.", basis[0].text, re.I)):
+        return "Note A conflicts with the issuer or consolidated reporting basis."
+    if not re.match(
+        r"Use of accounting estimates\. The preparation of consolidated financial statements in conformity "
+        r"with Generally Accepted Accounting Principles in the United States of America \([^)]+\) requires\b",
+        estimates[0].text, re.I,
+    ):
+        return "Note A does not establish the U.S. GAAP basis of the consolidated financial statements."
+    policy, cards = section[revenue[0]:revenue[0] + 2]
+    if not re.match(r"Revenue recognition\. The Company recognizes revenue at the point of sale, net of sales taxes "
+                    r"collected and an allowance for estimated future returns\.", policy.text, re.I):
+        return "Note A revenue recognition does not corroborate consolidated sales."
+    if not re.match(r"Sales of stored value cards are deferred until they are redeemed for the purchase of Company "
+                    r"merchandise\.", cards.text, re.I):
+        return "Missing or unsupported Note A stored value card disclosure."
+    coverage = re.search(r"Breakage was not material to the consolidated financial statements in fiscal "
+                         r"((?:20\d{2}[, ]+)*(?:and )?20\d{2})\.$", cards.text, re.I)
+    year_labels = re.findall(r"20\d{2}", coverage[1]) if coverage else []
+    if len(year_labels) != len(set(year_labels)):
+        return "Ambiguous fiscal years in the Note A stored value card disclosure."
+    return [
+        ("consolidation", "Basis of presentation and fiscal year", basis[0], basis[0]),
+        ("accounting-estimates", "U.S. GAAP and accounting estimates", estimates[0], estimates[0]),
+        ("revenue", "Revenue recognition", policy, policy),
+        ("stored-value-cards", "Stored value cards", cards, cards),
+    ], set(map(int, year_labels))
 
 
 def _policy_excerpt(

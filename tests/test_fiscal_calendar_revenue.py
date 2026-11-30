@@ -12,6 +12,7 @@ from zipfile import ZipFile
 import pytest
 
 from frag.citations import citation_text, revenue_cell_citation
+from frag.growth import disclosure_citations
 from frag.income_html import original_span
 from frag.revenue_selection import filing_inventory, run_rules
 from test_shared_year_revenue import byte_position
@@ -38,6 +39,21 @@ ISSUERS = {
     TJX: (204108, "The TJX Companies, Inc.", 999673, "THE TJX COMPANIES, INC."),
     ROSS: (67859, "Ross Stores, Inc.", 1280119, "consolidated balance sheets of Ross Stores, Inc."),
 }
+NOTES = {
+    TJX: {
+        1258413: ("wholly owned", "All intercompany transactions have been eliminated"),
+        1261898: ("Net Sales", "estimated returns", "recognized at the point of sale", "product has been shipped"),
+        1264246: ("Deferred Gift Card Revenue", "does not fulfill its performance obligation"),
+        1275533: ("Revenue recognized from breakage", "fiscal 2025", "fiscal 2024", "fiscal 2023"),
+        1277164: ("Sales Return Reserve", "estimating the amount of revenue"),
+    },
+    ROSS: {
+        824765: ("all of which are wholly-owned", "Intercompany transactions and accounts have been eliminated"),
+        826087: ("Use of accounting estimates", "Generally Accepted Accounting Principles", "revenue and expenses"),
+        905753: ("Revenue recognition.", "point of sale", "net of sales taxes", "estimated future returns"),
+        908286: ("Sales of stored value cards are deferred", "Breakage was not material", "2024, 2023, and 2022"),
+    },
+}
 
 
 @pytest.fixture(autouse=True)
@@ -59,7 +75,7 @@ def preserved_original(accession: str) -> tuple[bytes, dict[str, Any]]:
 
 
 @pytest.mark.parametrize("accession", EXPECTED)
-def test_standalone_extractor_reopens_issuer_and_fiscal_calendar_evidence(accession: str) -> None:
+def test_standalone_extractor_replays_exact_revenue_and_reopens_original_evidence(accession: str) -> None:
     original, metadata = preserved_original(accession)
     result = run_rules(filing_inventory(original), metadata)
 
@@ -71,18 +87,24 @@ def test_standalone_extractor_reopens_issuer_and_fiscal_calendar_evidence(access
                   for entry in review["reviewed_input"]["observations"]}
     source_hash, character, rule, years = EXPECTED[accession]
     cover_character, cover_text, issuer_character, issuer_text = ISSUERS[accession]
-    gaps = ["applicable_notes"]
     if accession == TJX:
         assert metadata["company"] == "TJX COMPANIES INC /DE/"
-    assert result["stop"] == "verification_gap"
-    assert result["unresolved_requirements"] == [*gaps, "comparison_compatibility"]
+    assert result["stop"] is None
+    assert result["unresolved_requirements"] == ["comparison_compatibility"]
     facts = {fact["reporting_period"]["fiscal_year"]: fact for fact in result["observations"]}
     assert len(result["observations"]) == 3 and set(facts) == set(years)
     lines = original.decode("utf-8-sig").split("\n")
     for year, (start, end, weeks) in zip(years, PERIODS, strict=True):
         fact = facts[year]
-        assert fact["status"] == "provisional"
-        assert fact["unresolved_requirements"] == gaps
+        assert fact["status"] == "verified"
+        assert fact["unresolved_requirements"] == []
+        notes = disclosure_citations([fact], {})
+        assert {note["locator"]["start"]["character"] for note in notes.values()} == set(NOTES[accession])
+        for note in notes.values():
+            position = note["locator"]["start"]
+            assert position["line"] == 8
+            excerpt = citation_text(original, source_hash, note)
+            assert all(text in excerpt for text in NOTES[accession][position["character"]])
         assert fact["reporting_period"] == {"kind": "annual", "fiscal_year": year, "start": start, "end": end}
         reference = references[year]
         for field in ("raw_amount", "normalized_amount", "currency", "scale", "scope"):
@@ -103,6 +125,13 @@ def test_standalone_extractor_reopens_issuer_and_fiscal_calendar_evidence(access
         else:
             assert ("related consolidated statements of earnings" in citation
                     and "fiscal years ended February 1, 2025, February 3, 2024, and January 28, 2023" in citation)
+    replay = json.loads((EVIDENCE / "applicable-notes-replay.json").read_bytes())
+    assert replay[accession] == {
+        "original_sha256": source_hash,
+        "result_sha256": sha256(json.dumps(result, sort_keys=True).encode("utf-8")).hexdigest(),
+        "verified_years": list(years),
+        "remaining_requirements": result["unresolved_requirements"],
+    }
 
 
 @pytest.mark.parametrize("company", ["Another Retailer, Inc. /DE/", "TJX COMPANIES INC /NY/"])
@@ -170,6 +199,7 @@ def test_synthetic_conflicting_inline_entity_keeps_both_issuer_gaps_for_its_year
     assert set(facts) == {2023, 2024, 2025}
     for year, fact in facts.items():
         assert fact["status"] == "provisional"
+        assert ("applicable_notes" in fact["unresolved_requirements"]) == (year == 2023)
         assert ("statement_issuer_verification" in fact["unresolved_requirements"]) == (year == 2023)
         assert ("supplied_company_conflict" in fact["unresolved_requirements"]) == (year == 2023)
         assert ("cover_incorporation" in fact["locators"]) == (year != 2023)
@@ -220,6 +250,65 @@ def test_synthetic_inline_conflict_with_missing_calendar_retains_provisional_fac
     assert "inline_xbrl_verification" in facts[2023]["unresolved_requirements"]
     assert all(fact["status"] == "provisional" and "fiscal_calendar_verification" in fact["unresolved_requirements"]
                for fact in facts.values())
+
+
+@pytest.mark.parametrize(("accession", "old", "new", "affected", "reason"), (
+    (TJX, b"Revenue Recognition", b"Unrelated disclosure", {2023, 2024, 2025}, "Missing"),
+    (TJX, b"Revenue Recognition</span></div>",
+     b"Revenue Recognition</span></div><p>Revenue Recognition</p>", {2023, 2024, 2025}, "Ambiguous"),
+    (TJX, b"All intercompany transactions have been eliminated in consolidation.",
+     b"Intercompany transactions have been retained in consolidation.", {2023, 2024, 2025}, "conflicts"),
+    (TJX, b"All intercompany transactions have been eliminated in consolidation.",
+     b"All intercompany transactions have been eliminated in consolidation. Intercompany sales between consolidated "
+     b"subsidiaries are included in reported revenue.", {2023, 2024, 2025}, "conflicting"),
+    (ROSS, b"and an allowance for estimated future returns.",
+     b"and an allowance for estimated future returns. Revenue includes sales taxes collected.",
+     {2022, 2023, 2024}, "conflicting"),
+    (ROSS, b"and an allowance for estimated future returns.",
+     b"and an allowance for estimated future returns. Sales taxes collected from customers are included in consolidated sales.",
+     {2022, 2023, 2024}, "conflicting"),
+    (ROSS, b"and an allowance for estimated future returns.",
+     b"and an allowance for estimated future returns. Revenue is recognized before deducting estimated returns.",
+     {2022, 2023, 2024}, "conflicting"),
+    (ROSS, b"Use of accounting estimates.", b"Illustrative accounting basis.", {2022, 2023, 2024}, "Missing"),
+    (ROSS, b"requires the Company to make estimates",
+     b"does not apply. These statements use the cash basis of accounting. Management makes estimates",
+     {2022, 2023, 2024}, "U.S. GAAP"),
+    (ROSS, b"until they are redeemed for the purchase of Company merchandise.",
+     b"until they are redeemed for the purchase of Company merchandise. Stored value card revenue is recognized "
+     b"when the cards are sold.", {2022, 2023, 2024}, "conflicting"),
+    (ROSS, b"Breakage was not material to the consolidated financial statements in fiscal 2024, 2023, and 2022.",
+     b"Breakage was not material to the consolidated financial statements in fiscal 2024 and 2023.",
+     {2022}, "coverage"),
+    (ROSS, b"Notes to Consolidated Financial Statements</span>",
+     b"Illustrative accounting policies</span>", {2022, 2023, 2024}, "outside"),
+    (ROSS, b"and an allowance for estimated future returns.",
+     b"and an allowance for estimated future returns. Reported consolidated revenue for fiscal 2023 was misstated.",
+     {2023}, "qualifies"),
+), ids=("missing", "ambiguous", "contradictory-consolidation", "contradictory-intercompany-sales",
+        "contradictory-revenue", "contradictory-tax-treatment", "contradictory-return-treatment", "missing-gaap-basis",
+        "contradictory-gaap-basis", "contradictory-card-treatment", "inapplicable-year", "inapplicable-section",
+        "qualified-year"))
+def test_synthetic_note_evidence_gaps_apply_only_to_affected_observations(
+    accession: str, old: bytes, new: bytes, affected: set[int], reason: str,
+) -> None:
+    original, metadata = preserved_original(accession)
+    assert original.count(old) == 1
+    changed = original.replace(old, new)
+    result = run_rules(filing_inventory(changed), {**metadata, "provenance": {"kind": "synthetic"}})
+    facts = {fact["reporting_period"]["fiscal_year"]: fact for fact in result["observations"]}
+    assert set(facts) == set(EXPECTED[accession][3])
+    assert "comparison_compatibility" in result["unresolved_requirements"]
+    assert {year for year, fact in facts.items() if "applicable_notes" in fact["unresolved_requirements"]} == affected
+    for year, fact in facts.items():
+        assert fact["status"] == "provisional"
+        assert ("fiscal_calendar" in fact["locators"] and "statement_issuer" in fact["locators"])
+        if year in affected:
+            assert reason in fact["applicable_notes_gap"]
+            assert not fact["applicable_notes"]
+        else:
+            assert "applicable_notes_gap" not in fact
+            assert fact["applicable_notes"]
 
 
 def test_standalone_extractor_still_verifies_home_depot() -> None:

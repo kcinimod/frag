@@ -584,3 +584,14 @@ numeric answers but grounded zero of four absent-period controls.
 Publish the exact mappings, lookup outcomes, and offline replay for both
 revisions. Defer browser and CLI integration at this checkpoint.
 [Expanded extraction decision](../artifacts/phase06/EXPANDED_EXTRACTION_HOLDOUT.md)
+
+### Verify consolidated revenue with lettered accounting policies (#75)
+
+Bind Note A to the consolidated financial statements, the statement issuer,
+and the observation's fiscal period. Retain bounded original locators for the
+consolidation, sales recognition, returns, and stored value disclosures that
+support each observation. A conflicting or inapplicable disclosure leaves an
+explicit applicable-notes gap on the affected observation. Comparison
+compatibility is evaluated independently. The filing-repair CLI stays on
+its recorded verification rules during standalone development.
+[Applicable notes and offline replay](../artifacts/phase06/APPLICABLE_REVENUE_NOTES.md)

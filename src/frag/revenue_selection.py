@@ -94,7 +94,9 @@ def shortlist_revenue(inventory: FilingInventory) -> list[Selection]:
     return [_selection(table, row) for table, rows in _candidate_rows(inventory) for row in rows]
 
 
-def run_rules(inventory: FilingInventory, source: dict[str, Any]) -> dict[str, Any]:
+def run_rules(
+    inventory: FilingInventory, source: dict[str, Any], *, verify_lettered_notes: bool = True,
+) -> dict[str, Any]:
     """Shortlist plausible statement rows and select a unique strongest total."""
     candidates: list[Selection] = []
     strongest: list[Selection] = []
@@ -102,7 +104,7 @@ def run_rules(inventory: FilingInventory, source: dict[str, Any]) -> dict[str, A
         candidates.extend(_selection(table, row) for row in rows)
         strongest.extend(_selection(table, row) for row in _strongest_rows(rows))
     if len(strongest) == 1:
-        result = extract_selection(inventory, source, strongest[0])
+        result = extract_selection(inventory, source, strongest[0], verify_lettered_notes=verify_lettered_notes)
     else:
         stop = "ambiguous_candidates" if strongest else "no_candidate"
         result = selection_stop(stop, "Rules did not find a unique consolidated revenue row.")
@@ -111,6 +113,7 @@ def run_rules(inventory: FilingInventory, source: dict[str, Any]) -> dict[str, A
 
 def extract_selection(
     inventory: FilingInventory, source: dict[str, Any], selection: Selection,
+    *, verify_lettered_notes: bool = True,
 ) -> dict[str, Any]:
     """Resolve a selector's IDs and apply the original-evidence checks to the chosen cells."""
     table = next((table for table in inventory.document.visible_tables
@@ -135,6 +138,7 @@ def extract_selection(
         inventory.document, [statement], inventory.lines,
         {**source, "source_id": f"sha256:{inventory.original_sha256}"},
         selected_label=(label.row, label.physical_cell),
+        verify_lettered_notes=verify_lettered_notes,
     )
     return selection_result(selection, result)
 

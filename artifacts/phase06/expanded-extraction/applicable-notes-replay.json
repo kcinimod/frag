@@ -1,0 +1,26 @@
+{
+  "0000109198-25-000010": {
+    "original_sha256": "267a195a79d63c6dbe3763ef245baf6d0d5f0bbf825281ef4bd00dbe99c020eb",
+    "result_sha256": "96fef8e8ed68d0cac8b42cc05d765dcb86ee146115cf5d752367ff4794a94e2d",
+    "verified_years": [
+      2023,
+      2024,
+      2025
+    ],
+    "remaining_requirements": [
+      "comparison_compatibility"
+    ]
+  },
+  "0000745732-25-000010": {
+    "original_sha256": "cfb868481664f09e22d9dedffc133a7f9b70f51f7feee806755b9f7f4a5795c3",
+    "result_sha256": "c845b7680fd34a743026fa239a95e55c6ff837aea95db4a19ddc62d8b29d4182",
+    "verified_years": [
+      2022,
+      2023,
+      2024
+    ],
+    "remaining_requirements": [
+      "comparison_compatibility"
+    ]
+  }
+}

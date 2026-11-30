@@ -1,5 +1,11 @@
 # Project status
 
+Issue #75 verified all six reviewed TJX and Ross Stores consolidated revenue
+observations through the standalone extractor. Each observation links to the
+applicable Note A disclosures in the pinned original. Comparison compatibility
+remains open for both issuers.
+[Applicable notes and offline replay](../artifacts/phase06/APPLICABLE_REVENUE_NOTES.md)
+
 Issue #73 resolved statement issuer evidence for all six reviewed TJX and
 Ross Stores observations and corroborated TJX's supplied company spelling.
 All six mappings remain exact and provisional. Applicable notes and

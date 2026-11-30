@@ -18,6 +18,7 @@ from frag.revenue import MONTHS, REVENUE_CONCEPT, SCALES, _normalize, _value_cel
 from frag.revenue_notes import (
     FiscalCalendarDisclosure, StatementPolicies, accounting_policy_notes, acquisition_revenue_notes, comparison_disclosures,
     cross_section_policy_notes, dated_policy_notes, fiscal_year_policy_notes, january_calendar_policy_notes,
+    lettered_revenue_policies,
     nearest_january_saturday_disclosure, nearest_weekday_calendar,
     numbered_policy_notes, referenced_revenue_policy, reporting_period_policy, statement_policy_notes,
     unnumbered_revenue_policy,
@@ -554,6 +555,7 @@ class RepairedDatedColumns:
 def inspect_original_revenue(
     document: StatementHTML, tables: list[Table], lines: list[str], source: dict[str, Any],
     *, selected_label: tuple[int, int] | None = None, repair: RepairedDatedColumns | None = None,
+    verify_lettered_notes: bool = True,
 ) -> dict[str, Any]:
     """Find an annual observation and verify its evidence without a reviewed reference."""
     facts: list[dict[str, Any]] = []
@@ -789,7 +791,9 @@ def inspect_original_revenue(
         diagnostics.append({"code": "unsupported_layout", "message": str(exc)})
         if selected_label is not None and repair is None and len(tables) == 1:
             try:
-                facts = _expanded_annual_facts(document, tables[0], selected_label, source, lines)
+                facts = _expanded_annual_facts(
+                    document, tables[0], selected_label, source, lines, verify_lettered_notes=verify_lettered_notes,
+                )
             except UnsupportedLayout as expanded_error:
                 diagnostics.append({"code": "unsupported_layout", "message": str(expanded_error)})
             else:
@@ -927,6 +931,7 @@ def _expanded_context(
 
 def _expanded_annual_facts(
     document: StatementHTML, table: Table, selection: tuple[int, int], source: dict[str, Any], lines: list[str],
+    *, verify_lettered_notes: bool,
 ) -> list[dict[str, Any]]:
     """Reconcile unfamiliar layouts as provisional facts using the original evidence."""
     rows = [row.cells for row in table_grid(table)]
@@ -1024,6 +1029,8 @@ def _expanded_annual_facts(
         "parent_table_id": f'{source["source_id"]}#table-{table.number}',
     }
     calendar = nearest_january_saturday_disclosure(document, lines, after=table.position) if annual_cells else None
+    policies = (lettered_revenue_policies(document, lines, after=table.position, company=company)
+                if verify_lettered_notes and annual_cells else None)
     cover = document.cover_facts["dei:entityregistrantname"][0].locator() if company else None
     facts = []
     prior = None
@@ -1076,6 +1083,22 @@ def _expanded_annual_facts(
                 requirement for requirement in fact["unresolved_requirements"]
                 if requirement != "fiscal_calendar_verification"
             ]
+        if policies is not None:
+            year = fiscal_labels[end]
+            if policies.gap:
+                fact["applicable_notes_gap"] = policies.gap
+            elif year in policies.qualified_years:
+                fact["applicable_notes_gap"] = "A filing disclosure qualifies the revenue basis for this fiscal year."
+            elif year not in policies.covered_years or "fiscal_calendar" not in fact["locators"]:
+                fact["applicable_notes_gap"] = "Note A coverage could not be established for this reporting period."
+            elif "statement_issuer" not in fact["locators"]:
+                fact["applicable_notes_gap"] = "Note A could not be tied to the statement issuer."
+            else:
+                fact["applicable_notes"] = policies.notes
+                fact["unresolved_requirements"] = [requirement for requirement in fact["unresolved_requirements"]
+                                                   if requirement != "applicable_notes"]
+                if not fact["unresolved_requirements"]:
+                    fact["status"] = "verified"
         facts.append(fact | {"comparative": end < cover_end})
         prior = end
     return facts
