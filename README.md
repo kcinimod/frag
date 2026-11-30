@@ -470,6 +470,30 @@ foreach ($name in 'run.json.gz', 'score.json') {
 
 [Checkpoint decision and per-issuer results](artifacts/phase06/EXPANDED_EXTRACTION_HOLDOUT.md)
 
+## Phase 6 fresh verification holdout replay
+
+Run from the repository root in Windows PowerShell with the project
+environment on Python 3.12.14 and the two pinned revisions in Git history.
+Both filing workers block sockets. The PowerShell check compares the replay
+hashes with the published result and score.
+
+```powershell
+$evaluator = 'artifacts/phase06/fresh_verification_holdout.py'
+$published = 'artifacts/phase06/fresh-verification'
+New-Item -ItemType Directory -Force build | Out-Null
+$replay = "build/issue77-replay-$([guid]::NewGuid().ToString('N'))"
+.venv/Scripts/python.exe $evaluator run $published "$published/freeze.json" $replay
+if ($LASTEXITCODE -ne 0) { throw 'Holdout replay failed.' }
+foreach ($name in 'run.json.gz', 'score.json') {
+    if ((Get-FileHash "$replay/$name").Hash -ne (Get-FileHash "$published/$name").Hash) {
+        throw "Holdout replay differs for $name."
+    }
+    Get-FileHash "$replay/$name"
+}
+```
+
+[Checkpoint decision and remaining evidence gaps](artifacts/phase06/FRESH_VERIFICATION_HOLDOUT.md)
+
 ## Phase 6 local filing repair
 
 Use `frag repair-filing` on a preserved domestic Form 10-K to capture the

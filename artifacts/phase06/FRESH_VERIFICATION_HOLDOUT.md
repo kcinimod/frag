@@ -41,11 +41,28 @@ The existing filing workflow lacked that inventory on all four controls.
 | Booking Holdings | 0/3 | Original currency and monetary scale checks. |
 | Yum! Brands | 0/3 | Fiscal header and label checks. |
 
-The ordinary filing workflow produced provisional evidence for Meta's
-three present requests, which stopped at applicable notes. Its other 33
-present requests lacked annual revenue evidence. The score retains each
-reviewed observation, exact-match decision, lookup outcome, and first
-evidence gap. The compressed run retains the full extraction, inspection,
+## Diagnostic review of the recorded gaps
+
+The frozen score groups some failures by the missing output. The preserved
+diagnostics establish the first recorded check for those cases. Both
+revisions had the same filing workflow diagnostics.
+
+| Filing workflow check | Issuers | Present requests | Absent-period controls |
+| --- | --- | ---: | ---: |
+| Source identity at the Microsoft cover fallback | Abercrombie & Fitch, Buckle, Intuit, Merck, Pfizer, ServiceNow, Yum! Brands | 21 | 2 |
+| Unique consolidated revenue row | American Eagle Outfitters, Broadcom | 6 | 1 |
+| Original currency or amount scale | Booking Holdings, Urban Outfitters | 6 | 1 |
+| Applicable notes | Meta Platforms | 3 | 0 |
+
+| Standalone absent-period control | Baseline first recorded check | Candidate first recorded check |
+| --- | --- | --- |
+| American Eagle Outfitters FY2021 | Shared fiscal year-end and label mapping | Shared fiscal year-end and label mapping |
+| Abercrombie & Fitch FY2021 | Statement and row selection | Statement and row selection |
+| Urban Outfitters FY2022 | Visible currency or scale, followed by unresolved fiscal focus in the fallback | Visible currency or scale, followed by unresolved fiscal focus in the fallback |
+| Buckle FY2021 | Citable statement period inventory unavailable | Citable statement period inventory unavailable |
+
+The score retains each reviewed observation, exact-match decision, and
+lookup outcome. The compressed run retains the full extraction, inspection,
 answer, diagnostic, and citation-reopening payloads.
 [Per-case score](fresh-verification/score.json) ·
 [Complete run](fresh-verification/run.json.gz)
