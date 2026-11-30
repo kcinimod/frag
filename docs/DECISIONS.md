@@ -1,5 +1,14 @@
 # Decision log
 
+## Issue #77 fresh verification checkpoint
+
+Keep standalone revenue integration deferred. The #76 candidate tied the
+frozen #68 candidate at four complete fresh issuers against the threshold
+of 11. It cleared the statement issuer check for Buckle and Broadcom, where
+fiscal calendar verification became the first remaining gap. The candidate
+grounded zero of four absent-period controls.
+[Decision and offline replay](../artifacts/phase06/FRESH_VERIFICATION_HOLDOUT.md)
+
 ## Issue #67 statement and fiscal-period extraction
 
 Recover unfamiliar statement and period layouts in the standalone extractor.

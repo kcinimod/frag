@@ -1,5 +1,12 @@
 # Project status
 
+Issue #77 replayed 40 lookups on 12 fresh issuer families. Both revisions
+matched 12 of 36 annual mappings across four complete issuers. The candidate
+verified zero facts, grounded zero of four absent-period controls, and gave
+zero incorrect numeric answers. The checkpoint missed. The repeat reproduced
+the complete run and score byte for byte.
+[Fresh revenue verification checkpoint](../artifacts/phase06/FRESH_VERIFICATION_HOLDOUT.md)
+
 Issue #76 reproduced four supported TJX and Ross Stores reported revenue
 growth comparisons and four cited equal-length abstentions from the pinned
 originals. All six individual observations remained available as verified
