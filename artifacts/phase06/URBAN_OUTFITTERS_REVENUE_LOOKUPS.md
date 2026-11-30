@@ -41,7 +41,7 @@ the three lookups. Growth comparison compatibility remains unresolved.
 
 Run from the repository root in Windows PowerShell. The focused tests block
 sockets and replay the serialized answers through the existing lookup and
-citation interfaces. The focused run passed 81 tests, and type checking
+citation interfaces. The focused run passed 82 tests, and type checking
 passed.
 
 ```powershell

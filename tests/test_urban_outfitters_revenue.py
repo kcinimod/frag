@@ -121,6 +121,9 @@ def test_synthetic_reordered_contract_disclosure_still_reopens_the_supporting_pa
      "applicable policy for Sales Return Reserve", {2023, 2024, 2025}),
     (6121, b"The Company includes shipping and handling revenues", b"The Company never includes shipping and handling revenues",
      "applicable policy for Shipping and Handling Revenues and Costs", {2023, 2024, 2025}),
+    (6121, b"includes shipping and handling revenues in net sales and",
+     b"includes shipping and handling revenues in net sales only for fiscal 2025. The Company includes",
+     "do not establish coverage for this reporting period", {2023, 2024}),
     (9970, b". Segment Reporting", b". Other Disclosures",
      "Missing or ambiguous contract revenue or segment disclosures", {2023, 2024, 2025}),
     (10729, b"Eliminated from Wholesale segment cost of sales were intercompany charges of ",
@@ -134,7 +137,7 @@ def test_synthetic_reordered_contract_disclosure_still_reopens_the_supporting_pa
     "missing-scale-declaration", "conflicting-scale-declaration", "missing-dollar-marker", "conflicting-dollar-marker",
     "missing-inline-unit", "conflicting-inline-unit", "missing-inline-scale", "conflicting-fiscal-year-note",
     "conflicting-consolidation-note", "incomplete-recognition-policy", "contradictory-sales-returns",
-    "contradictory-shipping-policy", "missing-segment-heading",
+    "contradictory-shipping-policy", "shipping-policy-limited-to-one-year", "missing-segment-heading",
     "limited-note-coverage", "qualified-revenue-basis",
 ])
 def test_synthetic_evidence_gap_withholds_only_affected_years(

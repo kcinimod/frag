@@ -516,10 +516,15 @@ def _retail_policy_coverage(
         r"\bOnly (?P<years>[^.!?]+?) (?:is|are) covered by (?:the|this) "
         r"[^.!?]*?\b(?:polic(?:y|ies)|disclosures?)\b", re.I,
     )
+    direct_coverage = re.compile(
+        r"\b(?:shipping and handling revenues in net sales|sales return reserve for estimated product returns) "
+        r"(?:only|exclusively) (?:for|in) (?P<years>[^.!?]+)", re.I,
+    )
     year_list = r"(?:(?:fiscal(?: year)? |FY\s*)?(?:19|20)\d{2})"
     for block in policy_blocks:
         limits = [(match["years"], bool(match["excluded"])) for match in restriction.finditer(block.text)]
         limits.extend((match["years"], False) for match in exclusive_coverage.finditer(block.text))
+        limits.extend((match["years"], False) for match in direct_coverage.finditer(block.text))
         for coverage, excluded in limits:
             if not re.fullmatch(rf"{year_list}(?:(?:, (?:and )?| and ){year_list})*", coverage, re.I):
                 return RevenuePolicyEvidence(gap="A filing policy limits applicability without clear fiscal years.")
