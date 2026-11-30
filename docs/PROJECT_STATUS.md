@@ -401,3 +401,12 @@ Phase 2 calculator and its offline results.
   match exactly and remain provisional. The saved runs, the conflicting
   locator control, and the supported Microsoft control replay offline.
   [Local filing repair pilot](../artifacts/phase06/FILING_REPAIR.md)
+
+- Issue #85 froze and replayed 40 questions on 12 fresh issuer families.
+  Neither revision improved on the other on this cohort. Each standalone
+  path matched 23/36 annual mappings across 7/12 complete issuers and
+  grounded 0/4 absent-period controls. Each filing workflow matched 12/36
+  mappings and grounded 1/4 controls. Both paths returned zero incorrect
+  or unsupported numeric answers. The full offline replay matched byte
+  for byte and the #64 checkpoint missed.
+  [Fresh lookup evaluation](../artifacts/phase06/FRESH_LOOKUP_HOLDOUT.md)

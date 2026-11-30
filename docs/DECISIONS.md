@@ -663,3 +663,12 @@ percentage when the request requires equal lengths or when the applicable
 comparison evidence leaves a gap. Preserve the verified lookups and cite
 the original evidence for the decision.
 [Comparison review and offline replay](../artifacts/phase06/REPORTED_REVENUE_GROWTH.md)
+
+### Fresh revenue lookup checkpoint (#85)
+
+The #64 checkpoint does not support considering standalone integration.
+Both tested revisions matched all reviewed annual mappings on 7 of 12
+fresh issuer families and grounded zero of four standalone absent-period
+controls. The existing filing workflow grounded one control. The
+independent score and original citations reproduced offline.
+[Evaluation and reproduction](../artifacts/phase06/FRESH_LOOKUP_HOLDOUT.md)

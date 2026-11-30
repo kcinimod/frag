@@ -500,3 +500,25 @@ Use `frag repair-filing` on a preserved domestic Form 10-K to capture the
 ordinary extraction stop and retry with locators proposed by the local model.
 Use `frag replay-filing-repair` to compare a saved retry against the preserved
 original. [Windows commands and pilot evidence](artifacts/phase06/FILING_REPAIR.md)
+
+## Phase 6 fresh revenue lookup replay
+
+Run from the repository root in Windows PowerShell with the locked project
+environment on Python 3.12.14 and both pinned revisions in Git history.
+
+```powershell
+$evaluator = 'artifacts/phase06/fresh_lookup_holdout.py'
+$published = 'artifacts/phase06/fresh-lookup'
+New-Item -ItemType Directory -Force build | Out-Null
+$replay = "build/issue85-replay-$([guid]::NewGuid().ToString('N'))"
+.venv/Scripts/python.exe $evaluator run $published $replay
+if ($LASTEXITCODE -ne 0) { throw 'Fresh lookup replay failed.' }
+foreach ($name in 'run.json.gz', 'score.json') {
+    if ((Get-FileHash "$replay/$name").Hash -ne (Get-FileHash "$published/$name").Hash) {
+        throw "Fresh lookup replay differs for $name."
+    }
+    Get-FileHash "$replay/$name"
+}
+```
+
+[Checkpoint decision and per-case results](artifacts/phase06/FRESH_LOOKUP_HOLDOUT.md)
