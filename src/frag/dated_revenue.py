@@ -17,7 +17,8 @@ from frag.income_html import (
 from frag.revenue import MONTHS, REVENUE_CONCEPT, SCALES, _normalize, _value_cell, revenue_fact_id
 from frag.revenue_notes import (
     FiscalCalendarDisclosure, StatementPolicies, accounting_policy_notes, acquisition_revenue_notes, comparison_disclosures,
-    cross_section_policy_notes, dated_policy_notes, fiscal_year_policy_notes, january_calendar_policy_notes,
+    cross_section_policy_notes, dated_policy_notes, explicit_fiscal_retail_disclosures, fiscal_year_policy_notes,
+    january_calendar_policy_notes,
     lettered_revenue_policies,
     nearest_january_saturday_disclosure, nearest_weekday_calendar,
     numbered_policy_notes, numbered_retail_disclosures,
@@ -35,7 +36,7 @@ SHARED_YEAR_EVIDENCE_VERSION = "original-revenue-evidence-v1"
 ADJACENT_STATEMENT_PERIODS = "adjacent_statement_periods"
 REFERENCE = json.loads(files("frag").joinpath("apple-revenue-reference.json").read_text(encoding="utf-8"))
 EVIDENCE_VERSION: str = REFERENCE["evidence_version"]
-EXTRACTION_CACHE_REVISION = "statement-periods-v11"
+EXTRACTION_CACHE_REVISION = "statement-periods-v12"
 OPERATIONS_HEADING = re.compile(r"consolidated statements? of operations", re.I)
 DATE_HEADER = re.compile(r"([A-Za-z]+) ([0-9]{1,2}), ([0-9]{4})")
 MONTH_DAY = re.compile(r"[A-Za-z]+ [0-9]{1,2},?")
@@ -321,16 +322,21 @@ def _visible_fact(
         markers = [entry for entry in rows[label.row - 1]
                    if entry.cell.text.startswith("$") and _normalize(entry.cell.text, 1) is not None
                    and set(entry.columns) <= set(header.columns)]
-    currency_locator = markers[0].locator(table) if markers else statement.currency_declaration
+    explicit_label = EXPLICIT_FISCAL_YEAR.fullmatch(statement.annual.cell.text) is not None
+    currency_locator = (markers[0].locator(table, original_position=explicit_label)
+                        if markers else statement.currency_declaration)
     if currency_locator is None:
         raise UnsupportedLayout("The visible statement currency could not be established.")
     assert table.heading is not None
     locators = {
         "table": table.locator(), "statement_heading": table.heading.locator(),
-        "metric_label": label.locator(table),
+        "metric_label": label.locator(table, original_position=explicit_label),
         "annual_header": (statement.external_annual_header.locator() if statement.external_annual_header
-                          else statement.annual.locator(table)),
-        "year_header": header.locator(table), "value": value.locator(table),
+                          else (header if explicit_label else statement.annual).locator(
+                              table, original_position=explicit_label,
+                          )),
+        "year_header": header.locator(table, original_position=explicit_label),
+        "value": value.locator(table, original_position=explicit_label),
         "unit_header": statement.unit_header, "currency_symbol": currency_locator,
     }
     if (statement.uses_original_evidence and not statement.expanded_columns
@@ -849,12 +855,7 @@ def original_statement_periods(
             return None
         columns = {year: period.header for year, period in periods.items()}
         _check_revenue_columns(revenue_row, label, columns)
-        if any(
-            cell.columns.start >= label.columns.stop and _normalize(cell.cell.text, 1) is not None
-            and not any(set(cell.columns) <= set(header.columns) for header in columns.values())
-            for row in rows[label.row:] for cell in row
-        ):
-            return None
+        _check_remaining_statement_columns(rows, label, columns)
         latest_year = max(periods)
         inline_periods: dict[int, tuple[date, date]] = {}
         for cell in revenue_row:
@@ -899,7 +900,9 @@ def _visible_period_headers(
     if explicit:
         annual = explicit[0][1]
         periods = {year: StatementPeriodHeader(cell) for year, cell in explicit}
-        if len(periods) != len(explicit) or fiscal_year != max(periods):
+        if len(periods) != len(explicit):
+            raise UnsupportedLayout("The visible fiscal year labels are duplicated.")
+        if fiscal_year != max(periods):
             raise UnsupportedLayout("The visible fiscal year labels conflict with the filing cover.")
     else:
         annual = _one(shared or dated, "Expected one annual statement period caption.")
@@ -934,6 +937,17 @@ def _visible_period_headers(
     ) for cell in cells):
         raise UnsupportedLayout("Other period labels conflict with the displayed fiscal years.")
     return annual, periods
+
+
+def _check_remaining_statement_columns(
+    rows: list[list[GridCell]], label: GridCell, columns: dict[int, GridCell],
+) -> None:
+    if any(
+        cell.columns.start >= label.columns.stop and _normalize(cell.cell.text, 1) is not None
+        and not any(set(cell.columns) <= set(header.columns) for header in columns.values())
+        for row in rows[label.row:] for cell in row
+    ):
+        raise UnsupportedLayout("A populated statement column is missing its fiscal year label.")
 
 
 def _statement_fiscal_focus(document: StatementHTML, cik: str, cover_end: date) -> InlineFact | None:
@@ -1108,7 +1122,15 @@ def _expanded_annual_facts(
     annual_cells = [cell for header in headers for cell in header if STATEMENT_DATE_CAPTION.fullmatch(cell.cell.text)]
     prefixes: dict[date, GridCell] = {}
     anchor = None
-    if annual_cells:
+    explicit_labels = any(EXPLICIT_FISCAL_YEAR.fullmatch(cell.cell.text) for header in headers for cell in header)
+    if explicit_labels:
+        _statement_fiscal_focus(document, cik, cover_end)
+        annual, fiscal_headers = _visible_period_headers(headers, label, cover_end, focus)
+        columns = {year: period.header for year, period in fiscal_headers.items()}
+        _check_remaining_statement_columns(rows, label, columns)
+        offset = cover_end.year - int(focus.text)
+        periods = {_nearest_weekday_year_end(year + offset, 1, 31, 5): cell for year, cell in columns.items()}
+    elif annual_cells:
         annual = _one(annual_cells, "Expected one caption for the displayed fiscal dates.")
         try:
             annual, periods, prefixes = _dated_columns(headers, label, annual=annual)
@@ -1157,7 +1179,7 @@ def _expanded_annual_facts(
         raise UnsupportedLayout("The displayed columns do not establish consecutive years through the filing year-end.")
     fiscal_labels = {end: int(focus.text) - index for index, end in enumerate(reversed(ends))}
     if any(end.year - year not in {0, 1} or (
-        not annual_cells and int(periods[end].cell.text) != year
+        not annual_cells and not explicit_labels and int(periods[end].cell.text) != year
     ) for end, year in fiscal_labels.items()):
         raise UnsupportedLayout("The fiscal year labels conflict with the filing's fiscal year focus.")
     _check_revenue_columns(row, label, periods)
@@ -1195,7 +1217,11 @@ def _expanded_annual_facts(
     }
     calendar = None
     policies = None
-    if split_fiscal_dates:
+    if explicit_labels:
+        calendar, policies = explicit_fiscal_retail_disclosures(
+            document, lines, after=table.position, company=company,
+        )
+    elif split_fiscal_dates:
         calendar, policies = numbered_retail_disclosures(document, lines, after=table.position, company=company)
     elif annual_cells:
         calendar = nearest_january_saturday_disclosure(document, lines, after=table.position, company=company)
@@ -1217,7 +1243,7 @@ def _expanded_annual_facts(
             if calendar is None:
                 raise
             fact["unresolved_requirements"] = [*requirements, "inline_xbrl_verification"]
-            if split_fiscal_dates:
+            if split_fiscal_dates or explicit_labels:
                 fact["inline_xbrl_gap"] = str(exc)
             # The period context can still corroborate the calendar if only a separate inline check failed.
             try:

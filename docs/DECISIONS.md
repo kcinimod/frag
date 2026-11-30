@@ -1,5 +1,13 @@
 # Decision log
 
+## Issue #82 Abercrombie & Fitch explicit fiscal labels
+
+Require the explicit fiscal labels, cover fiscal focus, consolidated inline
+intervals, and Note 2 calendar table to agree. Tie net sales to the
+consolidated accounting basis and the revenue and segment disclosures in
+Notes 2, 3, and 17. Comparison compatibility requires its own evidence.
+[Original evidence and offline replay](../artifacts/phase06/ABERCROMBIE_REVENUE_LOOKUPS.md)
+
 ## Issue #81 American Eagle Outfitters split fiscal dates
 
 Associate the month/day and year cells by their original column spans.

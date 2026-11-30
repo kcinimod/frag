@@ -1,5 +1,11 @@
 # Project status
 
+Issue #82 verified Abercrombie & Fitch's three displayed annual net sales
+observations offline. Each lookup reopens the original amount, explicit
+fiscal label, consolidated statement, inline interval, and applicable
+disclosures. The FY2021 lookup still cites all three displayed fiscal years.
+[Abercrombie & Fitch lookup results and offline replay](../artifacts/phase06/ABERCROMBIE_REVENUE_LOOKUPS.md)
+
 Issue #81 verified American Eagle Outfitters' three displayed annual revenue
 observations offline. Each lookup reopens both parts of the split fiscal
 date header, the original amount, and the applicable Note 2 disclosures.
