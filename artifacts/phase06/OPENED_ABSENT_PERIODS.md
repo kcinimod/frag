@@ -8,7 +8,10 @@ annual header cells. All four returned without a numeric answer.
 Issue #79 subsequently verified the three displayed Buckle observations.
 [Buckle lookup results and offline replay](BUCKLE_REVENUE_LOOKUPS.md)
 
-| Control | Displayed fiscal years | Lookup result | First remaining stop for a listed-year amount |
+Issue #81 verified the three displayed American Eagle Outfitters observations.
+[American Eagle Outfitters lookup results and offline replay](AMERICAN_EAGLE_REVENUE_LOOKUPS.md)
+
+| Control | Displayed fiscal years | Lookup result | First stop for a listed-year amount at the #78 checkpoint |
 | --- | --- | --- | --- |
 | American Eagle Outfitters FY2021 | 2022–2024 | Grounded abstention with all six split date cells | Amount extraction expects a shared fiscal year-end. Its fallback rejects the split fiscal date labels. |
 | Abercrombie & Fitch FY2021 | 2022–2024 | Grounded abstention with all three explicit fiscal-year cells | Amount extraction expects a shared fiscal year-end. Its fallback does not resolve the explicit fiscal-year labels. |

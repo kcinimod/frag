@@ -1,5 +1,11 @@
 # Project status
 
+Issue #81 verified American Eagle Outfitters' three displayed annual revenue
+observations offline. Each lookup reopens both parts of the split fiscal
+date header, the original amount, and the applicable Note 2 disclosures.
+The FY2021 lookup still returns a grounded abstention with all six date cells.
+[American Eagle Outfitters lookup results and offline replay](../artifacts/phase06/AMERICAN_EAGLE_REVENUE_LOOKUPS.md)
+
 Issue #79 verified Buckle's three displayed revenue observations offline.
 Each lookup reopened the original amount, statement context, fiscal calendar,
 and applicable policies. FY2021 still returned a cited absence.

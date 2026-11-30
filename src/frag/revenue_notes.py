@@ -19,7 +19,7 @@ LETTER_PREFIXED_POLICY = re.compile(r"A\.\s*Summary of Significant Accounting Po
 NOTE_UNITS = re.compile(r"\(Dollar Amounts in Thousands Except Share and Per Share Amounts\)", re.I)
 LETTERED_REVENUE_NOTE = re.compile(r"([B-Z])\.\s*Revenues", re.I)
 FISCAL_YEAR_SUBSECTION = re.compile(r"Fiscal Year\s+-", re.I)
-LETTERED_POLICY_CONFLICT = re.compile(
+REVENUE_POLICY_CONFLICT = re.compile(
     r"\b(?:revenues?|net sales|merchandise sales) (?:includes? (?:collected )?sales taxes"
     r"|(?:is|are) (?:recognized|reported|recorded) (?:gross of|before deducting) "
     r"(?:sales taxes|(?:estimated (?:future )?)?returns)"
@@ -270,7 +270,7 @@ def _policy_body(blocks: list[TextBlock], heading: int, next_note: re.Pattern[st
 
 
 @dataclass
-class LetteredRevenuePolicies:
+class RevenuePolicyEvidence:
     notes: list[dict[str, Any]] = field(default_factory=list)
     covered_years: set[int] = field(default_factory=set)
     qualified_years: set[int] = field(default_factory=set)
@@ -278,16 +278,142 @@ class LetteredRevenuePolicies:
     comparison_notes_unverified: bool = False
 
 
+def numbered_retail_disclosures(
+    document: StatementHTML, lines: list[str], *, after: tuple[int, int], company: str,
+) -> tuple[FiscalCalendarDisclosure, RevenuePolicyEvidence]:
+    """Verify the numbered accounting policies used with split retail fiscal dates."""
+    blocks = [block for block in document.blocks if block.position > after]
+    notes = _unique_heading(blocks, re.compile(NOTES_HEADING, re.I))
+    policies = _unique_heading(blocks, NUMBERED_POLICIES)
+    unresolved_calendar = FiscalCalendarDisclosure()
+    if (notes is None or notes == 0 or policies is None or policies <= notes
+            or _policy_issuer(blocks[notes - 1].text) != _policy_issuer(company)):
+        return unresolved_calendar, RevenuePolicyEvidence(
+            gap="Missing or ambiguous Note 2 for the issuer's consolidated financial statements.",
+        )
+    section = _numbered_note_body(blocks, policies)
+    calendar = _numbered_retail_calendar(lines, section)
+    evidence = _numbered_retail_policies(lines, section, blocks[policies:], set(calendar.period_ends))
+    if calendar.locator is not None:
+        evidence.notes.insert(0, {
+            "number": 2, "id": "note-2-fiscal-year", "title": "Fiscal Year", "locator": calendar.locator,
+        })
+    return calendar, evidence
+
+
+def _numbered_retail_calendar(lines: list[str], section: list[TextBlock]) -> FiscalCalendarDisclosure:
+    fiscal = _unique_heading(section, re.compile("Fiscal Year", re.I))
+    unresolved = FiscalCalendarDisclosure()
+    if fiscal is None:
+        return unresolved
+    heading, paragraph = section[fiscal:fiscal + 2]
+    rule = re.match(
+        r"Our fiscal year is a 52- or 53-week year that ends on the Saturday nearest(?: to)? January 31\. ",
+        paragraph.text, re.I,
+    )
+    if rule is None:
+        return unresolved
+    statements = paragraph.text[rule.end():].translate(str.maketrans("“”", '""')).removeprefix("As used herein, ")
+    historical = re.compile(rf'"Fiscal (20\d{{2}})" refers to the (52|53)-week period ended ({FISCAL_DATE})', re.I)
+    forecast = re.compile(
+        rf'"Fiscal (20\d{{2}})" refers to the (?:52|53)[ -]week period that will end on {FISCAL_DATE}', re.I,
+    )
+    period_ends: dict[int, str] = {}
+    weeks: dict[int, int] = {}
+    forecast_years: set[int] = set()
+    for statement in statements.removesuffix(".").split(". "):
+        if projection := forecast.fullmatch(statement):
+            forecast_years.add(int(projection[1]))
+            continue
+        match = historical.fullmatch(statement)
+        if match is None or int(match[1]) in weeks:
+            return unresolved
+        year = int(match[1])
+        period_ends[year], weeks[year] = match[3], int(match[2])
+    for year in forecast_years & period_ends.keys():
+        del period_ends[year], weeks[year]
+    locator = _disclosure_locator(lines, heading, paragraph.end)
+    return FiscalCalendarDisclosure(period_ends, weeks, locator) if period_ends and locator else unresolved
+
+
+def _numbered_retail_policies(
+    lines: list[str], section: list[TextBlock], subsequent: list[TextBlock], years: set[int],
+) -> RevenuePolicyEvidence:
+    topics = (
+        ("consolidation", "Principles of Consolidation",
+         r"consolidated financial statements include the accounts of the Company and its wholly owned subsidiaries"
+         r".*\bAll intercompany transactions and balances have been eliminated in consolidation\."),
+        ("accounting-estimates", "Estimates", r"accounting principles generally accepted in the U\.S\. of America"),
+        ("currency", "Foreign Currency Translation", r'U\.S\. dollars \([^)]*USD[^)]*\) \(the reporting currency\)'),
+        ("credit-cards", "Co-Branded and Private Label Credit Cards",
+         r"recognize revenue for this funding as we fulfill our performance obligations.*component of total net revenue"),
+        ("loyalty", "Customer Loyalty Program",
+         r"the portion of the sales revenue attributed to the reward points is deferred and recognized "
+         r"when the reward is redeemed or when the points expire"),
+        ("sales-returns", "Sales Return Reserve", r"revenue is recorded net of estimated and actual sales returns"),
+        ("revenue", "Revenue Recognition",
+         r"recognizes revenue pursuant to ASC 606\. Revenue is recorded for store sales upon the purchase of "
+         r"merchandise by customers\..*customer receipt date of the merchandise\. Shipping and handling revenues "
+         r"are included in total net revenue\. Sales tax collected from customers is excluded from revenue"),
+    )
+    notes = []
+    policy_blocks: list[TextBlock] = []
+    for topic, title, pattern in topics:
+        index = _unique_heading(section, re.compile(re.escape(title), re.I))
+        if index is None:
+            return RevenuePolicyEvidence(gap=f"Missing or ambiguous Note 2 disclosure for {title}.")
+        paragraphs = section[index + 1:index + ({"loyalty": 3, "revenue": 5}.get(topic, 2))]
+        policy = " ".join(block.text for block in paragraphs)
+        if not re.search(pattern, policy, re.I):
+            return RevenuePolicyEvidence(gap=f"Note 2 does not establish the applicable policy for {title}.")
+        if topic == "revenue" and not all(re.search(clause, policy, re.I) for clause in (
+            r"royalty revenue .* component of total net revenue when earned and collection is probable",
+            r"defers a portion of the sales revenue attributed to loyalty points and "
+            r"recognizes revenue when the points are redeemed or expire",
+            r"revenue associated with .+? is recognized as the services are performed\.",
+        )):
+            return RevenuePolicyEvidence(gap="Note 2 does not establish the consolidated revenue components.")
+        note = _note(lines, topic, section[index], paragraphs[-1].end, number=2)
+        if note is None:
+            return RevenuePolicyEvidence(gap=f"The Note 2 disclosure for {title} cannot be reopened.")
+        notes.append(note)
+        policy_blocks.extend(paragraphs)
+    if any(REVENUE_POLICY_CONFLICT.search(block.text) for block in section):
+        return RevenuePolicyEvidence(gap="Note 2 contains conflicting consolidation or revenue policies.")
+    qualified = _revenue_basis_gaps(subsequent)
+    if qualified is None:
+        return RevenuePolicyEvidence(gap="A revenue basis qualification has ambiguous period coverage.")
+    covered = years.copy()
+    restriction = re.compile(
+        r"\b(?:polic(?:y|ies)|disclosures?)\b[^.!?]*?\b"
+        r"(?:(?:only appl(?:ies|y)|appl(?:ies|y) only|(?:is|are) (?:only applicable|applicable only))"
+        r"|(?P<excluded>(?:does|do) not apply|(?:is|are) not applicable)) (?:to|for) (?P<years>[^.?!]+)",
+        re.I,
+    )
+    year_list = r"(?:(?:fiscal(?: year)? |FY\s*)?(?:19|20)\d{2})"
+    for block in policy_blocks:
+        for match in restriction.finditer(block.text):
+            coverage = match["years"]
+            if not re.fullmatch(rf"{year_list}(?:(?:, (?:and )?| and ){year_list})*", coverage, re.I):
+                return RevenuePolicyEvidence(gap="A Note 2 policy limits applicability without clear fiscal years.")
+            limited_years = {int(year) for year in re.findall(r"(?<!\d)(?:19|20)\d{2}\b", coverage)}
+            if match["excluded"]:
+                covered.difference_update(limited_years)
+            else:
+                covered.intersection_update(limited_years)
+    return RevenuePolicyEvidence(notes, covered, qualified, comparison_notes_unverified=True)
+
+
 def lettered_revenue_policies(
     document: StatementHTML, lines: list[str], *, after: tuple[int, int], company: str,
-) -> LetteredRevenuePolicies:
+) -> RevenuePolicyEvidence:
     blocks = [block for block in document.blocks if block.position > after]
     headings = [index for index, block in enumerate(blocks)
                 if LETTERED_POLICY.fullmatch(block.text) or LETTER_PREFIXED_POLICY.fullmatch(block.text)]
     if not headings:
-        return LetteredRevenuePolicies(gap="Missing Note A accounting policies.")
+        return RevenuePolicyEvidence(gap="Missing Note A accounting policies.")
     if len(headings) != 1:
-        return LetteredRevenuePolicies(gap="Ambiguous Note A accounting policies.")
+        return RevenuePolicyEvidence(gap="Ambiguous Note A accounting policies.")
     index = headings[0]
     title = blocks[index].text
     letter_prefixed = LETTER_PREFIXED_POLICY.fullmatch(title) is not None
@@ -295,7 +421,7 @@ def lettered_revenue_policies(
     if letter_prefixed and notes_index >= 0 and NOTE_UNITS.fullmatch(blocks[notes_index].text):
         notes_index -= 1
     if notes_index < 0 or blocks[notes_index].text.casefold() != NOTES_HEADING:
-        return LetteredRevenuePolicies(gap="Note A is outside the consolidated financial statement notes.")
+        return RevenuePolicyEvidence(gap="Note A is outside the consolidated financial statement notes.")
     section = _policy_body(blocks, index, LETTERED_NOTE)
     if letter_prefixed:
         evidence = _letter_prefixed_policies(section, blocks, index, company)
@@ -304,20 +430,20 @@ def lettered_revenue_policies(
     else:
         evidence = _inline_lettered_policies(section, company)
     if isinstance(evidence, str):
-        return LetteredRevenuePolicies(gap=evidence)
-    if any(LETTERED_POLICY_CONFLICT.search(block.text) for block in section):
-        return LetteredRevenuePolicies(gap="Note A contains conflicting consolidation or revenue policies.")
+        return RevenuePolicyEvidence(gap=evidence)
+    if any(REVENUE_POLICY_CONFLICT.search(block.text) for block in section):
+        return RevenuePolicyEvidence(gap="Note A contains conflicting consolidation or revenue policies.")
     group, years = evidence
     qualified = _revenue_basis_gaps(blocks[index:])
     if qualified is None:
-        return LetteredRevenuePolicies(gap="A revenue basis qualification has ambiguous period coverage.")
+        return RevenuePolicyEvidence(gap="A revenue basis qualification has ambiguous period coverage.")
     notes = _complete_notes(*(
         _note(lines, span.topic, span.start, span.end.end, number=None, title=f"Note {span.letter} · {span.title}")
         for span in group
     ))
     if not notes:
-        return LetteredRevenuePolicies(gap="The applicable disclosure spans cannot be reopened.")
-    return LetteredRevenuePolicies(notes, years, qualified, comparison_notes_unverified=letter_prefixed)
+        return RevenuePolicyEvidence(gap="The applicable disclosure spans cannot be reopened.")
+    return RevenuePolicyEvidence(notes, years, qualified, comparison_notes_unverified=letter_prefixed)
 
 
 @dataclass(frozen=True)
@@ -379,7 +505,7 @@ def _letter_prefixed_policies(
         return "Missing or ambiguous consolidated revenues note."
     index, letter = revenue_notes[0]
     revenues_section = _policy_body(blocks, index, LETTERED_NOTE)
-    if any(LETTERED_POLICY_CONFLICT.search(block.text) for block in revenues_section):
+    if any(REVENUE_POLICY_CONFLICT.search(block.text) for block in revenues_section):
         return "The consolidated revenues note contains conflicting revenue policies."
     coverage = [(block, match) for block in revenues_section
                 if (match := NET_SALES_COVERAGE.match(block.text))]

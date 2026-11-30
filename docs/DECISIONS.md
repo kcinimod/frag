@@ -1,5 +1,13 @@
 # Decision log
 
+## Issue #81 American Eagle Outfitters split fiscal dates
+
+Associate the month/day and year cells by their original column spans.
+Require the cover fiscal focus, consolidated inline XBRL interval, and Note 2
+calendar and accounting policies to agree before verifying the amount.
+Comparison compatibility requires its own evidence.
+[Original evidence and offline replay](../artifacts/phase06/AMERICAN_EAGLE_REVENUE_LOOKUPS.md)
+
 ## Issue #79 Buckle net sales verification
 
 Reconcile the visible statement and inline annual contexts with the original

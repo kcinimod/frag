@@ -20,7 +20,8 @@ from frag.revenue_notes import (
     cross_section_policy_notes, dated_policy_notes, fiscal_year_policy_notes, january_calendar_policy_notes,
     lettered_revenue_policies,
     nearest_january_saturday_disclosure, nearest_weekday_calendar,
-    numbered_policy_notes, referenced_revenue_policy, reporting_period_policy, statement_policy_notes,
+    numbered_policy_notes, numbered_retail_disclosures,
+    referenced_revenue_policy, reporting_period_policy, statement_policy_notes,
     unnumbered_revenue_policy,
 )
 
@@ -34,7 +35,7 @@ SHARED_YEAR_EVIDENCE_VERSION = "original-revenue-evidence-v1"
 ADJACENT_STATEMENT_PERIODS = "adjacent_statement_periods"
 REFERENCE = json.loads(files("frag").joinpath("apple-revenue-reference.json").read_text(encoding="utf-8"))
 EVIDENCE_VERSION: str = REFERENCE["evidence_version"]
-EXTRACTION_CACHE_REVISION = "statement-periods-v10"
+EXTRACTION_CACHE_REVISION = "statement-periods-v11"
 OPERATIONS_HEADING = re.compile(r"consolidated statements? of operations", re.I)
 DATE_HEADER = re.compile(r"([A-Za-z]+) ([0-9]{1,2}), ([0-9]{4})")
 MONTH_DAY = re.compile(r"[A-Za-z]+ [0-9]{1,2},?")
@@ -76,7 +77,6 @@ FINANCIAL_STATEMENT_OPINION = re.compile(
 CONTRACT_REVENUE_CONCEPTS = {
     REVENUE_CONCEPT.casefold(), "us-gaap:revenuefromcontractwithcustomerincludingassessedtax",
 }
-FISCAL_DATE_CAPTION = re.compile(r"(?:for the )?(?:fiscal )?years? ended", re.I)
 STATEMENT_DATE_CAPTION = re.compile(r"(?:for the )?(?:fiscal )?years? (?:ended|ending)", re.I)
 EXPLICIT_FISCAL_YEAR = re.compile(r"(?:fiscal(?: year)?|fy)\s*((?:19|20)\d{2})", re.I)
 MONTH_DAY_CAPTION = re.compile(r"(?:for (?:the )?)?(?:fiscal )?years? ended ([A-Za-z]+ \d{1,2}),?$", re.I)
@@ -1005,11 +1005,11 @@ def _dated_columns(
         month_days, years = dated_rows
         if (len(month_days) != len(years) or not all(MONTH_DAY.fullmatch(cell.cell.text) for cell in month_days)
                 or not all(FISCAL_YEAR.fullmatch(cell.cell.text) for cell in years)):
-            raise UnsupportedLayout(message)
+            raise UnsupportedLayout("Each split fiscal date header needs a month/day cell and a year cell.")
         periods = {}
         for prefix, year in zip(month_days, years, strict=True):
             if prefix.columns != year.columns:
-                raise UnsupportedLayout(message)
+                raise UnsupportedLayout("The split month/day and year headers do not align by column.")
             end = _displayed_date(f"{prefix.cell.text.rstrip(',')}, {year.cell.text}")
             periods[end], prefixes[end] = year, prefix
     else:
@@ -1105,12 +1105,17 @@ def _expanded_annual_facts(
     if (not isinstance(focus, InlineFact) or not FISCAL_YEAR.fullmatch(focus.text) or cover_end is None
             or not re.fullmatch(r"[0-9]{10}", cik) or cover_form not in {"", "10-K"}):
         raise UnsupportedLayout("The filing cover does not establish the current fiscal period and issuer.")
-    annual_cells = [cell for header in headers for cell in header if FISCAL_DATE_CAPTION.fullmatch(cell.cell.text)]
+    annual_cells = [cell for header in headers for cell in header if STATEMENT_DATE_CAPTION.fullmatch(cell.cell.text)]
     prefixes: dict[date, GridCell] = {}
     anchor = None
     if annual_cells:
         annual = _one(annual_cells, "Expected one caption for the displayed fiscal dates.")
-        annual, periods, prefixes = _dated_columns(headers, label, annual=annual)
+        try:
+            annual, periods, prefixes = _dated_columns(headers, label, annual=annual)
+        except UnsupportedLayout as exc:
+            if not annual.cell.text.casefold().endswith("ending"):
+                raise
+            raise UnsupportedLayout(f"The split fiscal date headers are incomplete or conflicting. {exc}") from exc
         row = _expanded_revenue_row(headers, periods, row)
     else:
         year_rows = [[cell for cell in header if cell.columns.start >= label.columns.stop
@@ -1136,6 +1141,9 @@ def _expanded_annual_facts(
             if anchor and end != _displayed_date(f"{anchor}, {year}"):
                 raise UnsupportedLayout("The shared fiscal year-end conflicts with the inline year-end.")
             periods[end] = cell
+    split_fiscal_dates = bool(prefixes) and annual.cell.text.casefold().endswith("ending")
+    if split_fiscal_dates:
+        _statement_fiscal_focus(document, cik, cover_end)
     recognized = [annual, *periods.values(), *prefixes.values()]
     if any(cell not in recognized and (
         ADDITIONAL_PERIOD_LABEL.search(cell.cell.text)
@@ -1185,10 +1193,14 @@ def _expanded_annual_facts(
         "unresolved_requirements": requirements,
         "parent_table_id": f'{source["source_id"]}#table-{table.number}',
     }
-    calendar = (nearest_january_saturday_disclosure(document, lines, after=table.position, company=company)
-                if annual_cells else None)
-    policies = (lettered_revenue_policies(document, lines, after=table.position, company=company)
-                if verify_lettered_notes and annual_cells else None)
+    calendar = None
+    policies = None
+    if split_fiscal_dates:
+        calendar, policies = numbered_retail_disclosures(document, lines, after=table.position, company=company)
+    elif annual_cells:
+        calendar = nearest_january_saturday_disclosure(document, lines, after=table.position, company=company)
+        if verify_lettered_notes:
+            policies = lettered_revenue_policies(document, lines, after=table.position, company=company)
     cover = document.cover_facts["dei:entityregistrantname"][0].locator() if company else None
     facts = []
     prior = None
@@ -1201,10 +1213,12 @@ def _expanded_annual_facts(
         displayed_weeks = int(count[1]) if count else None
         try:
             _verify_inline(document, statement, value, end, prior, cik, fact, displayed_weeks)
-        except UnsupportedLayout:
+        except UnsupportedLayout as exc:
             if calendar is None:
                 raise
             fact["unresolved_requirements"] = [*requirements, "inline_xbrl_verification"]
+            if split_fiscal_dates:
+                fact["inline_xbrl_gap"] = str(exc)
             # The period context can still corroborate the calendar if only a separate inline check failed.
             try:
                 tagged = _one(value.cell.inline_facts, "Expected one inline XBRL fact in the revenue cell.")
@@ -1258,7 +1272,7 @@ def _expanded_annual_facts(
             elif "fiscal_calendar" not in fact["locators"]:
                 fact["applicable_notes_gap"] = "The revenue disclosures could not be matched to a verified reporting period."
             elif "statement_issuer" not in fact["locators"]:
-                fact["applicable_notes_gap"] = "Note A could not be tied to the statement issuer."
+                fact["applicable_notes_gap"] = "The accounting policies could not be tied to the statement issuer."
             else:
                 fact["applicable_notes"] = policies.notes
                 if policies.comparison_notes_unverified:
