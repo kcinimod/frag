@@ -565,6 +565,17 @@ through the retry and score exact mappings separately. Keep independently
 reviewed references in the offline scorer.
 [Local filing repair pilot](../artifacts/phase06/FILING_REPAIR.md)
 
+### Bind the expanded revenue statement to the filing registrant (#73)
+
+Use a company caption immediately above the selected statement or an audit
+opinion that explicitly identifies its title and every displayed year-end.
+Reconcile the issuer name with the cover and the SEC entity in each revenue
+cell's inline context. Treat competing or contradictory issuer evidence as
+unresolved. Accept the supplied Delaware suffix when the original cover
+confirms the incorporation jurisdiction and the statement corroborates the
+registrant name.
+[Issuer evidence and offline checks](../artifacts/phase06/STATEMENT_ISSUER_REVENUE.md)
+
 ### Defer browser and CLI integration after the expanded holdout (#68)
 
 The frozen candidate matched all reviewed annual cells and reporting

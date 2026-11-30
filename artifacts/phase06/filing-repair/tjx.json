@@ -18,9 +18,7 @@
         "applicable_notes": [],
         "status": "provisional",
         "unresolved_requirements": [
-          "statement_issuer_verification",
-          "applicable_notes",
-          "supplied_company_conflict"
+          "applicable_notes"
         ],
         "parent_table_id": "sha256:267a195a79d63c6dbe3763ef245baf6d0d5f0bbf825281ef4bd00dbe99c020eb#table-32",
         "fact_id": "fact:a441fa2b7dcc4b6e47da6343e5e10eacae4d1219cbf1f5f64ead3cbf25446c6e",
@@ -123,6 +121,14 @@
               "line": 8,
               "character": 1260429
             }
+          },
+          "cover_registrant": {
+            "character": 204108,
+            "line": 8
+          },
+          "statement_issuer": {
+            "character": 999673,
+            "line": 8
           }
         },
         "comparative": true
@@ -136,9 +142,7 @@
         "applicable_notes": [],
         "status": "provisional",
         "unresolved_requirements": [
-          "statement_issuer_verification",
-          "applicable_notes",
-          "supplied_company_conflict"
+          "applicable_notes"
         ],
         "parent_table_id": "sha256:267a195a79d63c6dbe3763ef245baf6d0d5f0bbf825281ef4bd00dbe99c020eb#table-32",
         "fact_id": "fact:69ca9f4bfb90134f022d5297f1c250b4f80a2e0c5b17d88d1d88e4c27b34a519",
@@ -249,6 +253,14 @@
               "line": 8,
               "character": 1260429
             }
+          },
+          "cover_registrant": {
+            "character": 204108,
+            "line": 8
+          },
+          "statement_issuer": {
+            "character": 999673,
+            "line": 8
           }
         },
         "comparative": true
@@ -262,9 +274,7 @@
         "applicable_notes": [],
         "status": "provisional",
         "unresolved_requirements": [
-          "statement_issuer_verification",
-          "applicable_notes",
-          "supplied_company_conflict"
+          "applicable_notes"
         ],
         "parent_table_id": "sha256:267a195a79d63c6dbe3763ef245baf6d0d5f0bbf825281ef4bd00dbe99c020eb#table-32",
         "fact_id": "fact:1347d23c5c64f6f8a3127eec2c5ddaa50aa93bb944b045046154d412625df7dd",
@@ -367,6 +377,14 @@
               "line": 8,
               "character": 1260429
             }
+          },
+          "cover_registrant": {
+            "character": 204108,
+            "line": 8
+          },
+          "statement_issuer": {
+            "character": 999673,
+            "line": 8
           }
         },
         "comparative": false
@@ -374,9 +392,7 @@
     ],
     "diagnostics": [],
     "unresolved_requirements": [
-      "statement_issuer_verification",
       "applicable_notes",
-      "supplied_company_conflict",
       "comparison_compatibility"
     ],
     "parser_version": "dated-columns-revenue-v1",

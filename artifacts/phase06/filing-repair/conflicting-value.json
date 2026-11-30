@@ -103,6 +103,14 @@
             "line": 8,
             "row": 3,
             "table": 32
+          },
+          "cover_registrant": {
+            "character": 204108,
+            "line": 8
+          },
+          "statement_issuer": {
+            "character": 999673,
+            "line": 8
           }
         },
         "metric": "reported_consolidated_revenue",
@@ -122,9 +130,7 @@
         "source_id": "sha256:267a195a79d63c6dbe3763ef245baf6d0d5f0bbf825281ef4bd00dbe99c020eb",
         "status": "provisional",
         "unresolved_requirements": [
-          "statement_issuer_verification",
-          "applicable_notes",
-          "supplied_company_conflict"
+          "applicable_notes"
         ]
       },
       {
@@ -229,6 +235,14 @@
             "line": 8,
             "row": 3,
             "table": 32
+          },
+          "cover_registrant": {
+            "character": 204108,
+            "line": 8
+          },
+          "statement_issuer": {
+            "character": 999673,
+            "line": 8
           }
         },
         "metric": "reported_consolidated_revenue",
@@ -248,9 +262,7 @@
         "source_id": "sha256:267a195a79d63c6dbe3763ef245baf6d0d5f0bbf825281ef4bd00dbe99c020eb",
         "status": "provisional",
         "unresolved_requirements": [
-          "statement_issuer_verification",
-          "applicable_notes",
-          "supplied_company_conflict"
+          "applicable_notes"
         ]
       },
       {
@@ -347,6 +359,14 @@
             "line": 8,
             "row": 3,
             "table": 32
+          },
+          "cover_registrant": {
+            "character": 204108,
+            "line": 8
+          },
+          "statement_issuer": {
+            "character": 999673,
+            "line": 8
           }
         },
         "metric": "reported_consolidated_revenue",
@@ -366,9 +386,7 @@
         "source_id": "sha256:267a195a79d63c6dbe3763ef245baf6d0d5f0bbf825281ef4bd00dbe99c020eb",
         "status": "provisional",
         "unresolved_requirements": [
-          "statement_issuer_verification",
-          "applicable_notes",
-          "supplied_company_conflict"
+          "applicable_notes"
         ]
       }
     ],
@@ -379,9 +397,7 @@
     },
     "stop": "verification_gap",
     "unresolved_requirements": [
-      "statement_issuer_verification",
       "applicable_notes",
-      "supplied_company_conflict",
       "comparison_compatibility"
     ]
   },

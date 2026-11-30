@@ -32,7 +32,7 @@ FILING_SCOPED_PARSERS = ORIGINAL_EVIDENCE_PARSERS | {PARSER_VERSION}
 SHARED_YEAR_EVIDENCE_VERSION = "original-revenue-evidence-v1"
 REFERENCE = json.loads(files("frag").joinpath("apple-revenue-reference.json").read_text(encoding="utf-8"))
 EVIDENCE_VERSION: str = REFERENCE["evidence_version"]
-EXTRACTION_CACHE_REVISION = "statement-periods-v9"
+EXTRACTION_CACHE_REVISION = "statement-periods-v10"
 OPERATIONS_HEADING = re.compile(r"consolidated statements? of operations", re.I)
 DATE_HEADER = re.compile(r"([A-Za-z]+) ([0-9]{1,2}), ([0-9]{4})")
 MONTH_DAY = re.compile(r"[A-Za-z]+ [0-9]{1,2},?")
@@ -58,6 +58,13 @@ EXTERNAL_YEAR_ENDS = re.compile(
     rf"(?:, {DATE_HEADER.pattern})*,? and {DATE_HEADER.pattern}", re.I,
 )
 DISPLAYED_WEEKS = re.compile(r"\((52|53) weeks\)", re.I)
+COMPANY_CAPTION = re.compile(
+    r".+\b(?:inc\.?|incorporated|corp\.?|corporation|company)(?: and (?:its )?subsidiaries)?", re.I,
+)
+AUDITED_ISSUER = re.compile(
+    r"^We have audited the accompanying consolidated balance sheets of (.+?) "
+    r"and (?:its )?subsidiaries\b", re.I,
+)
 CONTRACT_REVENUE_CONCEPTS = {
     REVENUE_CONCEPT.casefold(), "us-gaap:revenuefromcontractwithcustomerincludingassessedtax",
 }
@@ -316,7 +323,8 @@ def _visible_fact(
         "year_header": header.locator(table), "value": value.locator(table),
         "unit_header": statement.unit_header, "currency_symbol": currency_locator,
     }
-    if statement.uses_original_evidence and not table.separate_title and (issuer := statement.issuer_heading):
+    if (statement.uses_original_evidence and not statement.expanded_columns
+            and not table.separate_title and (issuer := statement.issuer_heading)):
         locators["statement_issuer"] = issuer.locator()
     if end in statement.date_prefixes:
         locators["date_prefix"] = statement.date_prefixes[end].locator(table)
@@ -996,10 +1004,14 @@ def _expanded_annual_facts(
                 if end in week_cells:
                     raise UnsupportedLayout("More than one week count is displayed for a fiscal period.")
                 week_cells[end] = cell
-    requirements = ["statement_issuer_verification", "fiscal_calendar_verification", "applicable_notes"]
+    issuer = _expanded_statement_issuer(document, table, company, ends)
+    requirements = ["fiscal_calendar_verification", "applicable_notes"]
     if not company or not cover_form:
         requirements.append("source_identity_verification")
-    requirements.extend(_shared_source_requirements(source, company, cik, cover_end))
+    requirements.extend(_shared_source_requirements(
+        source, company, cik, cover_end,
+        incorporation=_cover(document, "entityincorporationstatecountrycode") if issuer else "",
+    ))
     base = {
         "source_id": source["source_id"], "company": company or None,
         "filing_date": source["filing_date"], "parser_version": DATED_COLUMNS_PARSER_VERSION,
@@ -1008,10 +1020,13 @@ def _expanded_annual_facts(
         "parent_table_id": f'{source["source_id"]}#table-{table.number}',
     }
     calendar = nearest_january_saturday_disclosure(document, lines, after=table.position) if annual_cells else None
+    cover = document.cover_facts["dei:entityregistrantname"][0].locator() if company else None
     facts = []
     prior = None
     for end in ends:
         fact, value = _visible_fact(statement, periods[end], end, base)
+        if cover:
+            fact["locators"]["cover_registrant"] = cover
         week_cell = week_cells.get(end)
         count = DISPLAYED_WEEKS.fullmatch(week_cell.cell.text) if week_cell else None
         displayed_weeks = int(count[1]) if count else None
@@ -1031,6 +1046,12 @@ def _expanded_annual_facts(
             else:
                 fact["reporting_period"]["start"] = start_date.isoformat()
                 fact["locators"]["inline_context"] = context
+        if issuer is not None and "inline_context" in fact["locators"]:
+            fact["locators"]["statement_issuer"] = issuer.locator()
+        else:
+            fact["unresolved_requirements"] = [
+                "statement_issuer_verification", *fact["unresolved_requirements"],
+            ]
         if anchor and date.fromisoformat(fact["reporting_period"]["start"]) != _displayed_date(
             f"{anchor}, {end.year - 1}"
         ) + timedelta(days=1):
@@ -1048,6 +1069,41 @@ def _expanded_annual_facts(
         facts.append(fact | {"comparative": end < cover_end})
         prior = end
     return facts
+
+
+def _expanded_statement_issuer(
+    document: StatementHTML, table: Table, company: str, ends: list[date],
+) -> EvidenceText | None:
+    if not company or table.heading is None:
+        return None
+    candidates: list[tuple[str, EvidenceText]] = []
+    for block in reversed([block for block in table.nearby if block.position < table.heading.position]):
+        if not COMPANY_CAPTION.fullmatch(block.text):
+            break
+        candidates.append((block.text, block))
+    if not candidates and table.issuer and COMPANY_CAPTION.fullmatch(table.issuer.text):
+        candidates.append((table.issuer.text, table.issuer))
+
+    # An audit opinion can identify an untitled issuer by naming the statement and every displayed year-end.
+    audited_statement = re.compile(
+        rf"\brelated {re.escape(table.heading.text)}\b[^.]*?\bfor each of the fiscal years ended "
+        rf"(?P<dates>{DATE_HEADER.pattern}(?:, {DATE_HEADER.pattern})*,? and {DATE_HEADER.pattern})\b", re.I,
+    )
+    opinions = []
+    for block in document.blocks:
+        if (name := AUDITED_ISSUER.match(block.text)) and (reference := audited_statement.search(block.text)):
+            try:
+                dates = [_displayed_date(match[0]) for match in DATE_HEADER.finditer(reference["dates"])]
+            except UnsupportedLayout:
+                continue
+            if sorted(dates) == ends:
+                opinions.append((name[1], block))
+    if len(opinions) > 1 or len(candidates) > 1:
+        return None
+    if any(_company_words(name, statement=True) != _company_words(company) for name, _ in candidates + opinions):
+        return None
+    evidence = candidates or opinions
+    return evidence[0][1] if evidence else None
 
 
 def _matches_january_calendar(
@@ -1415,12 +1471,18 @@ def _issuer_name(name: str) -> str:
     return re.sub(r" (?:corp(?:oration)?|inc(?:orporated)?)$", "", _company_words(name))
 
 
-def _shared_source_requirements(source: dict[str, Any], company: str, cik: str, end: date) -> list[str]:
+def _shared_source_requirements(
+    source: dict[str, Any], company: str, cik: str, end: date, *, incorporation: str = "",
+) -> list[str]:
     unresolved = []
     if source["provenance"]["kind"] == "synthetic":
         unresolved.append("original_filing")
-    if company and source["company"] is not None and _company_words(source["company"]) != _company_words(company):
-        unresolved.append("supplied_company_conflict")
+    if company and source["company"] is not None:
+        supplied_company = source["company"].strip()
+        if incorporation.casefold() in {"delaware", "de"}:
+            supplied_company = re.sub(r"\s+/DE/$", "", supplied_company, flags=re.I)
+        if _company_words(supplied_company) != _company_words(company):
+            unresolved.append("supplied_company_conflict")
     if source["form"] not in (None, "10-K"):
         unresolved.append("supplied_form_conflict")
     if source["filing_date"] is not None and source["filing_date"] < end.isoformat():

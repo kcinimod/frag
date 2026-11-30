@@ -1,5 +1,11 @@
 # Project status
 
+Issue #73 resolved statement issuer evidence for all six reviewed TJX and
+Ross Stores observations and corroborated TJX's supplied company spelling.
+All six mappings remain exact and provisional. Applicable notes and
+comparison compatibility remain open.
+[Issuer evidence and offline checks](../artifacts/phase06/STATEMENT_ISSUER_REVENUE.md)
+
 Issue #71 resolved fiscal-calendar evidence for all six reviewed TJX and
 Ross Stores observations in the standalone extractor. All six revenue
 mappings are exact and remain provisional.

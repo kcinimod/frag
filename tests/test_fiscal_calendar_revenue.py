@@ -11,6 +11,7 @@ from zipfile import ZipFile
 
 import pytest
 
+from frag.citations import citation_text, revenue_cell_citation
 from frag.income_html import original_span
 from frag.revenue_selection import filing_inventory, run_rules
 from test_shared_year_revenue import byte_position
@@ -21,11 +22,11 @@ ROSS = "0000745732-25-000010"
 EXPECTED = {
     TJX: (
         "267a195a79d63c6dbe3763ef245baf6d0d5f0bbf825281ef4bd00dbe99c020eb", 1259802,
-        "last day of January", (2023, 2024, 2025), ["supplied_company_conflict"],
+        "last day of January", (2023, 2024, 2025),
     ),
     ROSS: (
         "cfb868481664f09e22d9dedffc133a7f9b70f51f7feee806755b9f7f4a5795c3", 824765,
-        "January 31", (2022, 2023, 2024), [],
+        "January 31", (2022, 2023, 2024),
     ),
 }
 PERIODS = (
@@ -33,6 +34,10 @@ PERIODS = (
     ("2023-01-29", "2024-02-03", 53),
     ("2024-02-04", "2025-02-01", 52),
 )
+ISSUERS = {
+    TJX: (204108, "The TJX Companies, Inc.", 999673, "THE TJX COMPANIES, INC."),
+    ROSS: (67859, "Ross Stores, Inc.", 1280119, "consolidated balance sheets of Ross Stores, Inc."),
+}
 
 
 @pytest.fixture(autouse=True)
@@ -54,7 +59,7 @@ def preserved_original(accession: str) -> tuple[bytes, dict[str, Any]]:
 
 
 @pytest.mark.parametrize("accession", EXPECTED)
-def test_standalone_extractor_verifies_each_fiscal_calendar(accession: str) -> None:
+def test_standalone_extractor_reopens_issuer_and_fiscal_calendar_evidence(accession: str) -> None:
     original, metadata = preserved_original(accession)
     result = run_rules(filing_inventory(original), metadata)
 
@@ -64,8 +69,11 @@ def test_standalone_extractor_verifies_each_fiscal_calendar(accession: str) -> N
     review, = (case for case in audit["cases"] if case["accession"] == accession)
     references = {entry["observation"]["fiscal_year"]: entry
                   for entry in review["reviewed_input"]["observations"]}
-    _, character, rule, years, extra_gaps = EXPECTED[accession]
-    gaps = ["statement_issuer_verification", "applicable_notes", *extra_gaps]
+    source_hash, character, rule, years = EXPECTED[accession]
+    cover_character, cover_text, issuer_character, issuer_text = ISSUERS[accession]
+    gaps = ["applicable_notes"]
+    if accession == TJX:
+        assert metadata["company"] == "TJX COMPANIES INC /DE/"
     assert result["stop"] == "verification_gap"
     assert result["unresolved_requirements"] == [*gaps, "comparison_compatibility"]
     facts = {fact["reporting_period"]["fiscal_year"]: fact for fact in result["observations"]}
@@ -85,6 +93,55 @@ def test_standalone_extractor_verifies_each_fiscal_calendar(accession: str) -> N
         assert calendar["start"] == {"line": 8, "character": character}
         excerpt = original_span(lines, calendar["start"], calendar["end_exclusive"])
         assert rule in excerpt and "Saturday" in excerpt and f"{weeks}-week" in excerpt
+        assert fact["locators"]["cover_registrant"] == {"line": 8, "character": cover_character}
+        assert fact["locators"]["statement_issuer"] == {"line": 8, "character": issuer_character}
+        citation = citation_text(original, source_hash, revenue_cell_citation(fact, "revenue"))
+        assert cover_text in citation.splitlines() and issuer_text in citation
+        if accession == ROSS:
+            assert ("related consolidated statements of earnings" in citation
+                    and "fiscal years ended February 1, 2025, February 3, 2024, and January 28, 2023" in citation)
+
+
+@pytest.mark.parametrize("company", ["Another Retailer, Inc. /DE/", "TJX COMPANIES INC /NY/"])
+def test_synthetic_uncorroborated_supplied_company_keeps_conflict(company: str) -> None:
+    original, metadata = preserved_original(TJX)
+    result = run_rules(filing_inventory(original), {
+        **metadata, "company": company, "provenance": {"kind": "synthetic"},
+    })
+    assert len(result["observations"]) == 3
+    assert "supplied_company_conflict" in result["unresolved_requirements"]
+    for fact in result["observations"]:
+        assert fact["status"] == "provisional"
+        assert "supplied_company_conflict" in fact["unresolved_requirements"]
+        assert "statement_issuer_verification" not in fact["unresolved_requirements"]
+
+
+@pytest.mark.parametrize(("accession", "old", "new"), (
+    (TJX, b"THE TJX COMPANIES, INC.</span>", b"Financial highlights</span>"),
+    (TJX, b"THE TJX COMPANIES, INC.</span>",
+     b"Another Retailer, Inc.</span></div><div><span>THE TJX COMPANIES, INC.</span>"),
+    (TJX, b"THE TJX COMPANIES, INC.</span>", b"Another Retailer, Inc.</span>"),
+    (ROSS, b"We have audited the accompanying consolidated balance sheets of Ross Stores, Inc.",
+     b"We reviewed the consolidated balance sheets of Ross Stores, Inc."),
+    (ROSS, b"We have audited the accompanying consolidated balance sheets of Ross Stores, Inc.",
+     b"We have audited the accompanying consolidated balance sheets of Another Retailer, Inc."),
+    (ROSS, b"and January&#160;28, 2023, and the related notes (collectively referred to as",
+     b"and January&#160;27, 2023, and the related notes (collectively referred to as"),
+), ids=("missing-heading", "ambiguous-heading", "contradictory-heading",
+        "missing-audit-evidence", "contradictory-audit-evidence", "unrelated-audit-period"))
+def test_synthetic_statement_issuer_gap_keeps_observations_provisional(
+    accession: str, old: bytes, new: bytes,
+) -> None:
+    original, metadata = preserved_original(accession)
+    assert old in original
+    changed = original.replace(old, new)
+    result = run_rules(filing_inventory(changed), {**metadata, "provenance": {"kind": "synthetic"}})
+    assert len(result["observations"]) == 3
+    assert "statement_issuer_verification" in result["unresolved_requirements"]
+    for fact in result["observations"]:
+        assert fact["status"] == "provisional"
+        assert "statement_issuer_verification" in fact["unresolved_requirements"]
+        assert "statement_issuer" not in fact["locators"]
 
 
 @pytest.mark.parametrize(("accession", "old", "new", "unresolved_years"), (

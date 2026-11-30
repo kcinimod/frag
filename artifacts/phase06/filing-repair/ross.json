@@ -18,7 +18,6 @@
         "applicable_notes": [],
         "status": "provisional",
         "unresolved_requirements": [
-          "statement_issuer_verification",
           "applicable_notes"
         ],
         "parent_table_id": "sha256:cfb868481664f09e22d9dedffc133a7f9b70f51f7feee806755b9f7f4a5795c3#table-19",
@@ -103,7 +102,7 @@
           },
           "statement_issuer": {
             "line": 8,
-            "character": 553838
+            "character": 1280119
           },
           "fiscal_year_focus": {
             "line": 8,
@@ -130,6 +129,10 @@
               "line": 8,
               "character": 826031
             }
+          },
+          "cover_registrant": {
+            "character": 67859,
+            "line": 8
           }
         },
         "comparative": true
@@ -143,7 +146,6 @@
         "applicable_notes": [],
         "status": "provisional",
         "unresolved_requirements": [
-          "statement_issuer_verification",
           "applicable_notes"
         ],
         "parent_table_id": "sha256:cfb868481664f09e22d9dedffc133a7f9b70f51f7feee806755b9f7f4a5795c3#table-19",
@@ -228,7 +230,7 @@
           },
           "statement_issuer": {
             "line": 8,
-            "character": 553838
+            "character": 1280119
           },
           "fiscal_year_focus": {
             "line": 8,
@@ -255,6 +257,10 @@
               "line": 8,
               "character": 826031
             }
+          },
+          "cover_registrant": {
+            "character": 67859,
+            "line": 8
           }
         },
         "comparative": true
@@ -268,7 +274,6 @@
         "applicable_notes": [],
         "status": "provisional",
         "unresolved_requirements": [
-          "statement_issuer_verification",
           "applicable_notes"
         ],
         "parent_table_id": "sha256:cfb868481664f09e22d9dedffc133a7f9b70f51f7feee806755b9f7f4a5795c3#table-19",
@@ -353,7 +358,7 @@
           },
           "statement_issuer": {
             "line": 8,
-            "character": 553838
+            "character": 1280119
           },
           "fiscal_year_focus": {
             "line": 8,
@@ -380,6 +385,10 @@
               "line": 8,
               "character": 826031
             }
+          },
+          "cover_registrant": {
+            "character": 67859,
+            "line": 8
           }
         },
         "comparative": false
@@ -387,7 +396,6 @@
     ],
     "diagnostics": [],
     "unresolved_requirements": [
-      "statement_issuer_verification",
       "applicable_notes",
       "comparison_compatibility"
     ],
