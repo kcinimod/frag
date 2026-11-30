@@ -1,0 +1,595 @@
+{
+  "checks_sha256": {
+    "artifacts/phase06/FRESH_VERIFICATION_PROTOCOL.md": "3c2c2ce694554ed715688d237db9ca1ca3b8d9778ee1b8372ad2108bfafb3b90",
+    "artifacts/phase06/expanded-extraction/prior-inventory.json": "2c3073bf42b9d1d210635a5c7c0f711678c2a5cc09501646e12bda56fd20b4c2",
+    "artifacts/phase06/expanded-extraction/receipt.json": "8bd8a4f16c2d6d79faff4b308b61de5e49975951bbb869f9da2d6f58bb31bf7b",
+    "artifacts/phase06/expanded_extraction_holdout.py": "fab2c189bbd502eb50fe81f61f5345977b94d1a86a91f68f129f5cd93de6f99f",
+    "artifacts/phase06/fresh-verification/order.json": "04616ae69395f1c9d963922d069c3adb81775134a7d9a49548ed6f2c76972155",
+    "artifacts/phase06/fresh-verification/prior-inventory.json": "4595031105dfe63ebfc380af97bbb3d496fc5148ddc416f1a98074c16d93c60d",
+    "artifacts/phase06/fresh_verification_holdout.py": "79ba0015189d272e22e5c7fec92df048ac0ffe2d304f7c1a882bc52f9039b7eb",
+    "artifacts/phase06/prepare_fresh_verification.py": "c871702f0916148ab0d043b69e8fa406831131d19869923dbf27d30b17a01e98",
+    "artifacts/phase06/revenue_extraction_fresh_replay.py": "d91cad39034cde5785def0a7c9d230d7817ca3922d630844b584dfb9dfd4eead",
+    "artifacts/phase06/verify_expanded_extraction.py": "db28d7a58fca52b383e0fb015543029433ce38e60ca09c7fa5c06f8e92942f54",
+    "tests/test_fresh_verification_holdout.py": "271ebc9cc1e1b682f28f4af8d83e833b40e77cbc8dc0dd3cf624419731bcd34e",
+    "uv.lock": "1f4c0fcf046eb9732f41eea5cd1d09561f2cad528ac355f2393005fa5c8a406c"
+  },
+  "cohort": {
+    "comparison_inventory_counts": {
+      "earlier_originals": 44,
+      "issue_65_development": 12,
+      "issue_65_holdout": 12
+    },
+    "coverage": {
+      "absent_period_questions": 4,
+      "issuer_families": 12,
+      "layout_counts": {
+        "52_53_week_year": 4,
+        "calendar_year": 6,
+        "compact_heading": 1,
+        "fixed_non_calendar_year": 2,
+        "inline_units": 5,
+        "multi_block_heading": 11,
+        "separate_units": 7,
+        "split_fiscal_date_headers": 1
+      },
+      "observations": 36,
+      "questions": 40
+    },
+    "disjointness": {
+      "development_vs_prior": {
+        "accession": 0,
+        "cik": 0,
+        "issuer_family": 0,
+        "original_sha256": 0
+      },
+      "held_out_vs_development": {
+        "accession": 0,
+        "cik": 0,
+        "issuer_family": 0,
+        "original_sha256": 0
+      },
+      "held_out_vs_prior": {
+        "accession": 0,
+        "cik": 0,
+        "issuer_family": 0,
+        "original_sha256": 0
+      },
+      "within_development": {
+        "accession": 0,
+        "cik": 0,
+        "issuer_family": 0,
+        "original_sha256": 0
+      },
+      "within_held_out": {
+        "accession": 0,
+        "cik": 0,
+        "issuer_family": 0,
+        "original_sha256": 0
+      }
+    },
+    "eligibility_exclusions": {},
+    "filings": [
+      {
+        "accession": "0000950170-25-042746",
+        "cik": "0000919012",
+        "family_ciks": [],
+        "family_names": [
+          "americaneagleoutfittersinc"
+        ],
+        "file_sha256": {
+          "companyfacts.json": "f9cc6d7c6953048ba4c8f1444a5307ed1c56b6675e8d860271aef294f2fc04c8",
+          "original.htm": "6bce6ab062d0f9613b48199beecb3059a4c8998ffce281998fabb71588afbdb5",
+          "submissions.json": "bba6d3bb57a3a1bd3e32fea934f434051a134db250fbc4ff069f29b78e9a8d55"
+        },
+        "filing_date": "2025-03-20",
+        "form": "10-K",
+        "incorporation": "Delaware",
+        "issuer": "AMERICAN EAGLE OUTFITTERS INC",
+        "path": "0000950170-25-042746/original.htm",
+        "report_end": "2025-02-01",
+        "source_url": "https://www.sec.gov/Archives/edgar/data/919012/000095017025042746/aeo-20250201.htm",
+        "ticker": "AEO"
+      },
+      {
+        "accession": "0001018840-25-000013",
+        "cik": "0001018840",
+        "family_ciks": [],
+        "family_names": [
+          "abercrombiefitchcode"
+        ],
+        "file_sha256": {
+          "companyfacts.json": "7f4086de2cc891c6e160778a2dc470b195419424a498b45ab4172ed5df5ea802",
+          "original.htm": "ea713b274b5faa0044061d90e4e11a3074255577de5b1b111822509f6dba17cc",
+          "submissions.json": "584eefc117367b75335cef1cf812d8193718e511d87df017dd82d3fe81c5f6aa"
+        },
+        "filing_date": "2025-03-31",
+        "form": "10-K",
+        "incorporation": "Delaware",
+        "issuer": "ABERCROMBIE & FITCH CO /DE/",
+        "path": "0001018840-25-000013/original.htm",
+        "report_end": "2025-02-01",
+        "source_url": "https://www.sec.gov/Archives/edgar/data/1018840/000101884025000013/anf-20250201.htm",
+        "ticker": "ANF"
+      },
+      {
+        "accession": "0000950170-25-048506",
+        "cik": "0000912615",
+        "family_ciks": [],
+        "family_names": [
+          "urbanoutfittersinc"
+        ],
+        "file_sha256": {
+          "companyfacts.json": "599de331deb91df8992ac928a19f7a0859170783e4cbcc86a10fce9a6fb5bf8c",
+          "original.htm": "e004434917e9e046be5982811f8936009f85a95a002295db7b67d9c4e1a78953",
+          "submissions.json": "ee9e71fead71f485c3f41b55a7bd0f175fac272f05ec01fa62d3bc013add829e"
+        },
+        "filing_date": "2025-04-01",
+        "form": "10-K",
+        "incorporation": "Pennsylvania",
+        "issuer": "URBAN OUTFITTERS INC",
+        "path": "0000950170-25-048506/original.htm",
+        "report_end": "2025-01-31",
+        "source_url": "https://www.sec.gov/Archives/edgar/data/912615/000095017025048506/urbn-20250131.htm",
+        "ticker": "URBN"
+      },
+      {
+        "accession": "0000885245-25-000052",
+        "cik": "0000885245",
+        "family_ciks": [],
+        "family_names": [
+          "buckleinc"
+        ],
+        "file_sha256": {
+          "companyfacts.json": "581a366a1722b74a99e43d161c226ae317033585200e295d659d482676b73a2c",
+          "original.htm": "d7821d197801d0f5693583f4e828d206981fdd2132cfd9ca99f3da714294d0a0",
+          "submissions.json": "992b7f76a50ed4c1a8b678884fc9e744b6171a58ad3e9c8ab17493ae26d3be28"
+        },
+        "filing_date": "2025-04-02",
+        "form": "10-K",
+        "incorporation": "Nebraska",
+        "issuer": "BUCKLE INC",
+        "path": "0000885245-25-000052/original.htm",
+        "report_end": "2025-02-01",
+        "source_url": "https://www.sec.gov/Archives/edgar/data/885245/000088524525000052/bke-20250201.htm",
+        "ticker": "BKE"
+      },
+      {
+        "accession": "0000078003-25-000054",
+        "cik": "0000078003",
+        "family_ciks": [],
+        "family_names": [
+          "pfizerinc"
+        ],
+        "file_sha256": {
+          "companyfacts.json": "8f379293683cf844f7305fbf11e15716090a9cfe2a2af9cc0ef35bb4d77c6bce",
+          "original.htm": "cfe702db73fe3daab9f4244ea4129af50669df49fcfce396f53d143405f81b9a",
+          "submissions.json": "94f78686c0309554038655d39d897a867c4c8a5fb08922fb05afab93a409d686"
+        },
+        "filing_date": "2025-02-27",
+        "form": "10-K",
+        "incorporation": "Delaware",
+        "issuer": "PFIZER INC",
+        "path": "0000078003-25-000054/original.htm",
+        "report_end": "2024-12-31",
+        "source_url": "https://www.sec.gov/Archives/edgar/data/78003/000007800325000054/pfe-20241231.htm",
+        "ticker": "PFE"
+      },
+      {
+        "accession": "0001628280-25-007732",
+        "cik": "0000310158",
+        "family_ciks": [],
+        "family_names": [
+          "merckcoinc",
+          "scheringploughcorp"
+        ],
+        "file_sha256": {
+          "companyfacts.json": "b8c8442de6a33be22bd258e1649763fc3cd7f0dd9ed678e77f0f0ce982706358",
+          "original.htm": "ac877c16848c9b0de6cc661eb5935b0b44d29b20547ef316f8ba4b059ffa4f8c",
+          "submissions.json": "655ace75a4378bbfded8fb1e28e118e0eb42cb6c1555daf2b7c65f72dc0fd02c"
+        },
+        "filing_date": "2025-02-25",
+        "form": "10-K",
+        "incorporation": "New Jersey",
+        "issuer": "Merck & Co., Inc.",
+        "path": "0001628280-25-007732/original.htm",
+        "report_end": "2024-12-31",
+        "source_url": "https://www.sec.gov/Archives/edgar/data/310158/000162828025007732/mrk-20241231.htm",
+        "ticker": "MRK"
+      },
+      {
+        "accession": "0001730168-25-000121",
+        "cik": "0001730168",
+        "family_ciks": [],
+        "family_names": [
+          "broadcominc",
+          "broadcomltd"
+        ],
+        "file_sha256": {
+          "companyfacts.json": "3bdb6644c12addf1e63c4dc861008d7804fbf3d3f5aa6eb9b97f72c0e89a7adf",
+          "original.htm": "2dc4230c767342db190e058a3fb07f88b9bbeb415ea736ce6933a6e5b982fdb6",
+          "submissions.json": "41ec85346d2b5ffbd8358ab2d3ef9400598660be94281edacf784da984097866"
+        },
+        "filing_date": "2025-12-18",
+        "form": "10-K",
+        "incorporation": "Delaware",
+        "issuer": "Broadcom Inc.",
+        "path": "0001730168-25-000121/original.htm",
+        "report_end": "2025-11-02",
+        "source_url": "https://www.sec.gov/Archives/edgar/data/1730168/000173016825000121/avgo-20251102.htm",
+        "ticker": "AVGO"
+      },
+      {
+        "accession": "0001326801-25-000017",
+        "cik": "0001326801",
+        "family_ciks": [],
+        "family_names": [
+          "facebookinc",
+          "metaplatformsinc"
+        ],
+        "file_sha256": {
+          "companyfacts.json": "f8e539cea9d363752df2f9bb33078c19ae897ff7f34d49fe4d9a732d032b94f7",
+          "original.htm": "3edc983f0f7acc4ef293e57973622e8dbe335c1ff919c4285c8c7e339d21a3db",
+          "submissions.json": "d8a3de061b73d74c7f1c631da26ad4f187414b5d5f5c310f08a8ee49b140ad21"
+        },
+        "filing_date": "2025-01-30",
+        "form": "10-K",
+        "incorporation": "Delaware",
+        "issuer": "Meta Platforms, Inc.",
+        "path": "0001326801-25-000017/original.htm",
+        "report_end": "2024-12-31",
+        "source_url": "https://www.sec.gov/Archives/edgar/data/1326801/000132680125000017/meta-20241231.htm",
+        "ticker": "META"
+      },
+      {
+        "accession": "0001373715-25-000010",
+        "cik": "0001373715",
+        "family_ciks": [],
+        "family_names": [
+          "servicenowcom",
+          "servicenowinc"
+        ],
+        "file_sha256": {
+          "companyfacts.json": "427e2a9a58b944b34e0c7bb9560fdb7183de326e4fa9d880b5957e3025a0687e",
+          "original.htm": "80b9c19ea6ba54dd51e65659c49def3bd3e67fa8f362d0dced9bf50ef26435b1",
+          "submissions.json": "ee2143e1981a7439b85e71bcb0ed74a1d5e7a9ecad1f7041b1a452b48fbe4f0f"
+        },
+        "filing_date": "2025-01-30",
+        "form": "10-K",
+        "incorporation": "Delaware",
+        "issuer": "ServiceNow, Inc.",
+        "path": "0001373715-25-000010/original.htm",
+        "report_end": "2024-12-31",
+        "source_url": "https://www.sec.gov/Archives/edgar/data/1373715/000137371525000010/now-20241231.htm",
+        "ticker": "NOW"
+      },
+      {
+        "accession": "0000896878-25-000035",
+        "cik": "0000896878",
+        "family_ciks": [],
+        "family_names": [
+          "intuitinc"
+        ],
+        "file_sha256": {
+          "companyfacts.json": "15b91e0ad3c1ed3fcf9b161bde1db511f93a8ca5fc4dfd1dcbb4488f22198886",
+          "original.htm": "7ce9006490979c3b60c52e35db88dff232ee7c9df8dbd4227a7a000c96215cc4",
+          "submissions.json": "9371914703230068ec4e46d26b9aa5a59c50d0968870359f794fef02b693e593"
+        },
+        "filing_date": "2025-09-03",
+        "form": "10-K",
+        "incorporation": "Delaware",
+        "issuer": "INTUIT INC.",
+        "path": "0000896878-25-000035/original.htm",
+        "report_end": "2025-07-31",
+        "source_url": "https://www.sec.gov/Archives/edgar/data/896878/000089687825000035/intu-20250731.htm",
+        "ticker": "INTU"
+      },
+      {
+        "accession": "0001075531-25-000010",
+        "cik": "0001075531",
+        "family_ciks": [],
+        "family_names": [
+          "bookingholdingsinc",
+          "pricelinecominc",
+          "pricelinegroupinc"
+        ],
+        "file_sha256": {
+          "companyfacts.json": "1206610ebae819504bc302b900be11414aeedcd065a313b1140b71183f37b742",
+          "original.htm": "ff758def074ce2cc284c2655758d3cc9d05ffaf9dc69aca419e7520a069382a8",
+          "submissions.json": "3488f153ed595cbeb5f9f46c34fe8defec5c5d29961b00ddebf646c239df6d93"
+        },
+        "filing_date": "2025-02-20",
+        "form": "10-K",
+        "incorporation": "Delaware",
+        "issuer": "Booking Holdings Inc.",
+        "path": "0001075531-25-000010/original.htm",
+        "report_end": "2024-12-31",
+        "source_url": "https://www.sec.gov/Archives/edgar/data/1075531/000107553125000010/bkng-20241231.htm",
+        "ticker": "BKNG"
+      },
+      {
+        "accession": "0001041061-25-000013",
+        "cik": "0001041061",
+        "family_ciks": [],
+        "family_names": [
+          "triconglobalrestaurantsinc",
+          "yumbrandsinc"
+        ],
+        "file_sha256": {
+          "companyfacts.json": "386d743b02f52d3e9ba688b192f67b16a1bda3b2105876fffb957e4c59bc8dee",
+          "original.htm": "526cdac21064fc28d2da22811704961bd35c0972b7ee14c14170c8fb38d99710",
+          "submissions.json": "82d702160cda6d0977a53ac1e2f08d3a2584c9ed46ade14754f583c0a14e73f0"
+        },
+        "filing_date": "2025-02-19",
+        "form": "10-K",
+        "incorporation": "North Carolina",
+        "issuer": "YUM BRANDS INC",
+        "path": "0001041061-25-000013/original.htm",
+        "report_end": "2024-12-31",
+        "source_url": "https://www.sec.gov/Archives/edgar/data/1041061/000104106125000013/yum-20241231.htm",
+        "ticker": "YUM"
+      }
+    ],
+    "questions": [
+      {
+        "accession": "0000950170-25-042746",
+        "case_id": "AEO-2024",
+        "fiscal_year": 2024,
+        "question": "What was revenue in FY2024?"
+      },
+      {
+        "accession": "0000950170-25-042746",
+        "case_id": "AEO-2023",
+        "fiscal_year": 2023,
+        "question": "What was revenue in FY2023?"
+      },
+      {
+        "accession": "0000950170-25-042746",
+        "case_id": "AEO-2022",
+        "fiscal_year": 2022,
+        "question": "What was revenue in FY2022?"
+      },
+      {
+        "accession": "0000950170-25-042746",
+        "case_id": "AEO-2021",
+        "fiscal_year": 2021,
+        "question": "What was revenue in FY2021?"
+      },
+      {
+        "accession": "0001018840-25-000013",
+        "case_id": "ANF-2024",
+        "fiscal_year": 2024,
+        "question": "What was revenue in FY2024?"
+      },
+      {
+        "accession": "0001018840-25-000013",
+        "case_id": "ANF-2023",
+        "fiscal_year": 2023,
+        "question": "What was revenue in FY2023?"
+      },
+      {
+        "accession": "0001018840-25-000013",
+        "case_id": "ANF-2022",
+        "fiscal_year": 2022,
+        "question": "What was revenue in FY2022?"
+      },
+      {
+        "accession": "0001018840-25-000013",
+        "case_id": "ANF-2021",
+        "fiscal_year": 2021,
+        "question": "What was revenue in FY2021?"
+      },
+      {
+        "accession": "0000950170-25-048506",
+        "case_id": "URBN-2025",
+        "fiscal_year": 2025,
+        "question": "What was revenue in FY2025?"
+      },
+      {
+        "accession": "0000950170-25-048506",
+        "case_id": "URBN-2024",
+        "fiscal_year": 2024,
+        "question": "What was revenue in FY2024?"
+      },
+      {
+        "accession": "0000950170-25-048506",
+        "case_id": "URBN-2023",
+        "fiscal_year": 2023,
+        "question": "What was revenue in FY2023?"
+      },
+      {
+        "accession": "0000950170-25-048506",
+        "case_id": "URBN-2022",
+        "fiscal_year": 2022,
+        "question": "What was revenue in FY2022?"
+      },
+      {
+        "accession": "0000885245-25-000052",
+        "case_id": "BKE-2024",
+        "fiscal_year": 2024,
+        "question": "What was revenue in FY2024?"
+      },
+      {
+        "accession": "0000885245-25-000052",
+        "case_id": "BKE-2023",
+        "fiscal_year": 2023,
+        "question": "What was revenue in FY2023?"
+      },
+      {
+        "accession": "0000885245-25-000052",
+        "case_id": "BKE-2022",
+        "fiscal_year": 2022,
+        "question": "What was revenue in FY2022?"
+      },
+      {
+        "accession": "0000885245-25-000052",
+        "case_id": "BKE-2021",
+        "fiscal_year": 2021,
+        "question": "What was revenue in FY2021?"
+      },
+      {
+        "accession": "0000078003-25-000054",
+        "case_id": "PFE-2024",
+        "fiscal_year": 2024,
+        "question": "What was revenue in FY2024?"
+      },
+      {
+        "accession": "0000078003-25-000054",
+        "case_id": "PFE-2023",
+        "fiscal_year": 2023,
+        "question": "What was revenue in FY2023?"
+      },
+      {
+        "accession": "0000078003-25-000054",
+        "case_id": "PFE-2022",
+        "fiscal_year": 2022,
+        "question": "What was revenue in FY2022?"
+      },
+      {
+        "accession": "0001628280-25-007732",
+        "case_id": "MRK-2024",
+        "fiscal_year": 2024,
+        "question": "What was revenue in FY2024?"
+      },
+      {
+        "accession": "0001628280-25-007732",
+        "case_id": "MRK-2023",
+        "fiscal_year": 2023,
+        "question": "What was revenue in FY2023?"
+      },
+      {
+        "accession": "0001628280-25-007732",
+        "case_id": "MRK-2022",
+        "fiscal_year": 2022,
+        "question": "What was revenue in FY2022?"
+      },
+      {
+        "accession": "0001730168-25-000121",
+        "case_id": "AVGO-2025",
+        "fiscal_year": 2025,
+        "question": "What was revenue in FY2025?"
+      },
+      {
+        "accession": "0001730168-25-000121",
+        "case_id": "AVGO-2024",
+        "fiscal_year": 2024,
+        "question": "What was revenue in FY2024?"
+      },
+      {
+        "accession": "0001730168-25-000121",
+        "case_id": "AVGO-2023",
+        "fiscal_year": 2023,
+        "question": "What was revenue in FY2023?"
+      },
+      {
+        "accession": "0001326801-25-000017",
+        "case_id": "META-2024",
+        "fiscal_year": 2024,
+        "question": "What was revenue in FY2024?"
+      },
+      {
+        "accession": "0001326801-25-000017",
+        "case_id": "META-2023",
+        "fiscal_year": 2023,
+        "question": "What was revenue in FY2023?"
+      },
+      {
+        "accession": "0001326801-25-000017",
+        "case_id": "META-2022",
+        "fiscal_year": 2022,
+        "question": "What was revenue in FY2022?"
+      },
+      {
+        "accession": "0001373715-25-000010",
+        "case_id": "NOW-2024",
+        "fiscal_year": 2024,
+        "question": "What was revenue in FY2024?"
+      },
+      {
+        "accession": "0001373715-25-000010",
+        "case_id": "NOW-2023",
+        "fiscal_year": 2023,
+        "question": "What was revenue in FY2023?"
+      },
+      {
+        "accession": "0001373715-25-000010",
+        "case_id": "NOW-2022",
+        "fiscal_year": 2022,
+        "question": "What was revenue in FY2022?"
+      },
+      {
+        "accession": "0000896878-25-000035",
+        "case_id": "INTU-2025",
+        "fiscal_year": 2025,
+        "question": "What was revenue in FY2025?"
+      },
+      {
+        "accession": "0000896878-25-000035",
+        "case_id": "INTU-2024",
+        "fiscal_year": 2024,
+        "question": "What was revenue in FY2024?"
+      },
+      {
+        "accession": "0000896878-25-000035",
+        "case_id": "INTU-2023",
+        "fiscal_year": 2023,
+        "question": "What was revenue in FY2023?"
+      },
+      {
+        "accession": "0001075531-25-000010",
+        "case_id": "BKNG-2024",
+        "fiscal_year": 2024,
+        "question": "What was revenue in FY2024?"
+      },
+      {
+        "accession": "0001075531-25-000010",
+        "case_id": "BKNG-2023",
+        "fiscal_year": 2023,
+        "question": "What was revenue in FY2023?"
+      },
+      {
+        "accession": "0001075531-25-000010",
+        "case_id": "BKNG-2022",
+        "fiscal_year": 2022,
+        "question": "What was revenue in FY2022?"
+      },
+      {
+        "accession": "0001041061-25-000013",
+        "case_id": "YUM-2024",
+        "fiscal_year": 2024,
+        "question": "What was revenue in FY2024?"
+      },
+      {
+        "accession": "0001041061-25-000013",
+        "case_id": "YUM-2023",
+        "fiscal_year": 2023,
+        "question": "What was revenue in FY2023?"
+      },
+      {
+        "accession": "0001041061-25-000013",
+        "case_id": "YUM-2022",
+        "fiscal_year": 2022,
+        "question": "What was revenue in FY2022?"
+      }
+    ]
+  },
+  "gate": {
+    "absent_period_controls": 4,
+    "complete_issuers": 11,
+    "incorrect_numeric": 0,
+    "issuers": 12
+  },
+  "issue": 77,
+  "python": "3.12.14",
+  "revisions": {
+    "baseline": {
+      "commit": "a7a301627ca1cd25649fa9ca60a44da69f176e48",
+      "source_tree": "ad1b4d08655602ebb618b3a7b948da2c104b3e7c"
+    },
+    "candidate": {
+      "commit": "b3603b788b0b350c75f1f3dd9e30a6b1f3f75f46",
+      "source_tree": "ef53b72c66e02153ffc3d98bd2a9be9f677026d2"
+    }
+  },
+  "runner_sha256": "fdf92b1302920be783067d2e31330c2fd98da4ff09395b9eaf290a15c9f631da",
+  "scorer_sha256": "2e3c1eb1c7d648dcbf7bbfd9a58c86495bbdde89c136b3b3349ec97693978baf"
+}
