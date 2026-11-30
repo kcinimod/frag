@@ -1,5 +1,13 @@
 # Decision log
 
+## Issue #79 Buckle net sales verification
+
+Reconcile the visible statement and inline annual contexts with the original
+Note A fiscal calendar. Require the consolidated accounting and net sales
+policies and use the revenues note to establish fiscal-year applicability.
+Keep comparison compatibility unresolved until its disclosures are verified.
+[Buckle lookup results and offline replay](../artifacts/phase06/BUCKLE_REVENUE_LOOKUPS.md)
+
 ## Issue #78 statement period inventory
 
 Establish the standalone statement period inventory independently of the

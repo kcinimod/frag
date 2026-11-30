@@ -5,12 +5,15 @@ standalone rules selection and the filing lookup interface. Each answer
 reopened the original statement heading, revenue label, and all reviewed
 annual header cells. All four returned without a numeric answer.
 
+Issue #79 subsequently verified the three displayed Buckle observations.
+[Buckle lookup results and offline replay](BUCKLE_REVENUE_LOOKUPS.md)
+
 | Control | Displayed fiscal years | Lookup result | First remaining stop for a listed-year amount |
 | --- | --- | --- | --- |
 | American Eagle Outfitters FY2021 | 2022–2024 | Grounded abstention with all six split date cells | Amount extraction expects a shared fiscal year-end. Its fallback rejects the split fiscal date labels. |
 | Abercrombie & Fitch FY2021 | 2022–2024 | Grounded abstention with all three explicit fiscal-year cells | Amount extraction expects a shared fiscal year-end. Its fallback does not resolve the explicit fiscal-year labels. |
 | Urban Outfitters FY2022 | 2023–2025 | Grounded abstention with the shared January 31 caption and all three year cells | Amount extraction rejects the visible monetary scale declaration. Its fallback cannot establish a filing fiscal year focus. |
-| Buckle FY2021 | 2022–2024 | Grounded abstention with all three full date cells | The extracted revenue remains provisional pending fiscal calendar verification and applicable notes. |
+| Buckle FY2021 | 2022–2024 | Grounded abstention with all three full date cells | At this checkpoint the extracted revenue was provisional pending fiscal calendar verification and applicable notes. |
 
 The four absent-year lookups reached their intended endpoint. The listed-year
 Buckle FY2024 lookup remained an evidence gap. Synthetic variants with a

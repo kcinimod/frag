@@ -23,14 +23,16 @@ HEADING_POSITIONS = {
 
 def preserved_case(case_id: str) -> tuple[bytes, dict[str, Any], dict[str, Any], dict[str, Any]]:
     freeze = json.loads((COHORT / "freeze.json").read_bytes())
+    runner_case, = (case for case in freeze["cohort"]["questions"] if case["case_id"] == case_id)
+    accession = runner_case["accession"]
+    filing, = (entry for entry in freeze["cohort"]["filings"] if entry["accession"] == accession)
     with ZipFile(COHORT / "runner/inputs.zip") as runner, ZipFile(COHORT / "scorer/expected.zip") as scorer:
+        original = runner.read(filing["path"])
         assert sha256((COHORT / "scorer/expected.zip").read_bytes()).hexdigest() == freeze["scorer_sha256"]
         reference = json.loads(scorer.read("review.json"))
         question, = (case for case in reference["expected"] if case["case_id"] == case_id)
-        accession = question["accession"]
+        assert question["accession"] == accession
         review, = (entry for entry in reference["reviews"] if entry["accession"] == accession)
-        filing, = (entry for entry in freeze["cohort"]["filings"] if entry["accession"] == accession)
-        original = runner.read(filing["path"])
     assert sha256(original).hexdigest() == filing["file_sha256"]["original.htm"]
     metadata = {key: filing[key] for key in ("accession", "form", "filing_date", "source_url")}
     metadata.update(company=filing["issuer"], provenance={"kind": "local_original"})
@@ -96,15 +98,6 @@ def test_absent_year_reopens_independently_reviewed_statement_cells(case_id: str
                 review["dom_table"], expected["row"], expected["cell"], expected["byte"],
             )
             assert "".join(expected["text"].split()) in "".join("".join(excerpt[6:]).split())
-
-
-def test_listed_year_with_unverified_observation_remains_an_evidence_gap() -> None:
-    original, metadata, _, _ = preserved_case("BKE-2021")
-    source, answer = lookup(original, metadata, 2024)
-    observation, = (fact for fact in source["facts"] if fact["reporting_period"]["fiscal_year"] == 2024)
-    assert observation["status"] == "provisional"
-    assert answer["reason"] == "unverified"
-    assert answer["citations"] == []
 
 
 @pytest.mark.parametrize("replacement", [b"", b"Fiscal 2023"])

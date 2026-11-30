@@ -10,11 +10,15 @@ from frag.income_html import (
 
 NOTES_HEADING = "notes to consolidated financial statements"
 NOTE_HEADING = re.compile(r"note\s+(\d+)(?:\s*[.\-–—:]\s*\w|$)", re.I)
-LETTERED_NOTE = re.compile(r"note [A-Z]\s*[.:]\s*\w", re.I)
+LETTERED_NOTE = re.compile(r"(?i:note [A-Z]\s*[.:]\s*\w)|[A-Z]\.\s*[A-Z]{2}")
 LETTERED_POLICY_TITLES = (
     r"basis of presentation and summary of accounting policies|summary of significant accounting policies"
 )
 LETTERED_POLICY = re.compile(rf"note A\s*[.:]\s*({LETTERED_POLICY_TITLES})", re.I)
+LETTER_PREFIXED_POLICY = re.compile(r"A\.\s*Summary of Significant Accounting Policies", re.I)
+NOTE_UNITS = re.compile(r"\(Dollar Amounts in Thousands Except Share and Per Share Amounts\)", re.I)
+LETTERED_REVENUE_NOTE = re.compile(r"([B-Z])\.\s*Revenues", re.I)
+FISCAL_YEAR_SUBSECTION = re.compile(r"Fiscal Year\s+-", re.I)
 LETTERED_POLICY_CONFLICT = re.compile(
     r"\b(?:revenues?|net sales|merchandise sales) (?:includes? (?:collected )?sales taxes"
     r"|(?:is|are) (?:recognized|reported|recorded) (?:gross of|before deducting) "
@@ -106,6 +110,18 @@ LABELED_WEEK_COUNTS = re.compile(
     r"Fiscal (20\d{2}(?:(?:, | and )(?:and )?20\d{2})*) (?:was a|were each) (52|53)-week years?\.",
     re.I,
 )
+START_YEAR_CALENDAR = re.compile(
+    r"Fiscal Year - (?P<issuer>.+?) \(the .+?Company.+?\) has its fiscal year end on the Saturday nearest January 31\. "
+    r"All references in these consolidated financial statements to fiscal years are to "
+    r"the calendar year in which the fiscal year begins\. (?P<periods>.+)\.", re.I,
+)
+START_YEAR_PERIOD = re.compile(rf"fiscal (20\d{{2}}) represents the (52|53)-week period ended ({FISCAL_DATE})", re.I)
+CALENDAR_PERIOD_SEPARATOR = re.compile(r"(?<=\d{4}), (?:and )?(?=fiscal )", re.I)
+NET_SALES_COVERAGE = re.compile(
+    r"During fiscal years (20\d{2}(?:, 20\d{2})*,? and 20\d{2}), online revenues accounted for "
+    r"(\d+(?:\.\d+)?%(?:, \d+(?:\.\d+)?%)*,? and \d+(?:\.\d+)?%), respectively, of the Company's net sales\.",
+    re.I,
+)
 
 
 @dataclass
@@ -159,12 +175,12 @@ class FiscalCalendarDisclosure:
 
 
 def nearest_january_saturday_disclosure(
-    document: StatementHTML, lines: list[str], *, after: tuple[int, int],
+    document: StatementHTML, lines: list[str], *, after: tuple[int, int], company: str,
 ) -> FiscalCalendarDisclosure | None:
     blocks = [block for block in document.blocks if block.position > after]
     section = _policy_section(
         blocks,
-        rf"^note [A-Z]\s*[.:]\s*(?:{LETTERED_POLICY_TITLES})$",
+        rf"^(?:note [A-Z]\s*[.:]\s*(?:{LETTERED_POLICY_TITLES})|{LETTER_PREFIXED_POLICY.pattern})$",
         next_note=LETTERED_NOTE,
     )
     if not section:
@@ -172,9 +188,12 @@ def nearest_january_saturday_disclosure(
     unresolved = FiscalCalendarDisclosure()
     candidates = [block for block in section if block.text.casefold().startswith("basis of presentation and fiscal year.")]
     candidates.extend(block for previous, block in zip(section, section[1:]) if previous.text.casefold() == "fiscal year")
+    candidates.extend(block for block in section if FISCAL_YEAR_SUBSECTION.match(block.text))
     if len(candidates) != 1:
         return unresolved
     paragraph = candidates[0]
+    if FISCAL_YEAR_SUBSECTION.match(paragraph.text):
+        return _start_year_calendar(lines, paragraph, company)
     rules = list(NEAREST_JANUARY_SATURDAY.finditer(paragraph.text))
     if len(rules) != 1 or re.search(r"\bfiscal year ends\b", paragraph.text[:rules[0].start()], re.I):
         return unresolved
@@ -212,6 +231,28 @@ def nearest_january_saturday_disclosure(
     return FiscalCalendarDisclosure(period_ends, weeks, locator) if locator else unresolved
 
 
+def _start_year_calendar(lines: list[str], paragraph: TextBlock, company: str) -> FiscalCalendarDisclosure:
+    rule = START_YEAR_CALENDAR.fullmatch(paragraph.text)
+    if rule is None or _policy_issuer(rule["issuer"]) != _policy_issuer(company):
+        return FiscalCalendarDisclosure()
+    period_ends: dict[int, str] = {}
+    weeks: dict[int, int] = {}
+    for clause in CALENDAR_PERIOD_SEPARATOR.split(rule["periods"]):
+        period = START_YEAR_PERIOD.fullmatch(clause)
+        if period is None:
+            return FiscalCalendarDisclosure()
+        year, length, end = int(period[1]), int(period[2]), period[3]
+        if year in weeks or int(end[-4:]) != year + 1:
+            return FiscalCalendarDisclosure()
+        period_ends[year], weeks[year] = end, length
+    locator = _disclosure_locator(lines, paragraph, paragraph.end)
+    return FiscalCalendarDisclosure(period_ends, weeks, locator) if locator else FiscalCalendarDisclosure()
+
+
+def _policy_issuer(name: str) -> str:
+    return " ".join(re.sub(r"[,.]", "", name.casefold()).split()).removeprefix("the ")
+
+
 def _policy_section(
     blocks: list[TextBlock], heading: str, *, next_note: re.Pattern[str] = NOTE_HEADING,
 ) -> list[TextBlock]:
@@ -234,23 +275,31 @@ class LetteredRevenuePolicies:
     covered_years: set[int] = field(default_factory=set)
     qualified_years: set[int] = field(default_factory=set)
     gap: str | None = None
+    comparison_notes_unverified: bool = False
 
 
 def lettered_revenue_policies(
     document: StatementHTML, lines: list[str], *, after: tuple[int, int], company: str,
 ) -> LetteredRevenuePolicies:
     blocks = [block for block in document.blocks if block.position > after]
-    headings = [(index, match) for index, block in enumerate(blocks)
-                if (match := LETTERED_POLICY.fullmatch(block.text))]
+    headings = [index for index, block in enumerate(blocks)
+                if LETTERED_POLICY.fullmatch(block.text) or LETTER_PREFIXED_POLICY.fullmatch(block.text)]
     if not headings:
         return LetteredRevenuePolicies(gap="Missing Note A accounting policies.")
     if len(headings) != 1:
         return LetteredRevenuePolicies(gap="Ambiguous Note A accounting policies.")
-    index, heading = headings[0]
-    if index == 0 or blocks[index - 1].text.casefold() != NOTES_HEADING:
+    index = headings[0]
+    title = blocks[index].text
+    letter_prefixed = LETTER_PREFIXED_POLICY.fullmatch(title) is not None
+    notes_index = index - 1
+    if letter_prefixed and notes_index >= 0 and NOTE_UNITS.fullmatch(blocks[notes_index].text):
+        notes_index -= 1
+    if notes_index < 0 or blocks[notes_index].text.casefold() != NOTES_HEADING:
         return LetteredRevenuePolicies(gap="Note A is outside the consolidated financial statement notes.")
     section = _policy_body(blocks, index, LETTERED_NOTE)
-    if heading[1].casefold().startswith("basis of presentation"):
+    if letter_prefixed:
+        evidence = _letter_prefixed_policies(section, blocks, index, company)
+    elif title.casefold().endswith("basis of presentation and summary of accounting policies"):
         evidence = _separate_lettered_policies(section, company)
     else:
         evidence = _inline_lettered_policies(section, company)
@@ -263,15 +312,92 @@ def lettered_revenue_policies(
     if qualified is None:
         return LetteredRevenuePolicies(gap="A revenue basis qualification has ambiguous period coverage.")
     notes = _complete_notes(*(
-        _note(lines, topic, start, end.end, number=None, title=f"Note A · {title}")
-        for topic, title, start, end in group
+        _note(lines, span.topic, span.start, span.end.end, number=None, title=f"Note {span.letter} · {span.title}")
+        for span in group
     ))
     if not notes:
-        return LetteredRevenuePolicies(gap="The Note A disclosure spans cannot be reopened.")
-    return LetteredRevenuePolicies(notes, years, qualified)
+        return LetteredRevenuePolicies(gap="The applicable disclosure spans cannot be reopened.")
+    return LetteredRevenuePolicies(notes, years, qualified, comparison_notes_unverified=letter_prefixed)
 
 
-PolicySpan = tuple[str, str, TextBlock, TextBlock]
+@dataclass(frozen=True)
+class PolicySpan:
+    topic: str
+    title: str
+    start: TextBlock
+    end: TextBlock
+    letter: str = "A"
+
+
+def _letter_prefixed_policies(
+    section: list[TextBlock], blocks: list[TextBlock], note_start: int, company: str,
+) -> tuple[list[PolicySpan], set[int]] | str:
+    fiscal = [block for block in section if FISCAL_YEAR_SUBSECTION.match(block.text)]
+    consolidation = [block for block in section if block.text.casefold().startswith("principles of consolidation -")]
+    estimates = [block for block in section if block.text.casefold().startswith("use of estimates -")]
+    revenue = [i for i, block in enumerate(section) if block.text.casefold().startswith("revenue recognition -")]
+    if any(len(matches) != 1 for matches in (consolidation, estimates, revenue)):
+        return "Missing or ambiguous Note A consolidation, accounting, or revenue disclosure."
+    scope = re.fullmatch(
+        r"Principles of Consolidation - The consolidated financial statements include the accounts of "
+        r"(.+?) and its wholly-owned subsidiary\. All intercompany accounts and transactions "
+        r"have been eliminated in consolidation\.", consolidation[0].text, re.I,
+    )
+    if scope is None or _policy_issuer(scope[1]) != _policy_issuer(company):
+        return "Note A conflicts with the issuer or consolidated reporting basis."
+    if not re.match(
+        r"Use of Estimates - The preparation of consolidated financial statements in conformity with accounting "
+        r"principles generally accepted in the United States of America requires\b", estimates[0].text, re.I,
+    ):
+        return "Note A does not establish the U.S. GAAP basis of the consolidated financial statements."
+    policy = section[revenue[0]]
+    recognition = (
+        "Retail store sales are recorded, net of expected returns, upon the purchase of merchandise",
+        "Online sales are recorded, net of expected returns, when the merchandise is tendered for delivery",
+        "Shipping fees charged to customers are included in revenue",
+        "recognizes revenue from sales made under its layaway program upon delivery",
+        "Revenue is not recorded when gift cards and gift certificates are sold, but rather when a card or certificate is redeemed",
+        "Gift card and gift certificate breakage is recognized as revenue in proportion to the redemption pattern",
+        "Sales tax collected from customers is excluded from revenue",
+    )
+    if not all(clause.casefold() in policy.text.casefold() for clause in recognition):
+        return "Note A revenue recognition does not corroborate consolidated net sales."
+    returns_block = section[revenue[0] + 1:revenue[0] + 2]
+    rewards = section[revenue[0] + 2:revenue[0] + 3]
+    if not returns_block or not returns_block[0].text.casefold().startswith(
+        "the company establishes a liability for estimated merchandise returns,"
+    ):
+        return "Missing or unsupported Note A sales return disclosure."
+    if not rewards or not re.search(
+        r"\bReported revenue is net of both current period reward redemptions and accruals for estimated "
+        r"future rewards earned under the .+? program\.", rewards[0].text, re.I,
+    ):
+        return "Missing or unsupported Note A rewards disclosure."
+    revenue_notes = [(i, match[1].upper()) for i, block in enumerate(blocks[note_start + 1:], note_start + 1)
+                     if (match := LETTERED_REVENUE_NOTE.fullmatch(block.text))]
+    if len(revenue_notes) != 1:
+        return "Missing or ambiguous consolidated revenues note."
+    index, letter = revenue_notes[0]
+    revenues_section = _policy_body(blocks, index, LETTERED_NOTE)
+    if any(LETTERED_POLICY_CONFLICT.search(block.text) for block in revenues_section):
+        return "The consolidated revenues note contains conflicting revenue policies."
+    coverage = [(block, match) for block in revenues_section
+                if (match := NET_SALES_COVERAGE.match(block.text))]
+    if len(coverage) != 1:
+        return "The consolidated revenues note does not establish fiscal-year coverage for net sales."
+    coverage_block, coverage_match = coverage[0]
+    years = [int(year) for year in re.findall(r"20\d{2}", coverage_match[1])]
+    if len(set(years)) != len(years) or len(years) != coverage_match[2].count("%"):
+        return "The consolidated revenues note has ambiguous fiscal-year coverage."
+    return [
+        *(PolicySpan("fiscal-year", "Fiscal year", block, block) for block in fiscal),
+        PolicySpan("consolidation", "Principles of consolidation", consolidation[0], consolidation[0]),
+        PolicySpan("accounting-estimates", "U.S. GAAP and accounting estimates", estimates[0], estimates[0]),
+        PolicySpan("revenue", "Revenue recognition", policy, policy),
+        PolicySpan("sales-returns", "Estimated sales returns", returns_block[0], returns_block[0]),
+        PolicySpan("rewards", "Rewards redemptions and accruals", rewards[0], rewards[0]),
+        PolicySpan("revenue-scope", "Consolidated net sales", blocks[index], coverage_block, letter=letter),
+    ], set(years)
 
 
 def _separate_lettered_policies(
@@ -317,11 +443,11 @@ def _separate_lettered_policies(
         return "Ambiguous fiscal years in the Note A gift card breakage disclosure."
     years = set(map(int, year_labels))
     return [
-        ("consolidation", topics[0], section[basis], section[basis + 1]),
-        ("revenue", topics[1], section[revenue], section[revenue + 2]),
-        ("gift-cards", topics[2], section[cards], section[cards + 1]),
-        ("gift-card-breakage", "Gift card breakage", breakage_block, breakage_block),
-        ("sales-returns", topics[3], section[returns], section[returns + 1]),
+        PolicySpan("consolidation", topics[0], section[basis], section[basis + 1]),
+        PolicySpan("revenue", topics[1], section[revenue], section[revenue + 2]),
+        PolicySpan("gift-cards", topics[2], section[cards], section[cards + 1]),
+        PolicySpan("gift-card-breakage", "Gift card breakage", breakage_block, breakage_block),
+        PolicySpan("sales-returns", topics[3], section[returns], section[returns + 1]),
     ], years
 
 
@@ -359,10 +485,10 @@ def _inline_lettered_policies(
     if len(year_labels) != len(set(year_labels)):
         return "Ambiguous fiscal years in the Note A stored value card disclosure."
     return [
-        ("consolidation", "Basis of presentation and fiscal year", basis[0], basis[0]),
-        ("accounting-estimates", "U.S. GAAP and accounting estimates", estimates[0], estimates[0]),
-        ("revenue", "Revenue recognition", policy, policy),
-        ("stored-value-cards", "Stored value cards", cards, cards),
+        PolicySpan("consolidation", "Basis of presentation and fiscal year", basis[0], basis[0]),
+        PolicySpan("accounting-estimates", "U.S. GAAP and accounting estimates", estimates[0], estimates[0]),
+        PolicySpan("revenue", "Revenue recognition", policy, policy),
+        PolicySpan("stored-value-cards", "Stored value cards", cards, cards),
     ], set(map(int, year_labels))
 
 

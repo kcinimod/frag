@@ -141,7 +141,8 @@ def standalone_revenue_evidence(
     disclosures = comparison_disclosures(
         inventory.document, inventory.lines, after=(0, 0), years=set(years), match_pair=True,
     )
-    comparison = compare_original_revenue(facts, years, weeks, disclosures, unresolved_notes=not shared_calendar)
+    unresolved_notes = not shared_calendar or any(fact.get("comparison_notes_unverified") for fact in pair)
+    comparison = compare_original_revenue(facts, years, weeks, disclosures, unresolved_notes=unresolved_notes)
     comparison["pair_kind"] = ADJACENT_STATEMENT_PERIODS
     if shared_calendar:
         comparison["evidence"].append({"id": "fiscal_calendar_disclosure", "locator": calendar})

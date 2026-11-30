@@ -1,5 +1,10 @@
 # Project status
 
+Issue #79 verified Buckle's three displayed revenue observations offline.
+Each lookup reopened the original amount, statement context, fiscal calendar,
+and applicable policies. FY2021 still returned a cited absence.
+[Buckle lookup results and offline replay](../artifacts/phase06/BUCKLE_REVENUE_LOOKUPS.md)
+
 Issue #78 grounded all four opened #77 absent-period controls offline. Each
 lookup reopened the reviewed consolidated statement heading, revenue label,
 and complete annual headers. Listed-year revenue verification remains open

@@ -1185,7 +1185,8 @@ def _expanded_annual_facts(
         "unresolved_requirements": requirements,
         "parent_table_id": f'{source["source_id"]}#table-{table.number}',
     }
-    calendar = nearest_january_saturday_disclosure(document, lines, after=table.position) if annual_cells else None
+    calendar = (nearest_january_saturday_disclosure(document, lines, after=table.position, company=company)
+                if annual_cells else None)
     policies = (lettered_revenue_policies(document, lines, after=table.position, company=company)
                 if verify_lettered_notes and annual_cells else None)
     cover = document.cover_facts["dei:entityregistrantname"][0].locator() if company else None
@@ -1240,18 +1241,28 @@ def _expanded_annual_facts(
                 requirement for requirement in fact["unresolved_requirements"]
                 if requirement != "fiscal_calendar_verification"
             ]
+        elif calendar and calendar.locator:
+            fact["fiscal_calendar_gap"] = (
+                "The disclosed fiscal calendar conflicts with or omits the statement's inline reporting period."
+            )
+        else:
+            fact["fiscal_calendar_gap"] = "An applicable fiscal calendar disclosure could not be established."
         if policies is not None:
             year = fiscal_labels[end]
             if policies.gap:
                 fact["applicable_notes_gap"] = policies.gap
             elif year in policies.qualified_years:
                 fact["applicable_notes_gap"] = "A filing disclosure qualifies the revenue basis for this fiscal year."
-            elif year not in policies.covered_years or "fiscal_calendar" not in fact["locators"]:
-                fact["applicable_notes_gap"] = "Note A coverage could not be established for this reporting period."
+            elif year not in policies.covered_years:
+                fact["applicable_notes_gap"] = "The revenue disclosures do not establish coverage for this reporting period."
+            elif "fiscal_calendar" not in fact["locators"]:
+                fact["applicable_notes_gap"] = "The revenue disclosures could not be matched to a verified reporting period."
             elif "statement_issuer" not in fact["locators"]:
                 fact["applicable_notes_gap"] = "Note A could not be tied to the statement issuer."
             else:
                 fact["applicable_notes"] = policies.notes
+                if policies.comparison_notes_unverified:
+                    fact["comparison_notes_unverified"] = True
                 fact["unresolved_requirements"] = [requirement for requirement in fact["unresolved_requirements"]
                                                    if requirement != "applicable_notes"]
                 if not fact["unresolved_requirements"]:

@@ -353,6 +353,10 @@ def _lookup_gap(source: dict[str, Any], eligible: list[dict[str, Any]], year: in
         return None
     candidates = _facts_for_year(annual_revenue_facts(source), year)
     reason, message = observation_gap(source, year, candidates)
+    if len(candidates) == 1:
+        for field in ("fiscal_calendar_gap", "applicable_notes_gap"):
+            if detail := candidates[0].get(field):
+                message = f"{message} {detail}"
     return {
         "status": "evidence_unavailable", "fiscal_year": year, "reason": reason, "message": message,
         "citations": [statement_period_citation(source)] if reason == "absent" else [],
