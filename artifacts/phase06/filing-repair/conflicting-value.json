@@ -45,6 +45,16 @@
             "row": 5,
             "table": 32
           },
+          "fiscal_calendar": {
+            "end_exclusive": {
+              "character": 1260429,
+              "line": 8
+            },
+            "start": {
+              "character": 1259802,
+              "line": 8
+            }
+          },
           "fiscal_year_focus": {
             "character": 202,
             "line": 8
@@ -113,7 +123,6 @@
         "status": "provisional",
         "unresolved_requirements": [
           "statement_issuer_verification",
-          "fiscal_calendar_verification",
           "applicable_notes",
           "supplied_company_conflict"
         ]
@@ -153,6 +162,16 @@
             "line": 8,
             "row": 5,
             "table": 32
+          },
+          "fiscal_calendar": {
+            "end_exclusive": {
+              "character": 1260429,
+              "line": 8
+            },
+            "start": {
+              "character": 1259802,
+              "line": 8
+            }
           },
           "fiscal_year_focus": {
             "character": 202,
@@ -230,7 +249,6 @@
         "status": "provisional",
         "unresolved_requirements": [
           "statement_issuer_verification",
-          "fiscal_calendar_verification",
           "applicable_notes",
           "supplied_company_conflict"
         ]
@@ -270,6 +288,16 @@
             "line": 8,
             "row": 5,
             "table": 32
+          },
+          "fiscal_calendar": {
+            "end_exclusive": {
+              "character": 1260429,
+              "line": 8
+            },
+            "start": {
+              "character": 1259802,
+              "line": 8
+            }
           },
           "fiscal_year_focus": {
             "character": 202,
@@ -339,7 +367,6 @@
         "status": "provisional",
         "unresolved_requirements": [
           "statement_issuer_verification",
-          "fiscal_calendar_verification",
           "applicable_notes",
           "supplied_company_conflict"
         ]
@@ -353,7 +380,6 @@
     "stop": "verification_gap",
     "unresolved_requirements": [
       "statement_issuer_verification",
-      "fiscal_calendar_verification",
       "applicable_notes",
       "supplied_company_conflict",
       "comparison_compatibility"

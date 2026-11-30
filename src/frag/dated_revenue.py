@@ -16,9 +16,9 @@ from frag.income_html import (
 )
 from frag.revenue import MONTHS, REVENUE_CONCEPT, SCALES, _normalize, _value_cell, revenue_fact_id
 from frag.revenue_notes import (
-    StatementPolicies, accounting_policy_notes, acquisition_revenue_notes, comparison_disclosures,
+    FiscalCalendarDisclosure, StatementPolicies, accounting_policy_notes, acquisition_revenue_notes, comparison_disclosures,
     cross_section_policy_notes, dated_policy_notes, fiscal_year_policy_notes, january_calendar_policy_notes,
-    nearest_weekday_calendar,
+    nearest_january_saturday_disclosure, nearest_weekday_calendar,
     numbered_policy_notes, referenced_revenue_policy, reporting_period_policy, statement_policy_notes,
     unnumbered_revenue_policy,
 )
@@ -775,7 +775,7 @@ def inspect_original_revenue(
         diagnostics.append({"code": "unsupported_layout", "message": str(exc)})
         if selected_label is not None and repair is None and len(tables) == 1:
             try:
-                facts = _expanded_annual_facts(document, tables[0], selected_label, source)
+                facts = _expanded_annual_facts(document, tables[0], selected_label, source, lines)
             except UnsupportedLayout as expanded_error:
                 diagnostics.append({"code": "unsupported_layout", "message": str(expanded_error)})
             else:
@@ -912,7 +912,7 @@ def _expanded_context(
 
 
 def _expanded_annual_facts(
-    document: StatementHTML, table: Table, selection: tuple[int, int], source: dict[str, Any],
+    document: StatementHTML, table: Table, selection: tuple[int, int], source: dict[str, Any], lines: list[str],
 ) -> list[dict[str, Any]]:
     """Reconcile unfamiliar layouts as provisional facts using the original evidence."""
     rows = [row.cells for row in table_grid(table)]
@@ -1007,22 +1007,68 @@ def _expanded_annual_facts(
         "unresolved_requirements": requirements,
         "parent_table_id": f'{source["source_id"]}#table-{table.number}',
     }
+    calendar = nearest_january_saturday_disclosure(document, lines, after=table.position) if annual_cells else None
     facts = []
     prior = None
     for end in ends:
         fact, value = _visible_fact(statement, periods[end], end, base)
         week_cell = week_cells.get(end)
         count = DISPLAYED_WEEKS.fullmatch(week_cell.cell.text) if week_cell else None
-        _verify_inline(document, statement, value, end, prior, cik, fact, int(count[1]) if count else None)
+        displayed_weeks = int(count[1]) if count else None
+        try:
+            _verify_inline(document, statement, value, end, prior, cik, fact, displayed_weeks)
+        except UnsupportedLayout:
+            if calendar is None:
+                raise
+            fact["unresolved_requirements"] = [*requirements, "inline_xbrl_verification"]
+            # The period context can still corroborate the calendar if only a separate inline check failed.
+            try:
+                tagged = _one(value.cell.inline_facts, "Expected one inline XBRL fact in the revenue cell.")
+                start_date, context = _inline_period(document, tagged.attrs, cik, end, prior,
+                                                     statement=statement, weeks=None)
+            except UnsupportedLayout:
+                pass
+            else:
+                fact["reporting_period"]["start"] = start_date.isoformat()
+                fact["locators"]["inline_context"] = context
         if anchor and date.fromisoformat(fact["reporting_period"]["start"]) != _displayed_date(
             f"{anchor}, {end.year - 1}"
         ) + timedelta(days=1):
             raise UnsupportedLayout("The inline start conflicts with the displayed shared year-end.")
         if week_cell:
             fact["locators"]["week_count"] = week_cell.locator(table)
+        if (calendar and calendar.locator and _matches_january_calendar(
+            calendar, fiscal_labels[end], end, fact["reporting_period"]["start"], displayed_weeks,
+        )):
+            fact["locators"]["fiscal_calendar"] = calendar.locator
+            fact["unresolved_requirements"] = [
+                requirement for requirement in fact["unresolved_requirements"]
+                if requirement != "fiscal_calendar_verification"
+            ]
         facts.append(fact | {"comparative": end < cover_end})
         prior = end
     return facts
+
+
+def _matches_january_calendar(
+    calendar: FiscalCalendarDisclosure, year: int, end: date, inline_start: str | None, displayed_weeks: int | None,
+) -> bool:
+    disclosed_end = calendar.period_ends.get(year)
+    if disclosed_end is None:
+        return False
+    try:
+        if _displayed_date(disclosed_end) != end:
+            return False
+    except UnsupportedLayout:
+        return False
+    prior_end = _nearest_weekday_year_end(end.year - 1, 1, 31, 5)
+    weeks = calendar.weeks.get(year)
+    return (
+        end == _nearest_weekday_year_end(end.year, 1, 31, 5)
+        and weeks in {52, 53} and end - prior_end == timedelta(weeks=weeks)
+        and displayed_weeks in {None, weeks}
+        and inline_start == (prior_end + timedelta(days=1)).isoformat()
+    )
 
 
 def _january_calendar_starts(
@@ -1226,6 +1272,11 @@ def _external_year_columns(
     return columns[0], periods, dict(zip(ends, years, strict=True)), weeks
 
 
+def _nearest_weekday_year_end(year: int, month: int, day: int, weekday: int) -> date:
+    anchor = date(year, month, day)
+    return anchor + timedelta(days=(weekday - anchor.weekday() + 3) % 7 - 3)
+
+
 def _nearest_calendar_starts(periods: dict[date, GridCell], rule: re.Match[str]) -> dict[date, date]:
     weekdays = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
     weekday = weekdays.index(rule[1].casefold())
@@ -1234,8 +1285,7 @@ def _nearest_calendar_starts(periods: dict[date, GridCell], rule: re.Match[str])
         return {}
 
     def year_end(year: int) -> date:
-        anchor = date(year, month, int(rule[3]))
-        return anchor + timedelta(days=(weekday - anchor.weekday() + 3) % 7 - 3)
+        return _nearest_weekday_year_end(year, month, int(rule[3]), weekday)
 
     try:
         if not all(end == year_end(end.year) for end in periods):

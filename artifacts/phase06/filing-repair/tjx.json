@@ -19,7 +19,6 @@
         "status": "provisional",
         "unresolved_requirements": [
           "statement_issuer_verification",
-          "fiscal_calendar_verification",
           "applicable_notes",
           "supplied_company_conflict"
         ],
@@ -114,6 +113,16 @@
           "inline_fact": {
             "line": 8,
             "character": 1004987
+          },
+          "fiscal_calendar": {
+            "start": {
+              "line": 8,
+              "character": 1259802
+            },
+            "end_exclusive": {
+              "line": 8,
+              "character": 1260429
+            }
           }
         },
         "comparative": true
@@ -128,7 +137,6 @@
         "status": "provisional",
         "unresolved_requirements": [
           "statement_issuer_verification",
-          "fiscal_calendar_verification",
           "applicable_notes",
           "supplied_company_conflict"
         ],
@@ -231,6 +239,16 @@
             "column": 7,
             "line": 8,
             "character": 1002245
+          },
+          "fiscal_calendar": {
+            "start": {
+              "line": 8,
+              "character": 1259802
+            },
+            "end_exclusive": {
+              "line": 8,
+              "character": 1260429
+            }
           }
         },
         "comparative": true
@@ -245,7 +263,6 @@
         "status": "provisional",
         "unresolved_requirements": [
           "statement_issuer_verification",
-          "fiscal_calendar_verification",
           "applicable_notes",
           "supplied_company_conflict"
         ],
@@ -340,6 +357,16 @@
           "inline_fact": {
             "line": 8,
             "character": 1003236
+          },
+          "fiscal_calendar": {
+            "start": {
+              "line": 8,
+              "character": 1259802
+            },
+            "end_exclusive": {
+              "line": 8,
+              "character": 1260429
+            }
           }
         },
         "comparative": false
@@ -348,7 +375,6 @@
     "diagnostics": [],
     "unresolved_requirements": [
       "statement_issuer_verification",
-      "fiscal_calendar_verification",
       "applicable_notes",
       "supplied_company_conflict",
       "comparison_compatibility"

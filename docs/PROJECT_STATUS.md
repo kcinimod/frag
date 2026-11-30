@@ -1,5 +1,10 @@
 # Project status
 
+Issue #71 resolved fiscal-calendar evidence for all six reviewed TJX and
+Ross Stores observations in the standalone extractor. All six revenue
+mappings are exact and remain provisional.
+[Fiscal-calendar evidence and offline checks](../artifacts/phase06/FISCAL_CALENDAR_REVENUE.md)
+
 Issue #68 reproduced the frozen expanded holdout offline. The candidate
 matched 21 of 36 reviewed observations across seven complete issuers,
 up from six observations across two issuers. The candidate issued zero

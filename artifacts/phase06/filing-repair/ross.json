@@ -19,7 +19,6 @@
         "status": "provisional",
         "unresolved_requirements": [
           "statement_issuer_verification",
-          "fiscal_calendar_verification",
           "applicable_notes"
         ],
         "parent_table_id": "sha256:cfb868481664f09e22d9dedffc133a7f9b70f51f7feee806755b9f7f4a5795c3#table-19",
@@ -121,6 +120,16 @@
           "inline_fact": {
             "line": 8,
             "character": 559336
+          },
+          "fiscal_calendar": {
+            "start": {
+              "line": 8,
+              "character": 824765
+            },
+            "end_exclusive": {
+              "line": 8,
+              "character": 826031
+            }
           }
         },
         "comparative": true
@@ -135,7 +144,6 @@
         "status": "provisional",
         "unresolved_requirements": [
           "statement_issuer_verification",
-          "fiscal_calendar_verification",
           "applicable_notes"
         ],
         "parent_table_id": "sha256:cfb868481664f09e22d9dedffc133a7f9b70f51f7feee806755b9f7f4a5795c3#table-19",
@@ -237,6 +245,16 @@
           "inline_fact": {
             "line": 8,
             "character": 558421
+          },
+          "fiscal_calendar": {
+            "start": {
+              "line": 8,
+              "character": 824765
+            },
+            "end_exclusive": {
+              "line": 8,
+              "character": 826031
+            }
           }
         },
         "comparative": true
@@ -251,7 +269,6 @@
         "status": "provisional",
         "unresolved_requirements": [
           "statement_issuer_verification",
-          "fiscal_calendar_verification",
           "applicable_notes"
         ],
         "parent_table_id": "sha256:cfb868481664f09e22d9dedffc133a7f9b70f51f7feee806755b9f7f4a5795c3#table-19",
@@ -353,6 +370,16 @@
           "inline_fact": {
             "line": 8,
             "character": 557392
+          },
+          "fiscal_calendar": {
+            "start": {
+              "line": 8,
+              "character": 824765
+            },
+            "end_exclusive": {
+              "line": 8,
+              "character": 826031
+            }
           }
         },
         "comparative": false
@@ -361,7 +388,6 @@
     "diagnostics": [],
     "unresolved_requirements": [
       "statement_issuer_verification",
-      "fiscal_calendar_verification",
       "applicable_notes",
       "comparison_compatibility"
     ],

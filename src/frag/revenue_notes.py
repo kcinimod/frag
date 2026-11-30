@@ -10,6 +10,7 @@ from frag.income_html import (
 
 NOTES_HEADING = "notes to consolidated financial statements"
 NOTE_HEADING = re.compile(r"note\s+(\d+)(?:\s*[.\-–—:]\s*\w|$)", re.I)
+LETTERED_NOTE = re.compile(r"note [A-Z]\s*[.:]\s*\w", re.I)
 NUMBERED_POLICY = re.compile(r"1\.\s*(?:Organization and )?Summary of Significant Accounting Policies", re.I)
 CONSOLIDATION = re.compile(r"(?:principles|basis) of consolidation", re.I)
 BASIS_OF_PRESENTATION = re.compile(r"Basis of Presentation", re.I)
@@ -71,6 +72,23 @@ NEAREST_WEEKDAY_RULE = re.compile(
     r"(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) "
     r"(?:closest to|nearest) ([A-Za-z]+) (\d{1,2})\.", re.I,
 )
+NEAREST_JANUARY_SATURDAY = re.compile(
+    r"\bfiscal year ends on the Saturday nearest(?: to)? "
+    r"(?:January 31|the last day of January of each year)\.", re.I,
+)
+LABELED_WEEK_PERIOD = re.compile(
+    rf'the fiscal year ended ({FISCAL_DATE}) \("fiscal (20\d{{2}})"\) '
+    r"(?:is|was) a (52|53)-week fiscal year", re.I,
+)
+ORDERED_FISCAL_PERIODS = re.compile(
+    rf"the fiscal years ended ({FISCAL_DATE}(?:, {FISCAL_DATE})*,? and {FISCAL_DATE}) "
+    r"are referred to as (fiscal 20\d{2}(?:, fiscal 20\d{2})*,? and fiscal 20\d{2}), respectively\. ",
+    re.I,
+)
+LABELED_WEEK_COUNTS = re.compile(
+    r"Fiscal (20\d{2}(?:(?:, | and )(?:and )?20\d{2})*) (?:was a|were each) (52|53)-week years?\.",
+    re.I,
+)
 
 
 @dataclass
@@ -116,13 +134,77 @@ def nearest_weekday_calendar(
     return (rule, note) if rule and note else None
 
 
-def _policy_section(blocks: list[TextBlock], heading: str) -> list[TextBlock]:
+@dataclass(frozen=True)
+class FiscalCalendarDisclosure:
+    period_ends: dict[int, str] = field(default_factory=dict)
+    weeks: dict[int, int] = field(default_factory=dict)
+    locator: dict[str, dict[str, int]] | None = None
+
+
+def nearest_january_saturday_disclosure(
+    document: StatementHTML, lines: list[str], *, after: tuple[int, int],
+) -> FiscalCalendarDisclosure | None:
+    blocks = [block for block in document.blocks if block.position > after]
+    section = _policy_section(
+        blocks,
+        r"^note [A-Z]\s*[.:]\s*(?:basis of presentation and summary of accounting policies"
+        r"|summary of significant accounting policies)$",
+        next_note=LETTERED_NOTE,
+    )
+    if not section:
+        return None
+    unresolved = FiscalCalendarDisclosure()
+    candidates = [block for block in section if block.text.casefold().startswith("basis of presentation and fiscal year.")]
+    candidates.extend(block for previous, block in zip(section, section[1:]) if previous.text.casefold() == "fiscal year")
+    if len(candidates) != 1:
+        return unresolved
+    paragraph = candidates[0]
+    rules = list(NEAREST_JANUARY_SATURDAY.finditer(paragraph.text))
+    if len(rules) != 1 or re.search(r"\bfiscal year ends\b", paragraph.text[:rules[0].start()], re.I):
+        return unresolved
+    text = paragraph.text[rules[0].end():].strip().translate(str.maketrans("“”", '""'))
+    period_ends: dict[int, str] = {}
+    weeks: dict[int, int] = {}
+    if ordered := ORDERED_FISCAL_PERIODS.match(text):
+        dates = re.findall(FISCAL_DATE, ordered[1])
+        years = [int(year) for year in re.findall(r"20\d{2}", ordered[2])]
+        if len(years) != len(dates) or len(set(years)) != len(years):
+            return unresolved
+        period_ends.update(zip(years, dates))
+        for sentence in re.split(r"(?<=\.) ", text[ordered.end():]):
+            match = LABELED_WEEK_COUNTS.fullmatch(sentence)
+            if match is None:
+                return unresolved
+            for year in map(int, re.findall(r"20\d{2}", match[1])):
+                if year in weeks:
+                    return unresolved
+                weeks[year] = int(match[2])
+    else:
+        # A following forecast does not describe a displayed historical observation.
+        historical = re.sub(
+            rf" Fiscal 20\d{{2}} will be a (?:52|53)-week fiscal year and will end {FISCAL_DATE}\.$",
+            "", text, flags=re.I,
+        )
+        for clause in re.split(r"\. (?=The fiscal year)|, and (?=the fiscal year)", historical.removesuffix("."), flags=re.I):
+            match = LABELED_WEEK_PERIOD.fullmatch(clause)
+            if match is None or int(match[2]) in weeks:
+                return unresolved
+            year = int(match[2])
+            period_ends[year] = match[1]
+            weeks[year] = int(match[3])
+    locator = _disclosure_locator(lines, paragraph, paragraph.end)
+    return FiscalCalendarDisclosure(period_ends, weeks, locator) if locator else unresolved
+
+
+def _policy_section(
+    blocks: list[TextBlock], heading: str, *, next_note: re.Pattern[str] = NOTE_HEADING,
+) -> list[TextBlock]:
     matches = [i for i, block in enumerate(blocks) if re.match(heading, block.text, re.I)]
     if len(matches) != 1:
         return []
     start = matches[0] + 1
     end = next((i for i in range(start, len(blocks))
-                if NOTE_HEADING.match(blocks[i].text) or NUMBERED_NOTE.match(blocks[i].text)), len(blocks))
+                if next_note.match(blocks[i].text) or NUMBERED_NOTE.match(blocks[i].text)), len(blocks))
     return blocks[start:end]
 
 
