@@ -1,0 +1,574 @@
+{
+  "development": [
+    {
+      "accession": "0000060667-25-000049",
+      "cik": "0000060667",
+      "family_ciks": [
+        "0000060667"
+      ],
+      "family_names": [
+        "lowescompaniesinc"
+      ],
+      "file_sha256": {
+        "companyfacts.json": "728985d8461419111c2bb51a7092f1c3e858910a505eee0f37ed4e2b857e5da2",
+        "original.htm": "dfadec01ad1026ca329d875a155c92e04ce0e14b1be213e7aca700a13d9b923e",
+        "submissions.json": "9ba419cffd13706c6c79995ffbfde0df127409775add45b749a2e6c0e495635a"
+      },
+      "filing_date": "2025-03-24",
+      "form": "10-K",
+      "incorporation": "North Carolina",
+      "issuer": "LOWES COMPANIES INC",
+      "path": "0000060667-25-000049/original.htm",
+      "report_end": "2025-01-31",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/60667/000006066725000049/low-20250131.htm",
+      "ticker": "LOW"
+    },
+    {
+      "accession": "0000109198-25-000010",
+      "cik": "0000109198",
+      "family_ciks": [
+        "0000109198"
+      ],
+      "family_names": [
+        "tjxcompaniesincde"
+      ],
+      "file_sha256": {
+        "companyfacts.json": "1b8f7be3fed954f682ae56ebe9c56a245f4df3640b92181a2d44d6e086a4905b",
+        "original.htm": "267a195a79d63c6dbe3763ef245baf6d0d5f0bbf825281ef4bd00dbe99c020eb",
+        "submissions.json": "d2301ce9d17195f30ad4fafaff32270db2a1bab1f7813a64c165c417fc0d05b8"
+      },
+      "filing_date": "2025-04-02",
+      "form": "10-K",
+      "incorporation": "Delaware",
+      "issuer": "TJX COMPANIES INC /DE/",
+      "path": "0000109198-25-000010/original.htm",
+      "report_end": "2025-02-01",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/109198/000010919825000010/tjx-20250201.htm",
+      "ticker": "TJX"
+    },
+    {
+      "accession": "0000745732-25-000010",
+      "cik": "0000745732",
+      "family_ciks": [
+        "0000745732"
+      ],
+      "family_names": [
+        "rossstoresinc"
+      ],
+      "file_sha256": {
+        "companyfacts.json": "6310bb034c7b7b228799f757b5117d1e6a173af3ff6304b656e851f492ccfaf9",
+        "original.htm": "cfb868481664f09e22d9dedffc133a7f9b70f51f7feee806755b9f7f4a5795c3",
+        "submissions.json": "e41f849900959a81e077100c6c42474ab7e38c3c575944f354ec5c1f95b20df7"
+      },
+      "filing_date": "2025-04-01",
+      "form": "10-K",
+      "incorporation": "Delaware",
+      "issuer": "ROSS STORES, INC.",
+      "path": "0000745732-25-000010/original.htm",
+      "report_end": "2025-02-01",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/745732/000074573225000010/rost-20250201.htm",
+      "ticker": "ROST"
+    },
+    {
+      "accession": "0001628280-25-015037",
+      "cik": "0000719955",
+      "family_ciks": [
+        "0000719955"
+      ],
+      "family_names": [
+        "williamssonomainc"
+      ],
+      "file_sha256": {
+        "companyfacts.json": "3c16ae3ffc77012846542fd70deca4cd4f913a9d1cf8f54984277e5ce3b504ed",
+        "original.htm": "c6d127489953e5a217487ec58771707e89ce8c16b1954ad31b8e920e1d890bde",
+        "submissions.json": "0117cd60eb602d62086ad02f7f9e2ccefdf27b9432b92fd115d63acd13bb2dfc"
+      },
+      "filing_date": "2025-03-27",
+      "form": "10-K",
+      "incorporation": "Delaware",
+      "issuer": "WILLIAMS SONOMA INC",
+      "path": "0001628280-25-015037/original.htm",
+      "report_end": "2025-02-02",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/719955/000162828025015037/wsm-20250202.htm",
+      "ticker": "WSM"
+    },
+    {
+      "accession": "0000829224-25-000114",
+      "cik": "0000829224",
+      "family_ciks": [
+        "0000829224"
+      ],
+      "family_names": [
+        "starbuckscorp"
+      ],
+      "file_sha256": {
+        "companyfacts.json": "0deec882c9ad1727f308f0279acd19cbfa52669bb724fdcd1ce75d970d67015e",
+        "original.htm": "2aad8106c19cdc992ac77ee9ce728fd58b49652b015b12200a0b7bcf8bfc46b8",
+        "submissions.json": "44c16d13701dede70855c8665ddcba1b1aa02af8620be0f8f996b80c749f9db4"
+      },
+      "filing_date": "2025-11-14",
+      "form": "10-K",
+      "incorporation": "Washington",
+      "issuer": "STARBUCKS CORP",
+      "path": "0000829224-25-000114/original.htm",
+      "report_end": "2025-09-28",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/829224/000082922425000114/sbux-20250928.htm",
+      "ticker": "SBUX"
+    },
+    {
+      "accession": "0000097476-25-000007",
+      "cik": "0000097476",
+      "family_ciks": [
+        "0000097476"
+      ],
+      "family_names": [
+        "texasinstrumentsinc"
+      ],
+      "file_sha256": {
+        "companyfacts.json": "5ac0e3044f2368fe3dcce665440317bda9ce766feb27fd382e563593192ee80d",
+        "original.htm": "33439e10768d7a5c0812690c2b1c77e150b7b2b557817f23ffe69e121c14b892",
+        "submissions.json": "7400115d6a6d7208ea93ed4ca45c785ca937a317fd9ed6a4d0276dca05f2d329"
+      },
+      "filing_date": "2025-02-14",
+      "form": "10-K",
+      "incorporation": "Delaware",
+      "issuer": "TEXAS INSTRUMENTS INC",
+      "path": "0000097476-25-000007/original.htm",
+      "report_end": "2024-12-31",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/97476/000009747625000007/txn-20241231.htm",
+      "ticker": "TXN"
+    },
+    {
+      "accession": "0000804328-25-000085",
+      "cik": "0000804328",
+      "family_ciks": [
+        "0000804328"
+      ],
+      "family_names": [
+        "qualcommincde"
+      ],
+      "file_sha256": {
+        "companyfacts.json": "8815957bbed4b0e3fedfd885ab4f8eba03cecf735a67aca37f6e7c0467541fbe",
+        "original.htm": "0a98abdf3c560e41561da721322108b42bc17d2d1dbf2b62d016292792034dbe",
+        "submissions.json": "6c592340166223bd9dd5b9bb86e9bae7f6d2683600fc7ff24cc29ae19bc6e85b"
+      },
+      "filing_date": "2025-11-05",
+      "form": "10-K",
+      "incorporation": "Delaware",
+      "issuer": "QUALCOMM INC/DE",
+      "path": "0000804328-25-000085/original.htm",
+      "report_end": "2025-09-28",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/804328/000080432825000085/qcom-20250928.htm",
+      "ticker": "QCOM"
+    },
+    {
+      "accession": "0000002488-25-000012",
+      "cik": "0000002488",
+      "family_ciks": [
+        "0000002488"
+      ],
+      "family_names": [
+        "advancedmicrodevicesinc"
+      ],
+      "file_sha256": {
+        "companyfacts.json": "dcde3491321ccee802ee64ede0c7253ea4f7e4708709122b685ba2a1d7488be8",
+        "original.htm": "aa6a00226bc025459890687047781b8d6480cb9f84cb582e8a9ca73e3caad950",
+        "submissions.json": "cc6d9d458727b9f0d2a4927bf0fe5ed577593cb7c2694a4c03551b91963df5e4"
+      },
+      "filing_date": "2025-02-05",
+      "form": "10-K",
+      "incorporation": "Delaware",
+      "issuer": "ADVANCED MICRO DEVICES INC",
+      "path": "0000002488-25-000012/original.htm",
+      "report_end": "2024-12-28",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/2488/000000248825000012/amd-20241228.htm",
+      "ticker": "AMD"
+    },
+    {
+      "accession": "0000034088-25-000010",
+      "cik": "0000034088",
+      "family_ciks": [
+        "0000034088",
+        "0002115436"
+      ],
+      "family_names": [
+        "exxoncorp",
+        "exxonmobilcorp",
+        "exxonmobilholdingscorp"
+      ],
+      "file_sha256": {
+        "companyfacts.json": "9b95535419e5662e3deed01de803e83deead477a4c81316e1c45186368fdd8b8",
+        "original.htm": "3ea53dcc3b3c8c292cb85fb319c5e99b0f147538a0595cbd657748a65be802da",
+        "submissions.json": "79aacad669ef044bf654934b659b9fda89514e0ba5514838dbfb787d53e48773",
+        "successor-submissions.json": "54ce5d193d1c5fee83eb1be8af208248ec490d109e309a4d8d226c6a62083a73"
+      },
+      "filing_date": "2025-02-19",
+      "form": "10-K",
+      "incorporation": "New Jersey",
+      "issuer": "EXXON MOBIL CORP",
+      "path": "0000034088-25-000010/original.htm",
+      "report_end": "2024-12-31",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/34088/000003408825000010/xom-20241231.htm",
+      "ticker": "XOM"
+    },
+    {
+      "accession": "0000018230-25-000008",
+      "cik": "0000018230",
+      "family_ciks": [
+        "0000018230"
+      ],
+      "family_names": [
+        "caterpillarinc"
+      ],
+      "file_sha256": {
+        "companyfacts.json": "0fe50d57bf90ee91f2997ca309353b4b86c2adc192ba9c469623ea7c2f52cfb7",
+        "original.htm": "9cc68817cdb13a1d32aac99266aa3c51d235513c7a5351e8d69cc4a26321b9c5",
+        "submissions.json": "933788676d5d4a469ecc033ac3859adf2cbdaa7a086d06683b84f5d3b00b585e"
+      },
+      "filing_date": "2025-02-14",
+      "form": "10-K",
+      "incorporation": "Delaware",
+      "issuer": "CATERPILLAR INC",
+      "path": "0000018230-25-000008/original.htm",
+      "report_end": "2024-12-31",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/18230/000001823025000008/cat-20241231.htm",
+      "ticker": "CAT"
+    },
+    {
+      "accession": "0000100885-25-000042",
+      "cik": "0000100885",
+      "family_ciks": [
+        "0000100885"
+      ],
+      "family_names": [
+        "unionpacificcorp"
+      ],
+      "file_sha256": {
+        "companyfacts.json": "0ad87b2eccbaeb0c2685e9aa7de2d79142b3885986a3a94ee64de2e3eb1b5d6f",
+        "original.htm": "b4276ddae2c270bc4b9b941d6863b78cd998257e2e79c2bfd81b040cd9300c75",
+        "submissions.json": "e4faaad2d8b2877736f2c00dfa27d610d889c96110b5ba0abcf22e868bfcba1c"
+      },
+      "filing_date": "2025-02-07",
+      "form": "10-K",
+      "incorporation": "Utah",
+      "issuer": "UNION PACIFIC CORP",
+      "path": "0000100885-25-000042/original.htm",
+      "report_end": "2024-12-31",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/100885/000010088525000042/unp-20241231.htm",
+      "ticker": "UNP"
+    },
+    {
+      "accession": "0000773840-25-000010",
+      "cik": "0000773840",
+      "family_ciks": [
+        "0000773840"
+      ],
+      "family_names": [
+        "alliedsignalinc",
+        "honeywellinternationalinc"
+      ],
+      "file_sha256": {
+        "companyfacts.json": "ef98dc309c39aebcf0b47b11a618b20d812b226b0c709bc4ef7f838e803aab68",
+        "original.htm": "3904d971a729b2e2607bfbdfabaf83c881929a107e1c7e5fec18caf0dc7b0b9e",
+        "submissions.json": "2acd408372c000f19c40cfd646b480c953514c9d4aaf4f9f5b1273db123e6564"
+      },
+      "filing_date": "2025-02-14",
+      "form": "10-K",
+      "incorporation": "Delaware",
+      "issuer": "HONEYWELL INTERNATIONAL INC",
+      "path": "0000773840-25-000010/original.htm",
+      "report_end": "2024-12-31",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/773840/000077384025000010/hon-20241231.htm",
+      "ticker": "HON"
+    }
+  ],
+  "issue_65_receipt_sha256": "8bd8a4f16c2d6d79faff4b308b61de5e49975951bbb869f9da2d6f58bb31bf7b",
+  "previous_holdout": [
+    {
+      "accession": "0000066740-25-000006",
+      "cik": "0000066740",
+      "family_ciks": [
+        "0000066740"
+      ],
+      "family_names": [
+        "3mco",
+        "minnesotaminingmanufacturingco"
+      ],
+      "file_sha256": {
+        "companyfacts.json": "f386e2155c94359b4e3f3a688c4b1d008d8082be0f87279cea40c15d6a04d209",
+        "original.htm": "0912b8ec7fcaf96f867529719eee1b3ef9e1ab5bc13d50103f7ff0aceadde477",
+        "submissions.json": "df7dbb9d7315e98543f50b6d61501aac89b87ef01ef51e7fdf13093be03af1af"
+      },
+      "filing_date": "2025-02-05",
+      "form": "10-K",
+      "incorporation": "Delaware",
+      "issuer": "3M CO",
+      "path": "0000066740-25-000006/original.htm",
+      "report_end": "2024-12-31",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/66740/000006674025000006/mmm-20241231.htm",
+      "ticker": "MMM"
+    },
+    {
+      "accession": "0000068505-25-000012",
+      "cik": "0000068505",
+      "family_ciks": [
+        "0000068505"
+      ],
+      "family_names": [
+        "motorolainc",
+        "motorolasolutionsinc"
+      ],
+      "file_sha256": {
+        "companyfacts.json": "638927485cb4ee563e18fc325d6d0408ff5975a669967edd885b052d3ff697dc",
+        "original.htm": "2493bc02b993fe96b0fd2eb81555b93d4bb8ae99db7943dd7452a74b5a00a90b",
+        "submissions.json": "6bc91492693b97ad4505b5b55df80d5fc9dab6cf4a41fdc151351462a03904c1"
+      },
+      "filing_date": "2025-02-14",
+      "form": "10-K",
+      "incorporation": "Delaware",
+      "issuer": "Motorola Solutions, Inc.",
+      "path": "0000068505-25-000012/original.htm",
+      "report_end": "2024-12-31",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/68505/000006850525000012/msi-20241231.htm",
+      "ticker": "MSI"
+    },
+    {
+      "accession": "0000093410-25-000009",
+      "cik": "0000093410",
+      "family_ciks": [
+        "0000093410"
+      ],
+      "family_names": [
+        "chevroncorp",
+        "chevrontexacocorp"
+      ],
+      "file_sha256": {
+        "companyfacts.json": "43eaec6a9fa044700a81b6c2283acf92d0e29e710c1c33150429ef5e68e70336",
+        "original.htm": "b02aa98afb3ea6ea47bd394f2e02add3b68fbc5a8268e1df44b8ceaecaf86ef3",
+        "submissions.json": "ec66fa8574266e11622fbc318dc559e69dc1a996ab9603997f5b83902613658b"
+      },
+      "filing_date": "2025-02-21",
+      "form": "10-K",
+      "incorporation": "Delaware",
+      "issuer": "CHEVRON CORP",
+      "path": "0000093410-25-000009/original.htm",
+      "report_end": "2024-12-31",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/93410/000009341025000009/cvx-20241231.htm",
+      "ticker": "CVX"
+    },
+    {
+      "accession": "0000701985-25-000011",
+      "cik": "0000701985",
+      "family_ciks": [
+        "0000701985"
+      ],
+      "family_names": [
+        "bathbodyworksinc",
+        "lbrandsinc",
+        "limitedbrandsinc",
+        "limitedinc"
+      ],
+      "file_sha256": {
+        "companyfacts.json": "784721e1a5fa74f540b54e2afbf426e0ad425c74a0b8f9440e3695f4b705f016",
+        "original.htm": "b624f1eae51d1c50e9d998d8677c058d20086830c3876b570e695fd047d5353d",
+        "submissions.json": "36ee9e5b8347e82589d4ecdd96ead3b7f9a52a9c20027222647552c38c6c495b"
+      },
+      "filing_date": "2025-03-14",
+      "form": "10-K",
+      "incorporation": "Delaware",
+      "issuer": "Bath & Body Works, Inc.",
+      "path": "0000701985-25-000011/original.htm",
+      "report_end": "2025-02-01",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/701985/000070198525000011/bbwi-20250201.htm",
+      "ticker": "BBWI"
+    },
+    {
+      "accession": "0000723125-25-000028",
+      "cik": "0000723125",
+      "family_ciks": [
+        "0000723125"
+      ],
+      "family_names": [
+        "microntechnologyinc"
+      ],
+      "file_sha256": {
+        "companyfacts.json": "56d14301d93e62b0bef324765be8c70ac7519413b0ba005836886532ceb2aa5f",
+        "original.htm": "5c67444ba10a6d711fc1c70f4411fc048a81d893ddb2147aa7a19fdf64513204",
+        "submissions.json": "1f6f9cb8d5690ab5ccd56bd2cb9fc5d519bafd8f08c6f09c7136ab0e40ab6323"
+      },
+      "filing_date": "2025-10-03",
+      "form": "10-K",
+      "incorporation": "Delaware",
+      "issuer": "MICRON TECHNOLOGY INC",
+      "path": "0000723125-25-000028/original.htm",
+      "report_end": "2025-08-28",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/723125/000072312525000028/mu-20250828.htm",
+      "ticker": "MU"
+    },
+    {
+      "accession": "0000950170-25-040472",
+      "cik": "0001579298",
+      "family_ciks": [
+        "0001579298"
+      ],
+      "family_names": [
+        "burlingtonholdingsinc",
+        "burlingtonstoresinc"
+      ],
+      "file_sha256": {
+        "companyfacts.json": "675de92fc264d2e9c0f98476e28e76e99a6ea3c9afc6fa6c671b56f68b301562",
+        "original.htm": "168932c05f2114b51e3152cacf40272df121e77fd21c6d1890bcf205330344fc",
+        "submissions.json": "ba66e70158e8ca6bf70cb8c0ba9f7416b6e5dd2dc87eed39b87ff283ff3c3236"
+      },
+      "filing_date": "2025-03-17",
+      "form": "10-K",
+      "incorporation": "Delaware",
+      "issuer": "Burlington Stores, Inc.",
+      "path": "0000950170-25-040472/original.htm",
+      "report_end": "2025-02-01",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1579298/000095017025040472/burl-20250201.htm",
+      "ticker": "BURL"
+    },
+    {
+      "accession": "0001037038-25-000011",
+      "cik": "0001037038",
+      "family_ciks": [
+        "0001037038"
+      ],
+      "family_names": [
+        "poloralphlaurencorp",
+        "ralphlaurencorp"
+      ],
+      "file_sha256": {
+        "companyfacts.json": "660fec696166b17059697399699b3369d41fc7a63160e1209e86032c675a2f8b",
+        "original.htm": "8d9aba7405356593f57bca63ffa370e7c36b8462195af256927a7b21beb01160",
+        "submissions.json": "ead1fbd77d14b1da83024d6bf38da01227315752b49897d1fb53c391fc01d416"
+      },
+      "filing_date": "2025-05-22",
+      "form": "10-K",
+      "incorporation": "Delaware",
+      "issuer": "RALPH LAUREN CORP",
+      "path": "0001037038-25-000011/original.htm",
+      "report_end": "2025-03-29",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1037038/000103703825000011/rl-20250329.htm",
+      "ticker": "RL"
+    },
+    {
+      "accession": "0001089063-25-000012",
+      "cik": "0001089063",
+      "family_ciks": [
+        "0001089063"
+      ],
+      "family_names": [
+        "dickssportinggoodsinc"
+      ],
+      "file_sha256": {
+        "companyfacts.json": "d06dc821ee0a5dfbf7df08a275bffddf0dfc53e1571f8c371641ab19501f4b43",
+        "original.htm": "2dce8bc945c40e93dbaa0bd65972fc9ada64788440a82e37d8d80de9a4964a16",
+        "submissions.json": "c1b62303883525766d7dfffdf607989833e208e822758cfe90f961d5b0aec1ba"
+      },
+      "filing_date": "2025-03-27",
+      "form": "10-K",
+      "incorporation": "Delaware",
+      "issuer": "DICK'S SPORTING GOODS, INC.",
+      "path": "0001089063-25-000012/original.htm",
+      "report_end": "2025-02-01",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1089063/000108906325000012/dks-20250201.htm",
+      "ticker": "DKS"
+    },
+    {
+      "accession": "0001104659-25-122321",
+      "cik": "0000315189",
+      "family_ciks": [
+        "0000315189"
+      ],
+      "family_names": [
+        "deereco"
+      ],
+      "file_sha256": {
+        "companyfacts.json": "b845478ca3e2c2a83471cfb92524b33d83ec47fd3c1c68614f3f2487f1606b6c",
+        "original.htm": "775449fd180c62d11c8ec8e5eb8194080c0abefc90da69472eaf47d22463538a",
+        "submissions.json": "42ed700ddd4d1fc8d60597a5cfc8b11bbf39477357757407465f6d4926caf8aa"
+      },
+      "filing_date": "2025-12-18",
+      "form": "10-K",
+      "incorporation": "Delaware",
+      "issuer": "DEERE & CO",
+      "path": "0001104659-25-122321/original.htm",
+      "report_end": "2025-11-02",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/315189/000110465925122321/de-20251102x10k.htm",
+      "ticker": "DE"
+    },
+    {
+      "accession": "0001558370-25-001132",
+      "cik": "0000823768",
+      "family_ciks": [
+        "0000823768"
+      ],
+      "family_names": [
+        "usawasteservicesinc",
+        "wastemanagementinc"
+      ],
+      "file_sha256": {
+        "companyfacts.json": "f1319453df01c540de4ef887d12cc466fe215a75ba581da2c8020c2ef3586aa2",
+        "original.htm": "49ecd084cdf24dcdf56cc109e1b3f715820417e1751b666fc49e597123e1a521",
+        "submissions.json": "3e46b0ebe18f5a891d17e5785d2b8be710154cb64060dea30a429e17721fafb8"
+      },
+      "filing_date": "2025-02-19",
+      "form": "10-K",
+      "incorporation": "Delaware",
+      "issuer": "WASTE MANAGEMENT INC",
+      "path": "0001558370-25-001132/original.htm",
+      "report_end": "2024-12-31",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/823768/000155837025001132/wm-20241231x10k.htm",
+      "ticker": "WM"
+    },
+    {
+      "accession": "0001558370-25-003810",
+      "cik": "0001403568",
+      "family_ciks": [
+        "0001403568"
+      ],
+      "family_names": [
+        "ultabeautyinc",
+        "ultasaloncosmeticsfragranceinc"
+      ],
+      "file_sha256": {
+        "companyfacts.json": "61331566ead1af34f46eabe3278cb4d986819bf8c6c06c60e41b11e80365c69f",
+        "original.htm": "835e148c4a5e117b25f20e3b9215edd8670f507c264ec4285f4b9b62f3a0a466",
+        "submissions.json": "0e64ef06fa3fade707e0bdaf30f0fd3e15e3484c75fffec9e19bee329005db23"
+      },
+      "filing_date": "2025-03-27",
+      "form": "10-K",
+      "incorporation": "Delaware",
+      "issuer": "Ulta Beauty, Inc.",
+      "path": "0001558370-25-003810/original.htm",
+      "report_end": "2025-02-01",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1403568/000155837025003810/ulta-20250201x10k.htm",
+      "ticker": "ULTA"
+    },
+    {
+      "accession": "0001628280-25-056742",
+      "cik": "0000006951",
+      "family_ciks": [
+        "0000006951"
+      ],
+      "family_names": [
+        "appliedmaterialsincde"
+      ],
+      "file_sha256": {
+        "companyfacts.json": "65ecfedd5bfd3768d30286b52badee080c655cc8d1077524bdb6ca8928380fa7",
+        "original.htm": "2ee012610691d219fbb2e3df14ec77ec72f5546d10a8f5843ebdba031669ae6b",
+        "submissions.json": "bd35a826257fd83379f9b533c2287510fde9dc9218ef02df0aafe956d0ff8e19"
+      },
+      "filing_date": "2025-12-12",
+      "form": "10-K",
+      "incorporation": "Delaware",
+      "issuer": "APPLIED MATERIALS INC /DE",
+      "path": "0001628280-25-056742/original.htm",
+      "report_end": "2025-10-26",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/6951/000162828025056742/amat-20251026.htm",
+      "ticker": "AMAT"
+    }
+  ]
+}
