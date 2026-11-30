@@ -17,8 +17,7 @@ from frag.income_html import (
 from frag.revenue import MONTHS, REVENUE_CONCEPT, SCALES, _normalize, _value_cell, revenue_fact_id
 from frag.revenue_notes import (
     FiscalCalendarDisclosure, StatementPolicies, accounting_policy_notes, acquisition_revenue_notes, comparison_disclosures,
-    cross_section_policy_notes, dated_policy_notes, explicit_fiscal_retail_disclosures, fiscal_year_policy_notes,
-    january_calendar_policy_notes,
+    cross_section_policy_notes, dated_policy_notes, fiscal_year_policy_notes, january_calendar_policy_notes,
     lettered_revenue_policies,
     nearest_january_saturday_disclosure, nearest_weekday_calendar,
     numbered_policy_notes, numbered_retail_disclosures,
@@ -361,6 +360,7 @@ def _visible_fact(
         "basis": "as_reported_in_filing", "scope": "consolidated",
         "reporting_period": {"kind": "annual", "fiscal_year": year, "start": start, "end": end.isoformat()},
         "inline_xbrl": None, "locators": locators,
+        **({"explicit_fiscal_label": True} if explicit_label else {}),
     }, value
 
 
@@ -1217,12 +1217,10 @@ def _expanded_annual_facts(
     }
     calendar = None
     policies = None
-    if explicit_labels:
-        calendar, policies = explicit_fiscal_retail_disclosures(
-            document, lines, after=table.position, company=company,
+    if split_fiscal_dates or explicit_labels:
+        calendar, policies = numbered_retail_disclosures(
+            document, lines, after=table.position, company=company, explicit_fiscal_labels=explicit_labels,
         )
-    elif split_fiscal_dates:
-        calendar, policies = numbered_retail_disclosures(document, lines, after=table.position, company=company)
     elif annual_cells:
         calendar = nearest_january_saturday_disclosure(document, lines, after=table.position, company=company)
         if verify_lettered_notes:
@@ -1255,7 +1253,7 @@ def _expanded_annual_facts(
             else:
                 fact["reporting_period"]["start"] = start_date.isoformat()
                 fact["locators"]["inline_context"] = context
-        if issuer is not None and "inline_context" in fact["locators"]:
+        if issuer is not None and (explicit_labels or "inline_context" in fact["locators"]):
             fact["locators"]["statement_issuer"] = issuer.locator()
             if incorporation:
                 fact["locators"]["cover_incorporation"] = incorporation.locator()

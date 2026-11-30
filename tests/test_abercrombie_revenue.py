@@ -62,7 +62,7 @@ def test_abercrombie_verified_lookup_reopens_original_evidence_offline(year: int
         "note-2-currency": "the Company’s reporting currency",
         "note-2-revenue": "All revenues are recognized in net sales",
         "note-3-contract-liabilities": "gift card program and loyalty programs",
-        "note-17-segment-reporting": "Net sales by segment",
+        "note-17-segment-reporting": "All intercompany revenues are eliminated in consolidation",
     }
     for citation_id, expected_text in policy_text.items():
         assert expected_text in excerpts[citation_id]
@@ -125,9 +125,24 @@ def test_synthetic_inline_conflict_withholds_affected_year(old: bytes, new: byte
      "Missing or ambiguous numbered revenue or segment disclosures", {2022, 2023, 2024}),
     (b"on the basis of the segment that fulfills the order", b"using a basis unspecified here",
      "basis for the disaggregated net sales", {2022, 2023, 2024}),
+    (b"All intercompany revenues are eliminated in consolidation",
+     b"All intercompany revenues are retained in consolidation",
+     "elimination of intercompany revenues", {2022, 2023, 2024}),
     (b"loyalty programs for Fiscal 2024, Fiscal 2023, and Fiscal 2022:",
      b"loyalty programs for Fiscal 2024 and Fiscal 2023:",
      "do not establish coverage for this reporting period", {2022}),
+    (b"revenue recognition.</span></div></ix:continuation>",
+     b"revenue recognition.</span></div></ix:continuation>"
+     b"<div>The contract liabilities disclosure in this note applies only to Fiscal 2024.</div>",
+     "do not establish coverage for this reporting period", {2022, 2023}),
+    (b"revenue recognition.</span></div></ix:continuation>",
+     b"revenue recognition.</span></div></ix:continuation>"
+     b"<div>The contract liabilities disclosure in this note applies exclusively to Fiscal 2024.</div>",
+     "do not establish coverage for this reporting period", {2022, 2023}),
+    (b"revenue recognition.</span></div></ix:continuation>",
+     b"revenue recognition.</span></div></ix:continuation>"
+     b"<div>Only Fiscal 2024 is covered by the contract liabilities disclosure in this note.</div>",
+     "do not establish coverage for this reporting period", {2022, 2023}),
     (b"including sales and indirect taxes, in net sales.", b"including sales and indirect taxes, in net sales. "
      b"The revenue policy described in this section applies only to Fiscal 2024.",
      "do not establish coverage for this reporting period", {2022, 2023}),
@@ -135,8 +150,9 @@ def test_synthetic_inline_conflict_withholds_affected_year(old: bytes, new: byte
      b"Consolidated net sales for Fiscal 2023 were reported on a different accounting basis.",
      "qualifies the revenue basis for this fiscal year", {2023}),
 ], ids=["missing-calendar", "conflicting-calendar-rule", "conflicting-week-disclosure",
-        "missing-recognition-basis", "missing-note", "missing-segment-basis", "incomplete-note-coverage",
-        "policy-limited-to-one-year", "inapplicable-revenue-basis"])
+        "missing-recognition-basis", "missing-note", "missing-segment-basis", "conflicting-segment-basis",
+        "incomplete-note-coverage", "separate-note-coverage-restriction", "exclusive-note-coverage",
+        "inverted-note-coverage", "policy-limited-to-one-year", "inapplicable-revenue-basis"])
 def test_synthetic_disclosures_withhold_affected_amount(
     old: bytes, new: bytes, gap: str, affected: set[int],
 ) -> None:
@@ -152,3 +168,14 @@ def test_synthetic_disclosures_withhold_affected_amount(
         assert not answer["citations"]
         assert {fact["reporting_period"]["fiscal_year"] for fact in source["facts"]
                 if fact["status"] == "verified"} == {2022, 2023, 2024} - affected
+
+
+def test_synthetic_missing_contract_revenue_table_withholds_lookup() -> None:
+    original, metadata, _, _ = preserved_case("ANF-2021")
+    caption = original.index(b"The following table details recognized revenue associated with")
+    start = original.index(b"<table", caption)
+    end = original.index(b"</table>", start) + len(b"</table>")
+    _, answer = lookup(original[:start] + original[end:], metadata, 2022)
+    assert answer["reason"] == "unverified"
+    assert "Note 3 does not establish the periods covered by the contract revenue table" in answer["message"]
+    assert not answer["citations"]

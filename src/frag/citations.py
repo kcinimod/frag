@@ -62,10 +62,10 @@ def revenue_cell_citation(
     if "date_prefix" in locators:
         index = keys.index("year_header")
         keys = (*keys[:index], "date_prefix", *keys[index:])
-    same_header = locators.get("annual_header") == locators["year_header"]
-    if same_header:
+    explicit_label = fact.get("explicit_fiscal_label", False)
+    if explicit_label:
         keys = tuple(key for key in keys if key != "annual_header")
-    if "fiscal_year_focus" in locators and ("date_prefix" in locators or same_header):
+    if "fiscal_year_focus" in locators and ("date_prefix" in locators or explicit_label):
         keys = (*keys, "fiscal_year_focus", "inline_context")
     if include_inline_concept:
         keys = (*keys, "inline_fact")
