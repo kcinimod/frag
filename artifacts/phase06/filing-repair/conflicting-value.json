@@ -111,6 +111,10 @@
           "statement_issuer": {
             "character": 999673,
             "line": 8
+          },
+          "cover_incorporation": {
+            "character": 205045,
+            "line": 8
           }
         },
         "metric": "reported_consolidated_revenue",
@@ -243,6 +247,10 @@
           "statement_issuer": {
             "character": 999673,
             "line": 8
+          },
+          "cover_incorporation": {
+            "character": 205045,
+            "line": 8
           }
         },
         "metric": "reported_consolidated_revenue",
@@ -366,6 +374,10 @@
           },
           "statement_issuer": {
             "character": 999673,
+            "line": 8
+          },
+          "cover_incorporation": {
+            "character": 205045,
             "line": 8
           }
         },

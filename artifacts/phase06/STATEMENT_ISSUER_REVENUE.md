@@ -20,7 +20,8 @@ the cover and the associated statement issuer evidence. The observation retains
 its revenue cell locator, raw and normalized amounts, currency, scale, scope,
 and annual interval. The pinned TJX spelling `TJX COMPANIES INC /DE/` agrees
 with the names on the cover and statement caption and with the cover's
-Delaware incorporation disclosure.
+Delaware incorporation disclosure. The same citation opens that disclosure
+at line 8, character 205045.
 
 Run the offline review from the repository root in Windows PowerShell.
 
@@ -29,10 +30,11 @@ Run the offline review from the repository root in Windows PowerShell.
 ~~~
 
 The tests reopen both original issuer locators for each observation.
-Labeled synthetic controls exercise missing, ambiguous, and contradictory
-issuer evidence, an audit opinion covering a different period, and supplied
-company conflicts. The Home Depot control still yields three verified
-observations through the same standalone extractor.
+Labeled synthetic controls exercise missing, ambiguous, detached, and
+contradictory issuer evidence, mismatched audit periods, audit wording
+outside the independent auditor's report, a conflicting inline SEC entity,
+and supplied company conflicts. The Home Depot control still yields three
+verified observations through the same standalone extractor.
 
 All four #70 repair records replayed exactly with sockets blocked after
 refreshing the standalone baselines. The saved local model inputs, proposals,

@@ -53,7 +53,7 @@ def revenue_cell_citation(
                 "unit_header", "currency_symbol", "currency_measure")
     elif include_statement_context:
         keys = ("statement_heading", "annual_header", "currency_measure", *keys)
-    keys = (*(key for key in ("cover_registrant", "statement_issuer") if key in locators), *keys)
+    keys = (*(key for key in ("cover_registrant", "cover_incorporation", "statement_issuer") if key in locators), *keys)
     if "date_prefix" in locators:
         index = keys.index("year_header")
         keys = (*keys[:index], "date_prefix", *keys[index:])
@@ -191,7 +191,7 @@ def _context_text(lines: list[str], key: str, locator: dict[str, int]) -> str:
     if key == "statement_heading" and re.match(r"<(?:td|th)[\s>]", fragment, re.IGNORECASE):
         return _cell_text(lines, locator)
     tags = {"currency_measure": "xbrli:measure", "inline_context": "xbrli:context",
-            "cover_registrant": "ix:nonnumeric"}.get(
+            "cover_registrant": "ix:nonnumeric", "cover_incorporation": "ix:nonnumeric"}.get(
         key, "div|p|h[1-6]|caption",
     )
     start = re.match(rf"<({tags})[\s>]", fragment, re.IGNORECASE)

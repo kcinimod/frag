@@ -59,11 +59,17 @@ EXTERNAL_YEAR_ENDS = re.compile(
 )
 DISPLAYED_WEEKS = re.compile(r"\((52|53) weeks\)", re.I)
 COMPANY_CAPTION = re.compile(
-    r".+\b(?:inc\.?|incorporated|corp\.?|corporation|company)(?: and (?:its )?subsidiaries)?", re.I,
+    r".+\b(?:inc\.?|incorporated|corp\.?|corporation|company|co\.?|l\.?l\.?c\.?|"
+    r"ltd\.?|limited|plc|l\.?l\.?p\.?|l\.?p\.?)"
+    r"(?: and (?:its )?subsidiaries)?", re.I,
 )
 AUDITED_ISSUER = re.compile(
     r"^We have audited the accompanying consolidated balance sheets of (.+?) "
     r"and (?:its )?subsidiaries\b", re.I,
+)
+AUDIT_REPORT_HEADING = "report of independent registered public accounting firm"
+FINANCIAL_STATEMENT_OPINION = re.compile(
+    r"opinions? on the financial statements(?: and internal control over financial reporting)?", re.I,
 )
 CONTRACT_REVENUE_CONCEPTS = {
     REVENUE_CONCEPT.casefold(), "us-gaap:revenuefromcontractwithcustomerincludingassessedtax",
@@ -1005,13 +1011,11 @@ def _expanded_annual_facts(
                     raise UnsupportedLayout("More than one week count is displayed for a fiscal period.")
                 week_cells[end] = cell
     issuer = _expanded_statement_issuer(document, table, company, ends)
+    incorporation = _delaware_company_variant(document, source["company"], company) if issuer else None
     requirements = ["fiscal_calendar_verification", "applicable_notes"]
     if not company or not cover_form:
         requirements.append("source_identity_verification")
-    requirements.extend(_shared_source_requirements(
-        source, company, cik, cover_end,
-        incorporation=_cover(document, "entityincorporationstatecountrycode") if issuer else "",
-    ))
+    requirements.extend(_shared_source_requirements(source, company, cik, cover_end))
     base = {
         "source_id": source["source_id"], "company": company or None,
         "filing_date": source["filing_date"], "parser_version": DATED_COLUMNS_PARSER_VERSION,
@@ -1048,6 +1052,12 @@ def _expanded_annual_facts(
                 fact["locators"]["inline_context"] = context
         if issuer is not None and "inline_context" in fact["locators"]:
             fact["locators"]["statement_issuer"] = issuer.locator()
+            if incorporation:
+                fact["locators"]["cover_incorporation"] = incorporation.locator()
+                fact["unresolved_requirements"] = [
+                    requirement for requirement in fact["unresolved_requirements"]
+                    if requirement != "supplied_company_conflict"
+                ]
         else:
             fact["unresolved_requirements"] = [
                 "statement_issuer_verification", *fact["unresolved_requirements"],
@@ -1076,13 +1086,20 @@ def _expanded_statement_issuer(
 ) -> EvidenceText | None:
     if not company or table.heading is None:
         return None
+    heading_position = table.heading.position
+    previous_table = max(
+        (entry.position for entry in document.visible_tables if entry.position < min(table.position, heading_position)),
+        default=(0, 0),
+    )
     candidates: list[tuple[str, EvidenceText]] = []
-    for block in reversed([block for block in table.nearby if block.position < table.heading.position]):
+    for block in reversed([block for block in document.blocks if previous_table < block.position < heading_position]):
         if not COMPANY_CAPTION.fullmatch(block.text):
             break
         candidates.append((block.text, block))
-    if not candidates and table.issuer and COMPANY_CAPTION.fullmatch(table.issuer.text):
-        candidates.append((table.issuer.text, table.issuer))
+    candidates.extend((block.text, block) for block in document.blocks
+                      if heading_position < block.position < table.position and COMPANY_CAPTION.fullmatch(block.text))
+    if table.caption and COMPANY_CAPTION.fullmatch(table.caption.text):
+        candidates.append((table.caption.text, table.caption))
 
     # An audit opinion can identify an untitled issuer by naming the statement and every displayed year-end.
     audited_statement = re.compile(
@@ -1090,7 +1107,11 @@ def _expanded_statement_issuer(
         rf"(?P<dates>{DATE_HEADER.pattern}(?:, {DATE_HEADER.pattern})*,? and {DATE_HEADER.pattern})\b", re.I,
     )
     opinions = []
-    for block in document.blocks:
+    blocks = document.blocks
+    for report, addressee, opinion, block in zip(blocks, blocks[1:], blocks[2:], blocks[3:]):
+        if (report.text.casefold() != AUDIT_REPORT_HEADING or not addressee.text.casefold().startswith("to the ")
+                or not FINANCIAL_STATEMENT_OPINION.fullmatch(opinion.text)):
+            continue
         if (name := AUDITED_ISSUER.match(block.text)) and (reference := audited_statement.search(block.text)):
             try:
                 dates = [_displayed_date(match[0]) for match in DATE_HEADER.finditer(reference["dates"])]
@@ -1104,6 +1125,16 @@ def _expanded_statement_issuer(
         return None
     evidence = candidates or opinions
     return evidence[0][1] if evidence else None
+
+
+def _delaware_company_variant(
+    document: StatementHTML, supplied: str | None, company: str,
+) -> EvidenceText | None:
+    match = re.fullmatch(r"(.+?)\s+/DE/", supplied.strip(), re.I) if supplied else None
+    if not match or _company_words(match[1]) != _company_words(company):
+        return None
+    states = document.cover_facts.get("dei:entityincorporationstatecountrycode", [])
+    return states[0] if len(states) == 1 and states[0].text.casefold() in {"delaware", "de"} else None
 
 
 def _matches_january_calendar(
@@ -1461,7 +1492,7 @@ def _normalized_company(name: str) -> str:
 def _company_words(name: str, *, statement: bool = False) -> str:
     name = _normalized_company(re.sub(r"(?<=\w)['’](?=\w)", "", name.replace("-", " "))).removesuffix("/")
     if statement:
-        name = re.sub(r"^[0-9]+ ", "", name).removesuffix(" and subsidiaries")
+        name = re.sub(r" and (?:its )?subsidiaries$", "", re.sub(r"^[0-9]+ ", "", name))
         name = re.sub(r" \d{4} annual report \d+$", "", name)
     name = re.sub(r"\bco$", "company", name.removeprefix("the "))
     return re.sub(r"\bcorp$", "corporation", name)
@@ -1471,18 +1502,12 @@ def _issuer_name(name: str) -> str:
     return re.sub(r" (?:corp(?:oration)?|inc(?:orporated)?)$", "", _company_words(name))
 
 
-def _shared_source_requirements(
-    source: dict[str, Any], company: str, cik: str, end: date, *, incorporation: str = "",
-) -> list[str]:
+def _shared_source_requirements(source: dict[str, Any], company: str, cik: str, end: date) -> list[str]:
     unresolved = []
     if source["provenance"]["kind"] == "synthetic":
         unresolved.append("original_filing")
-    if company and source["company"] is not None:
-        supplied_company = source["company"].strip()
-        if incorporation.casefold() in {"delaware", "de"}:
-            supplied_company = re.sub(r"\s+/DE/$", "", supplied_company, flags=re.I)
-        if _company_words(supplied_company) != _company_words(company):
-            unresolved.append("supplied_company_conflict")
+    if company and source["company"] is not None and _company_words(source["company"]) != _company_words(company):
+        unresolved.append("supplied_company_conflict")
     if source["form"] not in (None, "10-K"):
         unresolved.append("supplied_form_conflict")
     if source["filing_date"] is not None and source["filing_date"] < end.isoformat():

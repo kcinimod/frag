@@ -97,7 +97,10 @@ def test_standalone_extractor_reopens_issuer_and_fiscal_calendar_evidence(access
         assert fact["locators"]["statement_issuer"] == {"line": 8, "character": issuer_character}
         citation = citation_text(original, source_hash, revenue_cell_citation(fact, "revenue"))
         assert cover_text in citation.splitlines() and issuer_text in citation
-        if accession == ROSS:
+        if accession == TJX:
+            assert fact["locators"]["cover_incorporation"] == {"line": 8, "character": 205045}
+            assert "Delaware" in citation.splitlines()
+        else:
             assert ("related consolidated statements of earnings" in citation
                     and "fiscal years ended February 1, 2025, February 3, 2024, and January 28, 2023" in citation)
 
@@ -114,21 +117,31 @@ def test_synthetic_uncorroborated_supplied_company_keeps_conflict(company: str) 
         assert fact["status"] == "provisional"
         assert "supplied_company_conflict" in fact["unresolved_requirements"]
         assert "statement_issuer_verification" not in fact["unresolved_requirements"]
+        assert "cover_incorporation" not in fact["locators"]
 
 
 @pytest.mark.parametrize(("accession", "old", "new"), (
     (TJX, b"THE TJX COMPANIES, INC.</span>", b"Financial highlights</span>"),
     (TJX, b"THE TJX COMPANIES, INC.</span>",
-     b"Another Retailer, Inc.</span></div><div><span>THE TJX COMPANIES, INC.</span>"),
+     b"Another Retailer, LLC</span></div><div><span>THE TJX COMPANIES, INC.</span>"),
     (TJX, b"THE TJX COMPANIES, INC.</span>", b"Another Retailer, Inc.</span>"),
+    (TJX, b"THE TJX COMPANIES, INC.</span></div>",
+     b"THE TJX COMPANIES, INC.</span></div><table><tr><td>Other company</td></tr></table>"),
     (ROSS, b"We have audited the accompanying consolidated balance sheets of Ross Stores, Inc.",
      b"We reviewed the consolidated balance sheets of Ross Stores, Inc."),
     (ROSS, b"We have audited the accompanying consolidated balance sheets of Ross Stores, Inc.",
      b"We have audited the accompanying consolidated balance sheets of Another Retailer, Inc."),
     (ROSS, b"and January&#160;28, 2023, and the related notes (collectively referred to as",
      b"and January&#160;27, 2023, and the related notes (collectively referred to as"),
-), ids=("missing-heading", "ambiguous-heading", "contradictory-heading",
-        "missing-audit-evidence", "contradictory-audit-evidence", "unrelated-audit-period"))
+    (ROSS, b'<tr><td style="width:1.0%"/><td style="width:46.122%"/>',
+     b'<caption>Another Retailer, Inc.</caption><tr><td style="width:1.0%"/><td style="width:46.122%"/>'),
+    (ROSS, b"Earnings</span></div><div><table",
+     b"Earnings</span></div><div>Another Retailer, Inc.</div><div><table"),
+    (ROSS, b"REPORT OF INDEPENDENT REGISTERED PUBLIC ACCOUNTING FIRM</span>",
+     b"Illustrative audit language</span>"),
+), ids=("missing-heading", "ambiguous-heading", "contradictory-heading", "detached-heading",
+        "missing-audit-evidence", "contradictory-audit-evidence", "unrelated-audit-period",
+        "contradictory-table-caption", "contradictory-subtitle", "audit-language-outside-report"))
 def test_synthetic_statement_issuer_gap_keeps_observations_provisional(
     accession: str, old: bytes, new: bytes,
 ) -> None:
@@ -142,6 +155,24 @@ def test_synthetic_statement_issuer_gap_keeps_observations_provisional(
         assert fact["status"] == "provisional"
         assert "statement_issuer_verification" in fact["unresolved_requirements"]
         assert "statement_issuer" not in fact["locators"]
+
+
+def test_synthetic_conflicting_inline_entity_keeps_both_issuer_gaps_for_its_year() -> None:
+    original, metadata = preserved_original(TJX)
+    entity = (
+        b'<xbrli:context id="c-13"><xbrli:entity>'
+        b'<xbrli:identifier scheme="http://www.sec.gov/CIK">0000109198'
+    )
+    assert original.count(entity) == 1
+    changed = original.replace(entity, entity.replace(b"0000109198", b"0000745732"))
+    result = run_rules(filing_inventory(changed), {**metadata, "provenance": {"kind": "synthetic"}})
+    facts = {fact["reporting_period"]["fiscal_year"]: fact for fact in result["observations"]}
+    assert set(facts) == {2023, 2024, 2025}
+    for year, fact in facts.items():
+        assert fact["status"] == "provisional"
+        assert ("statement_issuer_verification" in fact["unresolved_requirements"]) == (year == 2023)
+        assert ("supplied_company_conflict" in fact["unresolved_requirements"]) == (year == 2023)
+        assert ("cover_incorporation" in fact["locators"]) == (year != 2023)
 
 
 @pytest.mark.parametrize(("accession", "old", "new", "unresolved_years"), (

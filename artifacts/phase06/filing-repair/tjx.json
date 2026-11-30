@@ -129,6 +129,10 @@
           "statement_issuer": {
             "character": 999673,
             "line": 8
+          },
+          "cover_incorporation": {
+            "character": 205045,
+            "line": 8
           }
         },
         "comparative": true
@@ -261,6 +265,10 @@
           "statement_issuer": {
             "character": 999673,
             "line": 8
+          },
+          "cover_incorporation": {
+            "character": 205045,
+            "line": 8
           }
         },
         "comparative": true
@@ -384,6 +392,10 @@
           },
           "statement_issuer": {
             "character": 999673,
+            "line": 8
+          },
+          "cover_incorporation": {
+            "character": 205045,
             "line": 8
           }
         },

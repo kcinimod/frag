@@ -567,8 +567,8 @@ reviewed references in the offline scorer.
 
 ### Bind the expanded revenue statement to the filing registrant (#73)
 
-Use a company caption immediately above the selected statement or an audit
-opinion that explicitly identifies its title and every displayed year-end.
+Use a company caption in the selected statement's header or an independent
+audit opinion that explicitly identifies its title and every displayed year-end.
 Reconcile the issuer name with the cover and the SEC entity in each revenue
 cell's inline context. Treat competing or contradictory issuer evidence as
 unresolved. Accept the supplied Delaware suffix when the original cover

@@ -9,7 +9,7 @@ import re
 from typing import Any
 
 from frag.dated_revenue import (
-    CONTRACT_REVENUE_CONCEPTS, SHARED_REVENUE_LABELS, TOTAL_REVENUE_NOTE, displayed_money_scale,
+    COMPANY_CAPTION, CONTRACT_REVENUE_CONCEPTS, SHARED_REVENUE_LABELS, TOTAL_REVENUE_NOTE, displayed_money_scale,
     inspect_original_revenue,
 )
 from frag.income_html import (
@@ -174,7 +174,8 @@ def _selection(table: Table, row: int) -> Selection:
 
 
 def _statement_heading(table: Table) -> EvidenceText | None:
-    if table.caption and table.caption.text and not STATEMENT_CONTEXT.search(table.caption.text):
+    if (table.caption and table.caption.text and not STATEMENT_CONTEXT.search(table.caption.text)
+            and not COMPANY_CAPTION.fullmatch(table.caption.text)):
         return table.caption if _consolidated_heading(table.caption.text) else None
     if table.embedded_heading:
         return table.heading
