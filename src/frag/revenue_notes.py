@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any, Literal
 
 from frag.income_html import (
@@ -312,6 +313,99 @@ def _retail_policy_heading(blocks: list[TextBlock], company: str) -> int | None:
             or _policy_issuer(blocks[notes - 1].text) != _policy_issuer(company)):
         return None
     return policies
+
+
+def fixed_year_retail_disclosures(
+    document: StatementHTML, lines: list[str], *, after: tuple[int, int], company: str, ends: set[date],
+) -> tuple[bool, RevenuePolicyEvidence]:
+    blocks = [block for block in document.blocks if block.position > after]
+    policies = _retail_policy_heading(blocks, company)
+    if policies is None:
+        return False, RevenuePolicyEvidence(
+            gap="Missing or ambiguous Note 2 for the issuer's consolidated financial statements.",
+        )
+    section = _numbered_note_body(blocks, policies)
+    topics = (
+        ("fiscal-year", "Fiscal Year-End", (
+            r"The Company operates on a fiscal year ending January 31 of each year\. "
+            r"All references to fiscal years of the Company refer to the fiscal years ended on January 31 in those years\. "
+            rf"For example, the Company.s fiscal {max(ends).year} ended on January 31, {max(ends).year}\.$",
+        )),
+        ("consolidation", "Principles of Consolidation", (
+            r"The Consolidated Financial Statements include the accounts of the Company and all of its subsidiaries\. "
+            r"All intercompany transactions and accounts have been eliminated in consolidation\.",
+        )),
+        ("accounting-estimates", "Use of Estimates", (
+            r"in conformity with accounting principles generally accepted in the United States",
+        )),
+        ("revenue", "Revenue Recognition", (
+            r"^Merchandise: .*recognized when control of the promised goods is transferred to the customer\."
+            r".*Revenue does not include taxes assessed by governmental authorities"
+            r".*Revenue is recognized net of estimated customer returns\.",
+            r"^Subscription Fees: .*rental fee is recognized over the monthly period",
+            r"^Gift Cards: .*until the card is redeemed by the customer, at which time the Company recognizes revenue"
+            r".*Gift card breakage revenue is included in net sales",
+        )),
+        ("sales-returns", "Sales Return Reserve", (r"records a sales return reserve for estimated product returns",)),
+        ("shipping", "Shipping and Handling Revenues and Costs", (r"includes shipping and handling revenues in net sales",)),
+        ("currency", "Foreign Currency", (r"financial statements of the Company.s foreign operations are translated into U\.S\. dollars",)),
+    )
+    notes = []
+    calendar_verified = False
+    for topic, title, patterns in topics:
+        heading = _unique_heading(section, re.compile(re.escape(title), re.I))
+        if heading is None:
+            return calendar_verified, RevenuePolicyEvidence(gap=f"Missing or ambiguous Note 2 disclosure for {title}.")
+        paragraphs = section[heading + 1:heading + 1 + len(patterns)]
+        if len(paragraphs) != len(patterns) or not all(
+            re.search(pattern, block.text, re.I) for pattern, block in zip(patterns, paragraphs, strict=True)
+        ):
+            return calendar_verified, RevenuePolicyEvidence(
+                gap=f"Note 2 does not establish the applicable policy for {title}.",
+            )
+        note = _note(lines, topic, section[heading], paragraphs[-1].end, number=2)
+        if note is None:
+            return calendar_verified, RevenuePolicyEvidence(gap=f"The Note 2 disclosure for {title} cannot be reopened.")
+        notes.append(note)
+        if topic == "fiscal-year":
+            calendar_verified = all((end.month, end.day) == (1, 31) for end in ends)
+
+    contracts = _unique_heading(blocks, re.compile(r"3\.\s*Revenue from Contracts with Customers", re.I))
+    segments = _unique_heading(blocks, re.compile(r"17\.\s*Segment Reporting", re.I))
+    if contracts is None or segments is None or not policies < contracts < segments:
+        return calendar_verified, RevenuePolicyEvidence(gap="Missing or ambiguous contract revenue or segment disclosures.")
+    contract_body = _numbered_note_body(blocks, contracts)
+    segment_body = _numbered_note_body(blocks, segments)
+    references = [block for block in contract_body
+                  if re.match(r"See Note 17, .Segment Reporting,. for additional information", block.text, re.I)]
+    eliminations = [
+        (block, match) for block in segment_body
+        if (match := re.match(
+            r"Eliminated from Wholesale segment net sales were intercompany sales of [^.;]+? "
+            r"for fiscal (20\d{2}(?:, 20\d{2})*(?:,? and 20\d{2})?), respectively\.", block.text, re.I,
+        ))
+    ]
+    if len(references) != 1 or not any(
+        re.match(r"Contract liabilities represent unearned revenue", block.text, re.I) for block in contract_body
+    ):
+        return calendar_verified, RevenuePolicyEvidence(gap="Note 3 does not establish contract revenue and its segment reference.")
+    if len(eliminations) != 1:
+        return calendar_verified, RevenuePolicyEvidence(gap="Note 17 does not establish intercompany net sales eliminations.")
+    elimination, period_list = eliminations[0]
+    supplement = _complete_notes(
+        _note(lines, "contract-revenue", blocks[contracts], references[0].end, number=3),
+        _note(lines, "segment-reporting", elimination, elimination.end, number=17, title="Segment Reporting"),
+    )
+    if not supplement:
+        return calendar_verified, RevenuePolicyEvidence(gap="The contract revenue or segment disclosures cannot be reopened.")
+    policy_blocks = [*section, *contract_body, *segment_body]
+    if any(REVENUE_POLICY_CONFLICT.search(block.text) for block in policy_blocks):
+        return calendar_verified, RevenuePolicyEvidence(gap="The filing contains conflicting consolidation or revenue policies.")
+    years = {end.year for end in ends}
+    segment_years = {int(year) for year in re.findall(r"20\d{2}", period_list[1])}
+    return calendar_verified, _retail_policy_coverage(
+        [*notes, *supplement], policy_blocks, blocks[policies:], years & segment_years,
+    )
 
 
 def _numbered_retail_calendar(lines: list[str], section: list[TextBlock]) -> FiscalCalendarDisclosure:

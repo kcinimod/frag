@@ -17,7 +17,8 @@ from frag.income_html import (
 from frag.revenue import MONTHS, REVENUE_CONCEPT, SCALES, _normalize, _value_cell, revenue_fact_id
 from frag.revenue_notes import (
     FiscalCalendarDisclosure, StatementPolicies, accounting_policy_notes, acquisition_revenue_notes, comparison_disclosures,
-    cross_section_policy_notes, dated_policy_notes, fiscal_year_policy_notes, january_calendar_policy_notes,
+    cross_section_policy_notes, dated_policy_notes, fiscal_year_policy_notes, fixed_year_retail_disclosures,
+    january_calendar_policy_notes,
     lettered_revenue_policies,
     nearest_january_saturday_disclosure, nearest_weekday_calendar,
     numbered_policy_notes, numbered_retail_disclosures,
@@ -35,7 +36,7 @@ SHARED_YEAR_EVIDENCE_VERSION = "original-revenue-evidence-v1"
 ADJACENT_STATEMENT_PERIODS = "adjacent_statement_periods"
 REFERENCE = json.loads(files("frag").joinpath("apple-revenue-reference.json").read_text(encoding="utf-8"))
 EVIDENCE_VERSION: str = REFERENCE["evidence_version"]
-EXTRACTION_CACHE_REVISION = "statement-periods-v12"
+EXTRACTION_CACHE_REVISION = "statement-periods-v13"
 OPERATIONS_HEADING = re.compile(r"consolidated statements? of operations", re.I)
 DATE_HEADER = re.compile(r"([A-Za-z]+) ([0-9]{1,2}), ([0-9]{4})")
 MONTH_DAY = re.compile(r"[A-Za-z]+ [0-9]{1,2},?")
@@ -49,6 +50,9 @@ SHARED_YEAR_HEADER = re.compile(
 )
 MONEY_PREAMBLE = re.compile(r"^\(?(?:dollars |amounts )?in (thousands|millions|billions)\b", re.I)
 SHARED_MONEY_PREAMBLE = re.compile(rf"\({MONEY_DECLARATION}\)", re.I)
+SHARE_AND_PER_SHARE_UNITS = re.compile(
+    r"\(in (thousands|millions|billions), except share and per[- ]share (?:data|amounts)\)", re.I,
+)
 DATED_MONEY_HEADER = re.compile(r"years ended (\(.+\))", re.I)
 FISCAL_YEAR_UNITS = re.compile(r"\((thousands|millions|billions), except per[- ]share (?:data|amounts)\)", re.I)
 DATE_MONTHS = MONTHS | {name[:3]: month for name, month in MONTHS.items()}
@@ -121,6 +125,7 @@ class DatedStatement:
     fiscal_year_focus: EvidenceText | None = None
     expanded_columns: bool = False
     currency_declaration: dict[str, int] | None = None
+    fixed_year_retail: bool = False
 
     @property
     def uses_original_evidence(self) -> bool:
@@ -306,7 +311,12 @@ def _visible_fact(
     statement: DatedStatement, header: GridCell, end: date, base: dict[str, Any],
 ) -> tuple[dict[str, Any], GridCell]:
     table, rows, label, scale = statement.table, statement.rows, statement.label, statement.scale
-    value = _value_cell(rows[label.row - 1], label, header)
+    revenue_row = rows[label.row - 1]
+    if statement.fixed_year_retail:
+        value = _value_cell([entry for entry in revenue_row if _normalize(entry.cell.text, 1) is not None],
+                            label, header)
+    else:
+        value = _value_cell(revenue_row, label, header)
     if value is None:
         raise UnsupportedLayout("The revenue cell is missing from the displayed fiscal year column.")
     raw = value.cell.text
@@ -317,6 +327,11 @@ def _visible_fact(
         entry for row in rows[header.row:label.row] for entry in row
         if entry.cell.text in {"$", "US$", "USD"} and set(entry.columns) <= set(header.columns)
     ]
+    if statement.fixed_year_retail:
+        markers = [entry for entry in revenue_row if entry is not value
+                   and entry.cell.text and set(entry.columns) <= set(header.columns)]
+        if len(markers) != 1 or markers[0].cell.text not in {"$", "US$", "USD"}:
+            raise UnsupportedLayout("The visible revenue column lacks an unambiguous dollar currency marker.")
     if not markers and statement.expanded_columns:
         markers = [entry for entry in rows[label.row - 1]
                    if entry.cell.text.startswith("$") and _normalize(entry.cell.text, 1) is not None
@@ -648,6 +663,12 @@ def inspect_original_revenue(
             requirements.append("source_identity_verification")
         scale, unit_locator = (repair.units if repair else
                                _original_statement_scale(table, headers, annual, external_header=external_header))
+        fixed_year_retail = bool(
+            has_shared_header and label.cell.text.casefold() == "net sales" and table.preamble
+            and SHARE_AND_PER_SHARE_UNITS.fullmatch(table.preamble.text)
+        )
+        if fixed_year_retail:
+            calendar_starts = {end: date(end.year - 1, 2, 1) for end in periods if (end.month, end.day) == (1, 31)}
         singular_annual_header = parser_version == DATED_COLUMNS_PARSER_VERSION and annual.cell.text.casefold() == "year ended"
         if singular_annual_header:
             policy = january_calendar_policy_notes(document, lines, after=table.position)
@@ -671,6 +692,7 @@ def inspect_original_revenue(
                                    calendar_starts=calendar_starts, external_annual_header=external_header,
                                    displayed_week_cells=displayed_week_cells,
                                    fiscal_year_focus=repair.focus if repair else None,
+                                   fixed_year_retail=fixed_year_retail,
                                    accepts_aggregate_revenues_tag=selected_label is not None and (
                                        external_header is not None or (
                                            parser_version == DATED_COLUMNS_PARSER_VERSION
@@ -707,7 +729,24 @@ def inspect_original_revenue(
         caveats: list[str] | None = []
         pair = sorted(periods)[-2:]
         current_year = fiscal_labels.get(current, current.year)
-        if table.separate_title:
+        if fixed_year_retail:
+            calendar_verified, evidence = fixed_year_retail_disclosures(
+                document, lines, after=table.position, company=company, ends=set(periods),
+            )
+            notes = evidence.notes
+            qualified_years = evidence.qualified_years | (set(end.year for end in periods) - evidence.covered_years)
+            caveats = None
+            if not calendar_verified:
+                requirements.append("fiscal_calendar_verification")
+            if evidence.gap:
+                diagnostics.append({"code": "unsupported_notes", "message": evidence.gap})
+            else:
+                for year in sorted(qualified_years):
+                    detail = ("A filing disclosure qualifies the revenue basis for this fiscal year."
+                              if year in evidence.qualified_years
+                              else "The applicable disclosures do not establish coverage for this reporting period.")
+                    diagnostics.append({"code": "unsupported_notes", "fiscal_year": year, "message": detail})
+        elif table.separate_title:
             notes, weeks, qualified_years = dated_policy_notes(document, lines, after=table.position, issuer=company)
         elif singular_annual_header:
             notes, weeks, qualified_years = policy.notes, policy.weeks, policy.qualified_years
@@ -789,6 +828,8 @@ def inspect_original_revenue(
         }
         facts = _annual_facts(document, statement, periods, cik, base, diagnostics, weeks, qualified_years)
         for fact in facts:
+            if fixed_year_retail and fact.get("inline_xbrl"):
+                fact["include_inline_period_citation"] = True
             if fact["reporting_period"]["fiscal_year"] == current_year and acquisition_notes:
                 fact["applicable_notes"] = [*fact["applicable_notes"], *acquisition_notes]
         pair_years = [fiscal_labels.get(end, end.year) for end in pair]
@@ -870,13 +911,19 @@ def original_statement_periods(
                     or (year in inline_periods and inline_periods[year] != (start, end))):
                 return None
             inline_periods[year] = (start, end)
-        for year, (start, _) in inline_periods.items():
+        shared_january_years = (
+            SHARED_YEAR_HEADER.fullmatch(annual.cell.text) and table.preamble
+            and SHARE_AND_PER_SHARE_UNITS.fullmatch(table.preamble.text)
+        )
+        for year, (start, end) in inline_periods.items():
             previous = inline_periods.get(year - 1)
             prior_header = periods.get(year - 1)
             prior_end = prior_header.end if prior_header is not None else None
             if previous is not None:
                 prior_end = previous[1]
             if prior_end is not None and (start - prior_end).days != 1:
+                return None
+            if shared_january_years and (end.month, end.day) == (1, 31) and start != date(year - 1, 2, 1):
                 return None
         prefixes = {year: period.prefix for year, period in periods.items() if period.prefix is not None}
         coverage = statement_periods(table, annual, columns, label, rows, date_prefixes=prefixes)
@@ -1546,7 +1593,8 @@ def _original_statement_scale(
                 raise UnsupportedLayout("Expected one visible consolidated statement scale.")
             return SCALES[scale.casefold()], annual.locator(table)
         unit, locator = _one(unit_entries, "Expected one visible consolidated statement scale.")
-        units = SHARED_MONEY_PREAMBLE.fullmatch(unit.text) or re.fullmatch(MONEY_DECLARATION, unit.text, re.I)
+        units = (SHARED_MONEY_PREAMBLE.fullmatch(unit.text) or SHARE_AND_PER_SHARE_UNITS.fullmatch(unit.text)
+                 or re.fullmatch(MONEY_DECLARATION, unit.text, re.I))
     if units is None:
         raise UnsupportedLayout("The visible statement currency or scale declaration is unsupported.")
     return SCALES[units[1].casefold()], locator

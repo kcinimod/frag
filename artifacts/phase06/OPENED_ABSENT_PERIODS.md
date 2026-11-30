@@ -14,6 +14,9 @@ Issue #81 verified the three displayed American Eagle Outfitters observations.
 Issue #82 verified the three displayed Abercrombie & Fitch observations.
 [Abercrombie & Fitch lookup results and offline replay](ABERCROMBIE_REVENUE_LOOKUPS.md)
 
+Issue #83 verified the three displayed Urban Outfitters observations.
+[Urban Outfitters lookup results and offline replay](URBAN_OUTFITTERS_REVENUE_LOOKUPS.md)
+
 | Control | Displayed fiscal years | Lookup result | First stop for a listed-year amount at the #78 checkpoint |
 | --- | --- | --- | --- |
 | American Eagle Outfitters FY2021 | 2022–2024 | Grounded abstention with all six split date cells | Amount extraction expects a shared fiscal year-end. Its fallback rejects the split fiscal date labels. |

@@ -1,5 +1,11 @@
 # Project status
 
+Issue #83 verified Urban Outfitters' FY2023 through FY2025 reported
+consolidated revenue offline. The three lookups reopen the net sales cells,
+shared January 31 caption, monetary declaration, and applicable notes.
+FY2022 remains a grounded abstention.
+[Urban Outfitters lookup results and offline replay](../artifacts/phase06/URBAN_OUTFITTERS_REVENUE_LOOKUPS.md)
+
 Issue #82 verified Abercrombie & Fitch's three displayed annual net sales
 observations offline. Each lookup reopens the original amount, explicit
 fiscal label, consolidated statement, inline interval, and applicable

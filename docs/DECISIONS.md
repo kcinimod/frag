@@ -1,5 +1,14 @@
 # Decision log
 
+## Issue #83 Urban Outfitters shared fiscal year-end
+
+Associate each visible fiscal-year cell with the shared January 31 caption.
+Verify both endpoints against the fiscal year-end policy and inline duration.
+Require the visible dollar marker and thousands declaration to agree with
+the inline USD unit and scale. Verify the reported net sales basis through
+the consolidation policy and the applicable revenue and segment disclosures.
+[Original evidence and offline replay](../artifacts/phase06/URBAN_OUTFITTERS_REVENUE_LOOKUPS.md)
+
 ## Issue #82 Abercrombie & Fitch explicit fiscal labels
 
 Require the explicit fiscal labels, cover fiscal focus, consolidated inline

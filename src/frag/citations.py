@@ -67,6 +67,8 @@ def revenue_cell_citation(
         keys = tuple(key for key in keys if key != "annual_header")
     if "fiscal_year_focus" in locators and ("date_prefix" in locators or explicit_label):
         keys = (*keys, "fiscal_year_focus", "inline_context")
+    elif fact.get("include_inline_period_citation"):
+        keys = (*keys, "inline_context")
     if include_inline_concept:
         keys = (*keys, "inline_fact")
     return {
