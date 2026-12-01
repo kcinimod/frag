@@ -1,5 +1,11 @@
 # Project status
 
+Issue #88 traced Autodesk's FY2023 through FY2025 lookups to note discovery.
+All three amounts and periods mapped to the original cells. Both note
+discovery helpers missed the filing's numbered policy heading, and FRAG
+withheld all three answers. The filing review and saved replay are available.
+[Autodesk findings and replay](../artifacts/phase06/AUTODESK_NOTES_TRACE.md)
+
 Issue #86 recovered General Dynamics FY2024 at the original physical cell.
 The corroborated mapping remains provisional. The local maintenance
 comparison selected Qwen3 14B for drafting. On 11 other issuer families,

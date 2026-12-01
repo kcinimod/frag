@@ -26,6 +26,8 @@
 
 [Issue #66 extraction stops and offline workflow baseline](EXPANDED_EXTRACTION_BASELINE.md)
 
+[Issue #88 Autodesk applicable-note findings and offline replay](AUTODESK_NOTES_TRACE.md)
+
 ## Reproduce the rules-alone extraction baseline on Windows
 
 Run from the repository root with the project Python environment and the

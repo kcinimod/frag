@@ -529,6 +529,23 @@ $library = "$saved/library.json"
 
 [Pilot report, live model commands, and replay hashes](artifacts/phase06/REVIEWED_EXTRACTION_PILOT.md)
 
+### Autodesk applicable-note replay
+
+Run from the repository root in Windows PowerShell with the locked Python
+environment. The replay blocks sockets.
+
+```powershell
+New-Item -ItemType Directory -Force build | Out-Null
+$replay = "build/autodesk-notes-$([guid]::NewGuid().ToString('N')).json.gz"
+.venv/Scripts/python.exe artifacts/phase06/autodesk_notes_replay.py $replay
+if ($LASTEXITCODE -ne 0) { throw 'Autodesk replay failed.' }
+if ((Get-FileHash $replay).Hash -ne (Get-FileHash artifacts/phase06/autodesk-notes-trace.json.gz).Hash) {
+    throw 'Autodesk replay differs from the published record.'
+}
+```
+
+[Original filing review and case results](artifacts/phase06/AUTODESK_NOTES_TRACE.md)
+
 ## Phase 6 fresh revenue lookup replay
 
 Run from the repository root in Windows PowerShell with the locked project

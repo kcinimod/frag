@@ -1,5 +1,13 @@
 # Decision log
 
+## Issue #88 Autodesk applicable-note trace
+
+Use a frozen original-filing review to evaluate note discovery before
+attributing a verification gap to applicability or to the final verifier.
+Replay the standalone lookup from the pinned original and use saved model
+responses to reproduce the earlier selector retry with sockets blocked.
+[Autodesk findings and replay](../artifacts/phase06/AUTODESK_NOTES_TRACE.md)
+
 ## Issue #84 Buckle adjacent-period net sales growth
 
 Establish each pair's reported basis from the verified annual statement cells,
