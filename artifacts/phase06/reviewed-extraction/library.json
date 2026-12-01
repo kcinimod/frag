@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "examples": [
+    {
+      "id": "general-dynamics-unlabeled-annual-total",
+      "original_sha256": "cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401",
+      "accession": "0000040533-25-000008",
+      "issuer_family": {
+        "names": ["generaldynamicscorp"],
+        "ciks": ["0000040533"]
+      },
+      "failure": {
+        "stage": "extraction_gap",
+        "diagnostic": "Inline XBRL amount or sign conflicts with the displayed revenue amount.",
+        "detail": "The selector took the first visible number as the label and excluded it from the matching header range. The remaining physical cell 3 was an empty spacer."
+      },
+      "layout_clues": ["unlabeled_revenue_total", "spacer_cells", "shared_year_end"],
+      "source": {
+        "url": "https://www.sec.gov/Archives/edgar/data/40533/000004053325000008/gd-20241231.htm#f-57",
+        "table": 37,
+        "row": 7,
+        "value_cell": 2,
+        "header_row": 3,
+        "header_cell": 2,
+        "inline_id": "f-57"
+      },
+      "expected": {
+        "fiscal_year": 2024,
+        "start": "2024-01-01",
+        "end": "2024-12-31",
+        "raw_amount": "47,716",
+        "normalized_amount": "47716000000",
+        "scale": 1000000,
+        "currency": "USD",
+        "scope": "consolidated"
+      },
+      "proposal": "The lead cell is blank. In the FY2024 column the products and services amounts (28,635 and 19,081) sum to the visible 47,716. The statement declares dollars in millions. Inline fact f-57 corroborates the positive amount, the USD unit and the 2024 annual context.",
+      "approval": {
+        "status": "approved",
+        "basis": "Pilot seed from the independently reviewed issue #85 original coordinates and Company Facts corroboration. Approval covers layout retrieval."
+      },
+      "validation": {
+        "status": "corroborated_mapping",
+        "fact_status": "provisional",
+        "remaining_evidence": "Statement issuer and applicable notes",
+        "reference": "../fresh-lookup/scorer/expected.zip",
+        "regression": "tests/test_reviewed_extraction_examples.py"
+      }
+    }
+  ]
+}

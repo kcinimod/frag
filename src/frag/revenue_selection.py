@@ -14,10 +14,10 @@ from frag.dated_revenue import (
     compare_original_revenue, displayed_money_scale, inspect_original_revenue, original_statement_periods,
 )
 from frag.income_html import (
-    Cell, EvidenceText, GridRow, StatementHTML, Table, UnsupportedLayout,
+    Cell, EvidenceText, GridCell, GridRow, StatementHTML, Table, UnsupportedLayout,
     is_statement_heading, table_grid,
 )
-from frag.revenue import _normalize
+from frag.revenue import CURRENCY_MARKERS, _normalize
 from frag.revenue_notes import comparison_disclosures, retail_net_sales_comparison
 
 REVENUE_LABELS = SHARED_REVENUE_LABELS | {"net revenue", "net revenues", "net sales"}
@@ -197,7 +197,7 @@ def extract_selection(
         rows = table_grid(table)
     except UnsupportedLayout as exc:
         return selection_stop("unsupported_layout", str(exc), selection)
-    label = next(cell for cell in rows[row - 1].cells if cell.cell.text)
+    label = revenue_row_label(rows[row - 1].cells)
     statement = replace(table, heading=heading)
     result = inspect_original_revenue(
         inventory.document, [statement], inventory.lines,
@@ -213,6 +213,16 @@ def extract_selection(
         ):
             selected["statement_periods"] = coverage
     return selected
+
+
+def revenue_row_label(row: list[GridCell]) -> GridCell:
+    """Keep an unlabeled total's leading blank cell outside the amount columns."""
+    visible = [cell for cell in row if cell.cell.text and cell.cell.text.upper() not in CURRENCY_MARKERS]
+    if not row[0].cell.text and visible and all(
+        cell.cell.inline_facts and _normalize(cell.cell.text, 1) is not None for cell in visible
+    ):
+        return row[0]
+    return next(cell for cell in row if cell.cell.text)
 
 
 def selection_result(selection: Selection, result: dict[str, Any]) -> dict[str, Any]:

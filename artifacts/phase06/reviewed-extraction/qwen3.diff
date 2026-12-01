@@ -1,0 +1,94 @@
+--- /dev/null
++++ b/draft.json
+@@ -0,0 +1,54 @@
++{
++  "examples": [
++    {
++      "accession": "0000040533-25-000008",
++      "approval": {
++        "status": "draft"
++      },
++      "expected": {
++        "currency": "USD",
++        "end": "2024-12-31",
++        "fiscal_year": 2024,
++        "normalized_amount": "47716000000",
++        "scale": 6,
++        "scope": "consolidated",
++        "start": "2024-01-01"
++      },
++      "failure": {
++        "diagnostic": "Inline XBRL amount or sign conflicts with the displayed revenue amount.",
++        "stage": "extraction_gap"
++      },
++      "id": "general-dynamics-unlabeled-annual-total",
++      "issuer_family": {
++        "ciks": [
++          "0000040533"
++        ],
++        "names": [
++          "generaldynamicscorp"
++        ]
++      },
++      "layout_clues": [
++        "unlabeled_revenue_total",
++        "spacer_cells",
++        "shared_year_end"
++      ],
++      "original_sha256": "cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401",
++      "proposal": "The inline XBRL data for the total revenue row (row 7) shows a value of $47,716 million for fiscal year 2024, with the inline ID f-57. The contextref c-1 confirms the period as 2024-01-01 to 2024-12-31. The scale is 6, and the currency is USD. The mapping is based on the inline XBRL data and the table structure.",
++      "source": {
++        "header_cell": 2,
++        "header_row": 3,
++        "inline_id": "f-57",
++        "row": 7,
++        "table": 37,
++        "url": "https://www.sec.gov/Archives/edgar/data/40533/000004053325000008/gd-20241231.htm#f-57",
++        "value_cell": 2
++      },
++      "validation": {
++        "regression": "test_draft.py",
++        "status": "proposed_mapping",
++        "trace_revision": "d1499b267726c80ef122e7f3521d97334f71173f"
++      }
++    }
++  ],
++  "version": 1
++}
+--- /dev/null
++++ b/test_draft.py
+@@ -0,0 +1,34 @@
++"""Draft regression for the archived General Dynamics extraction gap."""
++
++from hashlib import sha256
++from pathlib import Path
++import socket
++from zipfile import ZipFile
++
++import pytest
++
++from frag.revenue_selection import filing_inventory, run_rules
++
++
++def test_first_annual_amount_cell(monkeypatch: pytest.MonkeyPatch) -> None:
++    def offline(*args: object, **kwargs: object) -> None:
++        raise AssertionError("Expected an offline regression")
++
++    monkeypatch.setattr(socket, "socket", offline)
++    with ZipFile(Path('artifacts/phase06/fresh-lookup/runner/inputs.zip')) as archive:
++        original = archive.read('0000040533-25-000008/original.htm')
++    assert sha256(original).hexdigest() == 'cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401'
++    source = {'accession': '0000040533-25-000008', 'cik': '0000040533', 'family_ciks': [], 'family_names': ['generaldynamicscorp'], 'file_sha256': {'companyfacts.json': '83cb3ecff7ec6855f24d2198a1ae9e4e4963bf61c4d6af223a88db413eb15afa', 'original.htm': 'cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401', 'submissions.json': '3b7c1e6f7078ae5e81d16e48b73d8cb9e67baacc5b395e70b41708383b51f151'}, 'filing_date': '2025-02-07', 'form': '10-K', 'incorporation': 'Delaware', 'issuer': 'GENERAL DYNAMICS CORP', 'path': '0000040533-25-000008/original.htm', 'report_end': '2024-12-31', 'source_url': 'https://www.sec.gov/Archives/edgar/data/40533/000004053325000008/gd-20241231.htm', 'ticker': 'GD', 'company': 'GENERAL DYNAMICS CORP', 'provenance': {'kind': 'local_original'}, 'source_id': 'sha256:cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401', 'source_hash': 'cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401'}
++    result = run_rules(filing_inventory(original), source)
++    annual = {fact["reporting_period"]["fiscal_year"]: fact for fact in result["observations"]}
++    assert 2024 in annual, result["diagnostics"]
++    fact = annual[2024]
++    assert fact["reporting_period"] == {'kind': 'annual', 'fiscal_year': 2024, 'start': '2024-01-01', 'end': '2024-12-31'}
++    value = fact["locators"]["value"]
++    header = fact["locators"]["year_header"]
++    assert (value["table"], value["row"], value["cell"]) == (37, 7, 2)
++    assert (header["row"], header["cell"]) == (3, 2)
++    assert (fact["normalized_amount"], fact["currency"], fact["scale"]) == ('47716000000', 'USD', 6)
++    assert fact["inline_xbrl"]["fact_element_id"] == 'f-57'
++    assert fact["scope"] == "consolidated"
++    assert fact["status"] == "provisional"

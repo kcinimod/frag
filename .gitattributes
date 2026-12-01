@@ -31,3 +31,6 @@ artifacts/phase06/expanded-extraction/*.json -text diff
 artifacts/phase06/expanded-extraction/holdout/*.json -text diff
 artifacts/phase06/fresh-verification/*.json -text diff
 artifacts/phase06/fresh-lookup/*.json -text diff
+artifacts/phase06/reviewed-extraction/*.json -text diff
+artifacts/phase06/reviewed-extraction/*.diff -text diff
+artifacts/phase06/reviewed-extraction/SHA256SUMS -text diff

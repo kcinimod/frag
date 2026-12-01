@@ -672,3 +672,13 @@ fresh issuer families and grounded zero of four standalone absent-period
 controls. The existing filing workflow grounded one control. The
 independent score and original citations reproduced offline.
 [Evaluation and reproduction](../artifacts/phase06/FRESH_LOOKUP_HOLDOUT.md)
+
+### Keep reviewed extraction examples in the local repair pilot (#86)
+
+Generate draft diffs from preserved repair records and use the independent
+reference to check each proposal before approval. Share approved layout
+guidance with the local fallback on other issuer families. Use the target
+filing to resolve the physical cells and apply the existing verification
+checks. The paired pilot showed no gain in verified facts or grounded
+abstentions. Keep Qwen3 14B for drafting with maintainer review.
+[Comparison and offline replay](../artifacts/phase06/REVIEWED_EXTRACTION_PILOT.md)

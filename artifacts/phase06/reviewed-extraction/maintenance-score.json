@@ -1,0 +1,1211 @@
+{
+  "controls": {
+    "empty_spacer": {
+      "baseline": {
+        "candidates": [
+          {
+            "row_id": "table-37/row-7",
+            "table_id": "table-37"
+          }
+        ],
+        "diagnostics": [
+          {
+            "code": "unsupported_notes",
+            "message": "The applicable filing disclosures could not be established."
+          }
+        ],
+        "evidence_version": "original-revenue-evidence-v1",
+        "observations": [
+          {
+            "applicable_notes": [],
+            "basis": "as_reported_in_filing",
+            "company": "GENERAL DYNAMICS CORPORATION",
+            "comparative": true,
+            "currency": "USD",
+            "evidence_version": "original-revenue-evidence-v1",
+            "fact_id": "fact:1518dab227c4ba7a976906b869e381353708b3869fdd19ed24e34fe9637d8404",
+            "filing_date": "2025-02-07",
+            "inline_xbrl": {
+              "concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+              "context_id": "c-11",
+              "fact_element_id": "f-59",
+              "unit_id": "usd"
+            },
+            "locators": {
+              "annual_header": {
+                "cell": 2,
+                "character": 848554,
+                "column": 4,
+                "line": 8,
+                "row": 2,
+                "table": 37
+              },
+              "currency_measure": {
+                "character": 4088,
+                "line": 8
+              },
+              "currency_symbol": {
+                "cell": 10,
+                "character": 852233,
+                "column": 16,
+                "line": 8,
+                "row": 5,
+                "table": 37
+              },
+              "inline_context": {
+                "character": 8388,
+                "line": 8
+              },
+              "inline_fact": {
+                "character": 856342,
+                "line": 8
+              },
+              "metric_label": {
+                "cell": 1,
+                "character": 854752,
+                "column": 1,
+                "line": 8,
+                "row": 7,
+                "table": 37
+              },
+              "statement_heading": {
+                "character": 847770,
+                "line": 8
+              },
+              "statement_issuer": {
+                "character": 847375,
+                "line": 8
+              },
+              "table": {
+                "character": 847934,
+                "line": 8,
+                "table": 37
+              },
+              "unit_header": {
+                "cell": 1,
+                "character": 848794,
+                "column": 1,
+                "line": 8,
+                "row": 3,
+                "table": 37
+              },
+              "value": {
+                "cell": 8,
+                "character": 856111,
+                "column": 16,
+                "line": 8,
+                "row": 7,
+                "table": 37
+              },
+              "year_header": {
+                "cell": 6,
+                "character": 849649,
+                "column": 16,
+                "line": 8,
+                "row": 3,
+                "table": 37
+              }
+            },
+            "metric": "reported_consolidated_revenue",
+            "metric_label": "",
+            "normalized_amount": "39407000000",
+            "parent_table_id": "sha256:cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401#table-37",
+            "parser_version": "shared-year-revenue-v1",
+            "raw_amount": "39,407",
+            "reporting_period": {
+              "end": "2022-12-31",
+              "fiscal_year": 2022,
+              "kind": "annual",
+              "start": "2022-01-01"
+            },
+            "scale": 1000000,
+            "scope": "consolidated",
+            "source_id": "sha256:cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401",
+            "status": "provisional",
+            "unresolved_requirements": [
+              "statement_issuer_verification",
+              "applicable_notes"
+            ]
+          },
+          {
+            "applicable_notes": [],
+            "basis": "as_reported_in_filing",
+            "company": "GENERAL DYNAMICS CORPORATION",
+            "comparative": true,
+            "currency": "USD",
+            "evidence_version": "original-revenue-evidence-v1",
+            "fact_id": "fact:62b443aa3c05bf9a134df9de26d12fd27b3f4f87397e70b8d18331134d46c86d",
+            "filing_date": "2025-02-07",
+            "inline_xbrl": {
+              "concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+              "context_id": "c-10",
+              "fact_element_id": "f-58",
+              "unit_id": "usd"
+            },
+            "locators": {
+              "annual_header": {
+                "cell": 2,
+                "character": 848554,
+                "column": 4,
+                "line": 8,
+                "row": 2,
+                "table": 37
+              },
+              "currency_measure": {
+                "character": 4088,
+                "line": 8
+              },
+              "currency_symbol": {
+                "cell": 6,
+                "character": 851518,
+                "column": 10,
+                "line": 8,
+                "row": 5,
+                "table": 37
+              },
+              "inline_context": {
+                "character": 8124,
+                "line": 8
+              },
+              "inline_fact": {
+                "character": 855721,
+                "line": 8
+              },
+              "metric_label": {
+                "cell": 1,
+                "character": 854752,
+                "column": 1,
+                "line": 8,
+                "row": 7,
+                "table": 37
+              },
+              "statement_heading": {
+                "character": 847770,
+                "line": 8
+              },
+              "statement_issuer": {
+                "character": 847375,
+                "line": 8
+              },
+              "table": {
+                "character": 847934,
+                "line": 8,
+                "table": 37
+              },
+              "unit_header": {
+                "cell": 1,
+                "character": 848794,
+                "column": 1,
+                "line": 8,
+                "row": 3,
+                "table": 37
+              },
+              "value": {
+                "cell": 5,
+                "character": 855490,
+                "column": 10,
+                "line": 8,
+                "row": 7,
+                "table": 37
+              },
+              "year_header": {
+                "cell": 4,
+                "character": 849348,
+                "column": 10,
+                "line": 8,
+                "row": 3,
+                "table": 37
+              }
+            },
+            "metric": "reported_consolidated_revenue",
+            "metric_label": "",
+            "normalized_amount": "42272000000",
+            "parent_table_id": "sha256:cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401#table-37",
+            "parser_version": "shared-year-revenue-v1",
+            "raw_amount": "42,272",
+            "reporting_period": {
+              "end": "2023-12-31",
+              "fiscal_year": 2023,
+              "kind": "annual",
+              "start": "2023-01-01"
+            },
+            "scale": 1000000,
+            "scope": "consolidated",
+            "source_id": "sha256:cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401",
+            "status": "provisional",
+            "unresolved_requirements": [
+              "statement_issuer_verification",
+              "applicable_notes"
+            ]
+          },
+          {
+            "applicable_notes": [],
+            "basis": "as_reported_in_filing",
+            "company": "GENERAL DYNAMICS CORPORATION",
+            "comparative": false,
+            "currency": "USD",
+            "evidence_version": "original-revenue-evidence-v1",
+            "fact_id": "fact:719c3f260f03386a13a92078dab413cb65e08ab0c85116b75fca5b338269b3cc",
+            "filing_date": "2025-02-07",
+            "inline_xbrl": {
+              "concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+              "context_id": "c-1",
+              "fact_element_id": "f-57",
+              "unit_id": "usd"
+            },
+            "locators": {
+              "annual_header": {
+                "cell": 2,
+                "character": 848554,
+                "column": 4,
+                "line": 8,
+                "row": 2,
+                "table": 37
+              },
+              "currency_measure": {
+                "character": 4088,
+                "line": 8
+              },
+              "currency_symbol": {
+                "cell": 2,
+                "character": 850728,
+                "column": 4,
+                "line": 8,
+                "row": 5,
+                "table": 37
+              },
+              "inline_context": {
+                "character": 5031,
+                "line": 8
+              },
+              "inline_fact": {
+                "character": 855076,
+                "line": 8
+              },
+              "metric_label": {
+                "cell": 1,
+                "character": 854752,
+                "column": 1,
+                "line": 8,
+                "row": 7,
+                "table": 37
+              },
+              "statement_heading": {
+                "character": 847770,
+                "line": 8
+              },
+              "statement_issuer": {
+                "character": 847375,
+                "line": 8
+              },
+              "table": {
+                "character": 847934,
+                "line": 8,
+                "table": 37
+              },
+              "unit_header": {
+                "cell": 1,
+                "character": 848794,
+                "column": 1,
+                "line": 8,
+                "row": 3,
+                "table": 37
+              },
+              "value": {
+                "cell": 2,
+                "character": 854820,
+                "column": 4,
+                "line": 8,
+                "row": 7,
+                "table": 37
+              },
+              "year_header": {
+                "cell": 2,
+                "character": 849047,
+                "column": 4,
+                "line": 8,
+                "row": 3,
+                "table": 37
+              }
+            },
+            "metric": "reported_consolidated_revenue",
+            "metric_label": "",
+            "normalized_amount": "47716000000",
+            "parent_table_id": "sha256:cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401#table-37",
+            "parser_version": "shared-year-revenue-v1",
+            "raw_amount": "47,716",
+            "reporting_period": {
+              "end": "2024-12-31",
+              "fiscal_year": 2024,
+              "kind": "annual",
+              "start": "2024-01-01"
+            },
+            "scale": 1000000,
+            "scope": "consolidated",
+            "source_id": "sha256:cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401",
+            "status": "provisional",
+            "unresolved_requirements": [
+              "statement_issuer_verification",
+              "applicable_notes"
+            ]
+          }
+        ],
+        "parser_version": "shared-year-revenue-v1",
+        "selected": {
+          "row_id": "table-37/row-7",
+          "table_id": "table-37"
+        },
+        "stop": "verification_gap",
+        "unresolved_requirements": [
+          "statement_issuer_verification",
+          "applicable_notes",
+          "extraction",
+          "comparison_compatibility"
+        ]
+      },
+      "model": {},
+      "model_error": null,
+      "model_input": "{\"stop\": \"verification_gap\", \"diagnostics\": [{\"code\": \"unsupported_notes\", \"message\": \"The applicable filing disclosures could not be established.\"}], \"candidates\": [{\"table\": 37, \"revenue_row\": 7, \"heading\": \"CONSOLIDATED STATEMENT OF EARNINGS\", \"rows\": [[\"c-r1c1 columns 1-1: \", \"c-r1c2 columns 2-2: \", \"c-r1c3 columns 3-3: \", \"c-r1c4 columns 4-4: \", \"c-r1c5 columns 5-5: \", \"c-r1c6 columns 6-6: \", \"c-r1c7 columns 7-7: \", \"c-r1c8 columns 8-8: \", \"c-r1c9 columns 9-9: \", \"c-r1c10 columns 10-10: \", \"c-r1c11 columns 11-11: \", \"c-r1c12 columns 12-12: \", \"c-r1c13 columns 13-13: \", \"c-r1c14 columns 14-14: \", \"c-r1c15 columns 15-15: \", \"c-r1c16 columns 16-16: \", \"c-r1c17 columns 17-17: \", \"c-r1c18 columns 18-18: \"], [\"c-r2c1 columns 1-3: \", \"c-r2c2 columns 4-18: Year Ended December 31\"], [\"c-r3c1 columns 1-3: (Dollars in millions, except per-share amounts)\", \"c-r3c2 columns 4-6: 2024\", \"c-r3c3 columns 7-9: \", \"c-r3c4 columns 10-12: 2023\", \"c-r3c5 columns 13-15: \", \"c-r3c6 columns 16-18: 2022\"], [\"c-r4c1 columns 1-3: Revenue:\", \"c-r4c2 columns 4-6: \", \"c-r4c3 columns 7-9: \", \"c-r4c4 columns 10-12: \", \"c-r4c5 columns 13-15: \", \"c-r4c6 columns 16-18: \"], [\"c-r5c1 columns 1-3: Products\", \"c-r5c2 columns 4-4: $\", \"c-r5c3 columns 5-5: 28,635\", \"c-r5c4 columns 6-6: \", \"c-r5c5 columns 7-9: \", \"c-r5c6 columns 10-10: $\", \"c-r5c7 columns 11-11: 24,595\", \"c-r5c8 columns 12-12: \", \"c-r5c9 columns 13-15: \", \"c-r5c10 columns 16-16: $\", \"c-r5c11 columns 17-17: 23,022\", \"c-r5c12 columns 18-18: \"], [\"c-r6c1 columns 1-3: Services\", \"c-r6c2 columns 4-5: 19,081\", \"c-r6c3 columns 6-6: \", \"c-r6c4 columns 7-9: \", \"c-r6c5 columns 10-11: 17,677\", \"c-r6c6 columns 12-12: \", \"c-r6c7 columns 13-15: \", \"c-r6c8 columns 16-17: 16,385\", \"c-r6c9 columns 18-18: \"], [\"c-r7c1 columns 1-3: \", \"c-r7c2 columns 4-5: 47,716\", \"c-r7c3 columns 6-6: \", \"c-r7c4 columns 7-9: \", \"c-r7c5 columns 10-11: 42,272\", \"c-r7c6 columns 12-12: \", \"c-r7c7 columns 13-15: \", \"c-r7c8 columns 16-17: 39,407\", \"c-r7c9 columns 18-18: \"]]}], \"reviewed_examples\": []}",
+      "model_status": "proposed",
+      "ordinary_extraction": {
+        "diagnostics": [
+          {
+            "code": "unsupported_layout",
+            "message": "Expected one total revenue row in the consolidated statement."
+          }
+        ],
+        "facts": [],
+        "unresolved_requirements": [
+          "extraction",
+          "comparison_compatibility"
+        ]
+      },
+      "original_sha256": "cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401",
+      "proposal": "{\"table\": 37, \"row\": 7, \"cells\": [[2024, 3]]}",
+      "retry": {
+        "locators": null,
+        "result": {
+          "diagnostics": [
+            {
+              "code": "invalid_locator",
+              "message": "A proposed cell conflicts with the target's original fiscal column or inline fact."
+            }
+          ],
+          "observations": [],
+          "selected": null,
+          "stop": "invalid_locator",
+          "unresolved_requirements": [
+            "invalid_locator"
+          ]
+        },
+        "validation": "rejected"
+      },
+      "source_id": "sha256:cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401",
+      "version": 2
+    },
+    "original": {
+      "baseline": {
+        "candidates": [
+          {
+            "row_id": "table-37/row-7",
+            "table_id": "table-37"
+          }
+        ],
+        "diagnostics": [
+          {
+            "code": "unsupported_notes",
+            "message": "The applicable filing disclosures could not be established."
+          }
+        ],
+        "evidence_version": "original-revenue-evidence-v1",
+        "observations": [
+          {
+            "applicable_notes": [],
+            "basis": "as_reported_in_filing",
+            "company": "GENERAL DYNAMICS CORPORATION",
+            "comparative": true,
+            "currency": "USD",
+            "evidence_version": "original-revenue-evidence-v1",
+            "fact_id": "fact:1518dab227c4ba7a976906b869e381353708b3869fdd19ed24e34fe9637d8404",
+            "filing_date": "2025-02-07",
+            "inline_xbrl": {
+              "concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+              "context_id": "c-11",
+              "fact_element_id": "f-59",
+              "unit_id": "usd"
+            },
+            "locators": {
+              "annual_header": {
+                "cell": 2,
+                "character": 848554,
+                "column": 4,
+                "line": 8,
+                "row": 2,
+                "table": 37
+              },
+              "currency_measure": {
+                "character": 4088,
+                "line": 8
+              },
+              "currency_symbol": {
+                "cell": 10,
+                "character": 852233,
+                "column": 16,
+                "line": 8,
+                "row": 5,
+                "table": 37
+              },
+              "inline_context": {
+                "character": 8388,
+                "line": 8
+              },
+              "inline_fact": {
+                "character": 856342,
+                "line": 8
+              },
+              "metric_label": {
+                "cell": 1,
+                "character": 854752,
+                "column": 1,
+                "line": 8,
+                "row": 7,
+                "table": 37
+              },
+              "statement_heading": {
+                "character": 847770,
+                "line": 8
+              },
+              "statement_issuer": {
+                "character": 847375,
+                "line": 8
+              },
+              "table": {
+                "character": 847934,
+                "line": 8,
+                "table": 37
+              },
+              "unit_header": {
+                "cell": 1,
+                "character": 848794,
+                "column": 1,
+                "line": 8,
+                "row": 3,
+                "table": 37
+              },
+              "value": {
+                "cell": 8,
+                "character": 856111,
+                "column": 16,
+                "line": 8,
+                "row": 7,
+                "table": 37
+              },
+              "year_header": {
+                "cell": 6,
+                "character": 849649,
+                "column": 16,
+                "line": 8,
+                "row": 3,
+                "table": 37
+              }
+            },
+            "metric": "reported_consolidated_revenue",
+            "metric_label": "",
+            "normalized_amount": "39407000000",
+            "parent_table_id": "sha256:cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401#table-37",
+            "parser_version": "shared-year-revenue-v1",
+            "raw_amount": "39,407",
+            "reporting_period": {
+              "end": "2022-12-31",
+              "fiscal_year": 2022,
+              "kind": "annual",
+              "start": "2022-01-01"
+            },
+            "scale": 1000000,
+            "scope": "consolidated",
+            "source_id": "sha256:cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401",
+            "status": "provisional",
+            "unresolved_requirements": [
+              "statement_issuer_verification",
+              "applicable_notes"
+            ]
+          },
+          {
+            "applicable_notes": [],
+            "basis": "as_reported_in_filing",
+            "company": "GENERAL DYNAMICS CORPORATION",
+            "comparative": true,
+            "currency": "USD",
+            "evidence_version": "original-revenue-evidence-v1",
+            "fact_id": "fact:62b443aa3c05bf9a134df9de26d12fd27b3f4f87397e70b8d18331134d46c86d",
+            "filing_date": "2025-02-07",
+            "inline_xbrl": {
+              "concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+              "context_id": "c-10",
+              "fact_element_id": "f-58",
+              "unit_id": "usd"
+            },
+            "locators": {
+              "annual_header": {
+                "cell": 2,
+                "character": 848554,
+                "column": 4,
+                "line": 8,
+                "row": 2,
+                "table": 37
+              },
+              "currency_measure": {
+                "character": 4088,
+                "line": 8
+              },
+              "currency_symbol": {
+                "cell": 6,
+                "character": 851518,
+                "column": 10,
+                "line": 8,
+                "row": 5,
+                "table": 37
+              },
+              "inline_context": {
+                "character": 8124,
+                "line": 8
+              },
+              "inline_fact": {
+                "character": 855721,
+                "line": 8
+              },
+              "metric_label": {
+                "cell": 1,
+                "character": 854752,
+                "column": 1,
+                "line": 8,
+                "row": 7,
+                "table": 37
+              },
+              "statement_heading": {
+                "character": 847770,
+                "line": 8
+              },
+              "statement_issuer": {
+                "character": 847375,
+                "line": 8
+              },
+              "table": {
+                "character": 847934,
+                "line": 8,
+                "table": 37
+              },
+              "unit_header": {
+                "cell": 1,
+                "character": 848794,
+                "column": 1,
+                "line": 8,
+                "row": 3,
+                "table": 37
+              },
+              "value": {
+                "cell": 5,
+                "character": 855490,
+                "column": 10,
+                "line": 8,
+                "row": 7,
+                "table": 37
+              },
+              "year_header": {
+                "cell": 4,
+                "character": 849348,
+                "column": 10,
+                "line": 8,
+                "row": 3,
+                "table": 37
+              }
+            },
+            "metric": "reported_consolidated_revenue",
+            "metric_label": "",
+            "normalized_amount": "42272000000",
+            "parent_table_id": "sha256:cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401#table-37",
+            "parser_version": "shared-year-revenue-v1",
+            "raw_amount": "42,272",
+            "reporting_period": {
+              "end": "2023-12-31",
+              "fiscal_year": 2023,
+              "kind": "annual",
+              "start": "2023-01-01"
+            },
+            "scale": 1000000,
+            "scope": "consolidated",
+            "source_id": "sha256:cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401",
+            "status": "provisional",
+            "unresolved_requirements": [
+              "statement_issuer_verification",
+              "applicable_notes"
+            ]
+          },
+          {
+            "applicable_notes": [],
+            "basis": "as_reported_in_filing",
+            "company": "GENERAL DYNAMICS CORPORATION",
+            "comparative": false,
+            "currency": "USD",
+            "evidence_version": "original-revenue-evidence-v1",
+            "fact_id": "fact:719c3f260f03386a13a92078dab413cb65e08ab0c85116b75fca5b338269b3cc",
+            "filing_date": "2025-02-07",
+            "inline_xbrl": {
+              "concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+              "context_id": "c-1",
+              "fact_element_id": "f-57",
+              "unit_id": "usd"
+            },
+            "locators": {
+              "annual_header": {
+                "cell": 2,
+                "character": 848554,
+                "column": 4,
+                "line": 8,
+                "row": 2,
+                "table": 37
+              },
+              "currency_measure": {
+                "character": 4088,
+                "line": 8
+              },
+              "currency_symbol": {
+                "cell": 2,
+                "character": 850728,
+                "column": 4,
+                "line": 8,
+                "row": 5,
+                "table": 37
+              },
+              "inline_context": {
+                "character": 5031,
+                "line": 8
+              },
+              "inline_fact": {
+                "character": 855076,
+                "line": 8
+              },
+              "metric_label": {
+                "cell": 1,
+                "character": 854752,
+                "column": 1,
+                "line": 8,
+                "row": 7,
+                "table": 37
+              },
+              "statement_heading": {
+                "character": 847770,
+                "line": 8
+              },
+              "statement_issuer": {
+                "character": 847375,
+                "line": 8
+              },
+              "table": {
+                "character": 847934,
+                "line": 8,
+                "table": 37
+              },
+              "unit_header": {
+                "cell": 1,
+                "character": 848794,
+                "column": 1,
+                "line": 8,
+                "row": 3,
+                "table": 37
+              },
+              "value": {
+                "cell": 2,
+                "character": 854820,
+                "column": 4,
+                "line": 8,
+                "row": 7,
+                "table": 37
+              },
+              "year_header": {
+                "cell": 2,
+                "character": 849047,
+                "column": 4,
+                "line": 8,
+                "row": 3,
+                "table": 37
+              }
+            },
+            "metric": "reported_consolidated_revenue",
+            "metric_label": "",
+            "normalized_amount": "47716000000",
+            "parent_table_id": "sha256:cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401#table-37",
+            "parser_version": "shared-year-revenue-v1",
+            "raw_amount": "47,716",
+            "reporting_period": {
+              "end": "2024-12-31",
+              "fiscal_year": 2024,
+              "kind": "annual",
+              "start": "2024-01-01"
+            },
+            "scale": 1000000,
+            "scope": "consolidated",
+            "source_id": "sha256:cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401",
+            "status": "provisional",
+            "unresolved_requirements": [
+              "statement_issuer_verification",
+              "applicable_notes"
+            ]
+          }
+        ],
+        "parser_version": "shared-year-revenue-v1",
+        "selected": {
+          "row_id": "table-37/row-7",
+          "table_id": "table-37"
+        },
+        "stop": "verification_gap",
+        "unresolved_requirements": [
+          "statement_issuer_verification",
+          "applicable_notes",
+          "extraction",
+          "comparison_compatibility"
+        ]
+      },
+      "model": {},
+      "model_error": null,
+      "model_input": "{\"stop\": \"verification_gap\", \"diagnostics\": [{\"code\": \"unsupported_notes\", \"message\": \"The applicable filing disclosures could not be established.\"}], \"candidates\": [{\"table\": 37, \"revenue_row\": 7, \"heading\": \"CONSOLIDATED STATEMENT OF EARNINGS\", \"rows\": [[\"c-r1c1 columns 1-1: \", \"c-r1c2 columns 2-2: \", \"c-r1c3 columns 3-3: \", \"c-r1c4 columns 4-4: \", \"c-r1c5 columns 5-5: \", \"c-r1c6 columns 6-6: \", \"c-r1c7 columns 7-7: \", \"c-r1c8 columns 8-8: \", \"c-r1c9 columns 9-9: \", \"c-r1c10 columns 10-10: \", \"c-r1c11 columns 11-11: \", \"c-r1c12 columns 12-12: \", \"c-r1c13 columns 13-13: \", \"c-r1c14 columns 14-14: \", \"c-r1c15 columns 15-15: \", \"c-r1c16 columns 16-16: \", \"c-r1c17 columns 17-17: \", \"c-r1c18 columns 18-18: \"], [\"c-r2c1 columns 1-3: \", \"c-r2c2 columns 4-18: Year Ended December 31\"], [\"c-r3c1 columns 1-3: (Dollars in millions, except per-share amounts)\", \"c-r3c2 columns 4-6: 2024\", \"c-r3c3 columns 7-9: \", \"c-r3c4 columns 10-12: 2023\", \"c-r3c5 columns 13-15: \", \"c-r3c6 columns 16-18: 2022\"], [\"c-r4c1 columns 1-3: Revenue:\", \"c-r4c2 columns 4-6: \", \"c-r4c3 columns 7-9: \", \"c-r4c4 columns 10-12: \", \"c-r4c5 columns 13-15: \", \"c-r4c6 columns 16-18: \"], [\"c-r5c1 columns 1-3: Products\", \"c-r5c2 columns 4-4: $\", \"c-r5c3 columns 5-5: 28,635\", \"c-r5c4 columns 6-6: \", \"c-r5c5 columns 7-9: \", \"c-r5c6 columns 10-10: $\", \"c-r5c7 columns 11-11: 24,595\", \"c-r5c8 columns 12-12: \", \"c-r5c9 columns 13-15: \", \"c-r5c10 columns 16-16: $\", \"c-r5c11 columns 17-17: 23,022\", \"c-r5c12 columns 18-18: \"], [\"c-r6c1 columns 1-3: Services\", \"c-r6c2 columns 4-5: 19,081\", \"c-r6c3 columns 6-6: \", \"c-r6c4 columns 7-9: \", \"c-r6c5 columns 10-11: 17,677\", \"c-r6c6 columns 12-12: \", \"c-r6c7 columns 13-15: \", \"c-r6c8 columns 16-17: 16,385\", \"c-r6c9 columns 18-18: \"], [\"c-r7c1 columns 1-3: \", \"c-r7c2 columns 4-5: 47,716\", \"c-r7c3 columns 6-6: \", \"c-r7c4 columns 7-9: \", \"c-r7c5 columns 10-11: 42,272\", \"c-r7c6 columns 12-12: \", \"c-r7c7 columns 13-15: \", \"c-r7c8 columns 16-17: 39,407\", \"c-r7c9 columns 18-18: \"]]}], \"reviewed_examples\": []}",
+      "model_status": "proposed",
+      "ordinary_extraction": {
+        "diagnostics": [
+          {
+            "code": "unsupported_layout",
+            "message": "Expected one total revenue row in the consolidated statement."
+          }
+        ],
+        "facts": [],
+        "unresolved_requirements": [
+          "extraction",
+          "comparison_compatibility"
+        ]
+      },
+      "original_sha256": "cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401",
+      "proposal": "{\"table\": 37, \"row\": 7, \"cells\": [[2024, 2]]}",
+      "retry": {
+        "locators": {
+          "2022": {
+            "cell": 8,
+            "character": 856111,
+            "column": 16,
+            "line": 8,
+            "row": 7,
+            "table": 37
+          },
+          "2023": {
+            "cell": 5,
+            "character": 855490,
+            "column": 10,
+            "line": 8,
+            "row": 7,
+            "table": 37
+          },
+          "2024": {
+            "cell": 2,
+            "character": 854820,
+            "column": 4,
+            "line": 8,
+            "row": 7,
+            "table": 37
+          }
+        },
+        "result": {
+          "diagnostics": [
+            {
+              "code": "unsupported_notes",
+              "message": "The applicable filing disclosures could not be established."
+            }
+          ],
+          "evidence_version": "original-revenue-evidence-v1",
+          "observations": [
+            {
+              "applicable_notes": [],
+              "basis": "as_reported_in_filing",
+              "company": "GENERAL DYNAMICS CORPORATION",
+              "comparative": true,
+              "currency": "USD",
+              "evidence_version": "original-revenue-evidence-v1",
+              "fact_id": "fact:1518dab227c4ba7a976906b869e381353708b3869fdd19ed24e34fe9637d8404",
+              "filing_date": "2025-02-07",
+              "inline_xbrl": {
+                "concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+                "context_id": "c-11",
+                "fact_element_id": "f-59",
+                "unit_id": "usd"
+              },
+              "locators": {
+                "annual_header": {
+                  "cell": 2,
+                  "character": 848554,
+                  "column": 4,
+                  "line": 8,
+                  "row": 2,
+                  "table": 37
+                },
+                "currency_measure": {
+                  "character": 4088,
+                  "line": 8
+                },
+                "currency_symbol": {
+                  "cell": 10,
+                  "character": 852233,
+                  "column": 16,
+                  "line": 8,
+                  "row": 5,
+                  "table": 37
+                },
+                "inline_context": {
+                  "character": 8388,
+                  "line": 8
+                },
+                "inline_fact": {
+                  "character": 856342,
+                  "line": 8
+                },
+                "metric_label": {
+                  "cell": 1,
+                  "character": 854752,
+                  "column": 1,
+                  "line": 8,
+                  "row": 7,
+                  "table": 37
+                },
+                "statement_heading": {
+                  "character": 847770,
+                  "line": 8
+                },
+                "statement_issuer": {
+                  "character": 847375,
+                  "line": 8
+                },
+                "table": {
+                  "character": 847934,
+                  "line": 8,
+                  "table": 37
+                },
+                "unit_header": {
+                  "cell": 1,
+                  "character": 848794,
+                  "column": 1,
+                  "line": 8,
+                  "row": 3,
+                  "table": 37
+                },
+                "value": {
+                  "cell": 8,
+                  "character": 856111,
+                  "column": 16,
+                  "line": 8,
+                  "row": 7,
+                  "table": 37
+                },
+                "year_header": {
+                  "cell": 6,
+                  "character": 849649,
+                  "column": 16,
+                  "line": 8,
+                  "row": 3,
+                  "table": 37
+                }
+              },
+              "metric": "reported_consolidated_revenue",
+              "metric_label": "",
+              "normalized_amount": "39407000000",
+              "parent_table_id": "sha256:cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401#table-37",
+              "parser_version": "shared-year-revenue-v1",
+              "raw_amount": "39,407",
+              "reporting_period": {
+                "end": "2022-12-31",
+                "fiscal_year": 2022,
+                "kind": "annual",
+                "start": "2022-01-01"
+              },
+              "scale": 1000000,
+              "scope": "consolidated",
+              "source_id": "sha256:cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401",
+              "status": "provisional",
+              "unresolved_requirements": [
+                "statement_issuer_verification",
+                "applicable_notes"
+              ]
+            },
+            {
+              "applicable_notes": [],
+              "basis": "as_reported_in_filing",
+              "company": "GENERAL DYNAMICS CORPORATION",
+              "comparative": true,
+              "currency": "USD",
+              "evidence_version": "original-revenue-evidence-v1",
+              "fact_id": "fact:62b443aa3c05bf9a134df9de26d12fd27b3f4f87397e70b8d18331134d46c86d",
+              "filing_date": "2025-02-07",
+              "inline_xbrl": {
+                "concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+                "context_id": "c-10",
+                "fact_element_id": "f-58",
+                "unit_id": "usd"
+              },
+              "locators": {
+                "annual_header": {
+                  "cell": 2,
+                  "character": 848554,
+                  "column": 4,
+                  "line": 8,
+                  "row": 2,
+                  "table": 37
+                },
+                "currency_measure": {
+                  "character": 4088,
+                  "line": 8
+                },
+                "currency_symbol": {
+                  "cell": 6,
+                  "character": 851518,
+                  "column": 10,
+                  "line": 8,
+                  "row": 5,
+                  "table": 37
+                },
+                "inline_context": {
+                  "character": 8124,
+                  "line": 8
+                },
+                "inline_fact": {
+                  "character": 855721,
+                  "line": 8
+                },
+                "metric_label": {
+                  "cell": 1,
+                  "character": 854752,
+                  "column": 1,
+                  "line": 8,
+                  "row": 7,
+                  "table": 37
+                },
+                "statement_heading": {
+                  "character": 847770,
+                  "line": 8
+                },
+                "statement_issuer": {
+                  "character": 847375,
+                  "line": 8
+                },
+                "table": {
+                  "character": 847934,
+                  "line": 8,
+                  "table": 37
+                },
+                "unit_header": {
+                  "cell": 1,
+                  "character": 848794,
+                  "column": 1,
+                  "line": 8,
+                  "row": 3,
+                  "table": 37
+                },
+                "value": {
+                  "cell": 5,
+                  "character": 855490,
+                  "column": 10,
+                  "line": 8,
+                  "row": 7,
+                  "table": 37
+                },
+                "year_header": {
+                  "cell": 4,
+                  "character": 849348,
+                  "column": 10,
+                  "line": 8,
+                  "row": 3,
+                  "table": 37
+                }
+              },
+              "metric": "reported_consolidated_revenue",
+              "metric_label": "",
+              "normalized_amount": "42272000000",
+              "parent_table_id": "sha256:cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401#table-37",
+              "parser_version": "shared-year-revenue-v1",
+              "raw_amount": "42,272",
+              "reporting_period": {
+                "end": "2023-12-31",
+                "fiscal_year": 2023,
+                "kind": "annual",
+                "start": "2023-01-01"
+              },
+              "scale": 1000000,
+              "scope": "consolidated",
+              "source_id": "sha256:cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401",
+              "status": "provisional",
+              "unresolved_requirements": [
+                "statement_issuer_verification",
+                "applicable_notes"
+              ]
+            },
+            {
+              "applicable_notes": [],
+              "basis": "as_reported_in_filing",
+              "company": "GENERAL DYNAMICS CORPORATION",
+              "comparative": false,
+              "currency": "USD",
+              "evidence_version": "original-revenue-evidence-v1",
+              "fact_id": "fact:719c3f260f03386a13a92078dab413cb65e08ab0c85116b75fca5b338269b3cc",
+              "filing_date": "2025-02-07",
+              "inline_xbrl": {
+                "concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+                "context_id": "c-1",
+                "fact_element_id": "f-57",
+                "unit_id": "usd"
+              },
+              "locators": {
+                "annual_header": {
+                  "cell": 2,
+                  "character": 848554,
+                  "column": 4,
+                  "line": 8,
+                  "row": 2,
+                  "table": 37
+                },
+                "currency_measure": {
+                  "character": 4088,
+                  "line": 8
+                },
+                "currency_symbol": {
+                  "cell": 2,
+                  "character": 850728,
+                  "column": 4,
+                  "line": 8,
+                  "row": 5,
+                  "table": 37
+                },
+                "inline_context": {
+                  "character": 5031,
+                  "line": 8
+                },
+                "inline_fact": {
+                  "character": 855076,
+                  "line": 8
+                },
+                "metric_label": {
+                  "cell": 1,
+                  "character": 854752,
+                  "column": 1,
+                  "line": 8,
+                  "row": 7,
+                  "table": 37
+                },
+                "statement_heading": {
+                  "character": 847770,
+                  "line": 8
+                },
+                "statement_issuer": {
+                  "character": 847375,
+                  "line": 8
+                },
+                "table": {
+                  "character": 847934,
+                  "line": 8,
+                  "table": 37
+                },
+                "unit_header": {
+                  "cell": 1,
+                  "character": 848794,
+                  "column": 1,
+                  "line": 8,
+                  "row": 3,
+                  "table": 37
+                },
+                "value": {
+                  "cell": 2,
+                  "character": 854820,
+                  "column": 4,
+                  "line": 8,
+                  "row": 7,
+                  "table": 37
+                },
+                "year_header": {
+                  "cell": 2,
+                  "character": 849047,
+                  "column": 4,
+                  "line": 8,
+                  "row": 3,
+                  "table": 37
+                }
+              },
+              "metric": "reported_consolidated_revenue",
+              "metric_label": "",
+              "normalized_amount": "47716000000",
+              "parent_table_id": "sha256:cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401#table-37",
+              "parser_version": "shared-year-revenue-v1",
+              "raw_amount": "47,716",
+              "reporting_period": {
+                "end": "2024-12-31",
+                "fiscal_year": 2024,
+                "kind": "annual",
+                "start": "2024-01-01"
+              },
+              "scale": 1000000,
+              "scope": "consolidated",
+              "source_id": "sha256:cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401",
+              "status": "provisional",
+              "unresolved_requirements": [
+                "statement_issuer_verification",
+                "applicable_notes"
+              ]
+            }
+          ],
+          "parser_version": "shared-year-revenue-v1",
+          "selected": {
+            "row_id": "table-37/row-7",
+            "table_id": "table-37"
+          },
+          "stop": "verification_gap",
+          "unresolved_requirements": [
+            "statement_issuer_verification",
+            "applicable_notes",
+            "extraction",
+            "comparison_compatibility"
+          ]
+        },
+        "validation": "accepted"
+      },
+      "source_id": "sha256:cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401",
+      "version": 2
+    }
+  },
+  "drafts": {
+    "coder": {
+      "buggy_regression_exit": 1,
+      "current_regression_exit": 1,
+      "detects_missing_fy2024": true,
+      "draft_diff_sha256": "50a48782bb6b36d18ec999ec187dd502e86fde6c3954fb77aed6ce5715c50984",
+      "original_locator_matches": true,
+      "reference_mismatches": {
+        "amount": {
+          "draft": "47716000",
+          "reference": "47716000000"
+        },
+        "scale": {
+          "draft": 6,
+          "reference": 1000000
+        }
+      },
+      "run_sha256": "654859bd40f3c87ffb7a0a3d07d60f86982a3027951b0405acf9000f5b30bf6a"
+    },
+    "qwen3": {
+      "buggy_regression_exit": 1,
+      "current_regression_exit": 1,
+      "detects_missing_fy2024": true,
+      "draft_diff_sha256": "7bd3cf87d41b1c4c76bb90cae9fe7fb22a31e778087c79e595058dff9ff1618e",
+      "original_locator_matches": true,
+      "reference_mismatches": {
+        "scale": {
+          "draft": 6,
+          "reference": 1000000
+        }
+      },
+      "run_sha256": "615fbbe86f1c62ad2221e0744bca70263a95fa35d0c3641de6e2b09bd240949e"
+    }
+  }
+}

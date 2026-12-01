@@ -1,5 +1,12 @@
 # Project status
 
+Issue #86 recovered General Dynamics FY2024 at the original physical cell.
+The corroborated mapping remains provisional. The local maintenance
+comparison selected Qwen3 14B for drafting. On 11 other issuer families,
+reviewed guidance reached two filings and yielded the same 21 exact
+annual mappings as the control, with zero verified facts in either arm.
+[Maintenance and transfer replay](../artifacts/phase06/REVIEWED_EXTRACTION_PILOT.md)
+
 Issue #84 verified Buckle's FY2022 to FY2023 and FY2023 to FY2024 reported
 consolidated net sales growth offline. Both equal-length requests abstain
 with the original fiscal calendar and verified companion amounts.
