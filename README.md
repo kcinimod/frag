@@ -546,6 +546,22 @@ if ((Get-FileHash $replay).Hash -ne (Get-FileHash artifacts/phase06/autodesk-not
 
 [Original filing review and case results](artifacts/phase06/AUTODESK_NOTES_TRACE.md)
 
+### Hilton, Lockheed Martin, and Republic Services applicable-note replay
+
+Run this socket-blocked replay from the repository root in Windows PowerShell.
+
+```powershell
+New-Item -ItemType Directory -Force build | Out-Null
+$crossIssuer = "build/cross-issuer-notes-$([guid]::NewGuid().ToString('N')).json.gz"
+.venv/Scripts/python.exe artifacts/phase06/cross_issuer_notes_replay.py $crossIssuer
+if ($LASTEXITCODE -ne 0) { throw 'Cross-issuer replay failed.' }
+if ((Get-FileHash $crossIssuer).Hash -ne (Get-FileHash artifacts/phase06/cross-issuer-notes-trace.json.gz).Hash) {
+    throw 'Cross-issuer replay differs from the published record.'
+}
+```
+
+[Filing reviews and four-issuer audit](artifacts/phase06/CROSS_ISSUER_NOTES_AUDIT.md)
+
 ## Phase 6 fresh revenue lookup replay
 
 Run from the repository root in Windows PowerShell with the locked project

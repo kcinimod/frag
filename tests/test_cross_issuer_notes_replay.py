@@ -16,6 +16,11 @@ def test_cross_issuer_replay_matches_original_cells_and_withholds_answers(tmp_pa
         "RSG": [("16,032", "f-138"), ("14,965", "f-139"), ("13,511", "f-140")],
     }
     assert replay["filings"].keys() == reviewed.keys()
+    lmt_policy_check = replay["filings"]["LMT"]["note_discovery"][1]
+    assert lmt_policy_check["basis_gaps"] == []
+    assert lmt_policy_check["end"]["text"].endswith("Earnings Per Share")
+    assert lmt_policy_check["consolidation"] is None
+    assert lmt_policy_check["revenue"] is None
     sections = {"HLT": [1, 0], "LMT": [1, 1], "RSG": [0, 0]}
     for ticker, cells in reviewed.items():
         filing = replay["filings"][ticker]

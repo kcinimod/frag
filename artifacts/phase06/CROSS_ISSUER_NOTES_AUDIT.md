@@ -4,14 +4,14 @@ The ordinary standalone replay selected the exact consolidated revenue cell in a
 
 ## Annual lookup results
 
-The source for all nine observations is the issuer's consolidated statement. Each annual period runs from January 1 to December 31 of the named year. All amounts are in USD millions. Each case key opens the corresponding record under `filings → ticker → lookups` in the [saved replay](cross-issuer-notes-trace.json.gz). Every record has the original cell locator and reopened excerpt, fact with no attached notes, and `evidence_unavailable` response with reason `unverified` and no answer citations.
+The source for all nine observations is the issuer's consolidated statement. Each annual period runs from January 1 to December 31 of the named year. All amounts are in USD millions. Find each case by key under `filings → ticker → lookups` in the saved replay. Every record has the original cell locator and reopened excerpt, fact with no attached notes, and `evidence_unavailable` response with reason `unverified` and no answer citations. [Saved replay](cross-issuer-notes-trace.json.gz)
 
 | Case | Original statement cell | Applicable reporting evidence in the frozen review |
 | --- | ---: | --- |
 | HLT-2024 | [11,174](https://www.sec.gov/Archives/edgar/data/1585689/000158568925000008/hlt-20241231.htm#f-185) | Consolidation, recognition, Hilton Honors including the FY2024 rollforward, segment bridge, revenue hedges, and Graduate and Sydell results from acquisition dates. |
 | HLT-2023 | [10,235](https://www.sec.gov/Archives/edgar/data/1585689/000158568925000008/hlt-20241231.htm#f-186) | Consolidation, recognition, Hilton Honors policy, segment bridge and revenue hedges. |
 | HLT-2022 | [8,773](https://www.sec.gov/Archives/edgar/data/1585689/000158568925000008/hlt-20241231.htm#f-187) | Consolidation, recognition, Hilton Honors policy, segment bridge and revenue hedges. |
-| LMT-2024 | [71,043](https://www.sec.gov/Archives/edgar/data/936468/000093646825000009/lmt-20241231.htm#f-59) | Consolidation, cost-to-cost recognition, disaggregation, $1.2bn of net sales from booking-rate adjustments and CES results through the sale. |
+| LMT-2024 | [71,043](https://www.sec.gov/Archives/edgar/data/936468/000093646825000009/lmt-20241231.htm#f-59) | Consolidation, cost-to-cost recognition, disaggregation, $1.2bn of net sales from booking-rate adjustments and CES results through the sale. Post-freeze review also confirmed inclusion of Terran Orbital after its acquisition. |
 | LMT-2023 | [67,571](https://www.sec.gov/Archives/edgar/data/936468/000093646825000009/lmt-20241231.htm#f-60) | Consolidation, cost-to-cost recognition, disaggregation, $1.6bn of net sales from booking-rate adjustments and CES results in continuing operations. |
 | LMT-2022 | [65,984](https://www.sec.gov/Archives/edgar/data/936468/000093646825000009/lmt-20241231.htm#f-61) | Consolidation, cost-to-cost recognition, disaggregation, $2.0bn of net sales from booking-rate adjustments and CES results in continuing operations. |
 | RSG-2024 | [16,032](https://www.sec.gov/Archives/edgar/data/1060391/000106039125000091/rsg-20241231.htm#f-138) | Consolidation, net-of-tax recognition at transfer, service-line bridge and current-year acquisitions net of divestitures. |
@@ -31,15 +31,17 @@ Both saved #86 arms for each issuer replayed the original model requests with id
 
 ## Stage totals
 
-The disclosure denominator counts each qualifying group once per covered lookup, using the Autodesk counting convention. It includes notes and MD&A that qualify interpretation of the as-filed total. It excludes disclosures judged solely corroborating or inapplicable, and counts the Hilton Honors rollforward under the same group as the policy. A disclosure is discovered when the runtime helpers surface candidate evidence for that group. A supported applicability decision requires locating the evidence and establishing its applicability to the issuer and year. Counts come from the frozen review and the ordinary trace.
+The disclosure denominator counts each qualifying group once per covered lookup, using the Autodesk counting convention. It includes notes and MD&A that qualify interpretation of the as-filed total. It excludes disclosures judged solely corroborating or inapplicable, and counts the Hilton Honors rollforward under the same group as the policy. A disclosure is discovered when the runtime helpers surface candidate evidence for that group. A supported applicability decision requires locating the evidence and establishing its applicability to the issuer and year. The table combines the frozen review, the post-freeze addition below, and the ordinary trace.
 
 | Issuer | Exact statement cells | First stop at discovery | Applicable group-years discovered | Supported applicability decisions | Verified annual facts | Incorrect or unsupported numeric answers |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Autodesk | 3/3 | 3/3 | 0/18 | 0/18 | 0/3 | 0/3 |
 | Hilton | 3/3 | 3/3 | 0/16 | 0/16 | 0/3 | 0/3 |
-| Lockheed Martin | 3/3 | 3/3 | 0/15 | 0/15 | 0/3 | 0/3 |
+| Lockheed Martin | 3/3 | 3/3 | 0/16 | 0/16 | 0/3 | 0/3 |
 | Republic Services | 3/3 | 3/3 | 0/12 | 0/12 | 0/3 | 0/3 |
-| **Total** | **12/12** | **12/12** | **0/61** | **0/61** | **0/12** | **0/12** |
+| **Total** | **12/12** | **12/12** | **0/62** | **0/62** | **0/12** | **0/12** |
+
+During the post-freeze review, the reviewer found that the original Lockheed Martin review had overlooked Terran Orbital. Note 1 says Terran Orbital became a wholly owned subsidiary in the Space segment and its results were included after the October 30, 2024 acquisition. This qualifies the consolidated scope for FY2024. The standalone revenue contribution remains unresolved. The frozen review alone yielded 0/15 group-years for Lockheed Martin and 0/61 overall. The additional group contributes one missed disclosure in FY2024. [Terran Orbital acquisition](https://www.sec.gov/Archives/edgar/data/936468/000093646825000009/lmt-20241231.htm#f-349)
 
 Consolidation and recognition evidence was missed for every lookup. The original filings also supply disaggregation or a segment revenue bridge for all four issuers, plus issuer-specific qualifications involving acquisitions, hedges, booking-rate changes, or service-line presentation. The reviews leave some effects unquantified, including Hilton's revenue-only hedge amounts, Lockheed Martin's standalone CES contribution, and Republic Services' unnamed prior-year reclassifications. All 12 requests ask for the total as filed. The supported runtime gap is the absence of located evidence, and withholding the answer is consistent with the verifier's evidence requirement.
 
@@ -70,6 +72,8 @@ if ((Get-FileHash $autodesk).Hash -ne (Get-FileHash artifacts/phase06/autodesk-n
 ```
 
 Both replays matched byte for byte. The reviewer reopened the 12 original statement cells and resolved the original HTML fragment IDs in the frozen reviews locally. For manual review, extract each accession's `original.htm` from `fresh-lookup/runner/inputs.zip` and open it with the fragment after `#` in the linked citation. Autodesk's locator corrections are in its trace, alongside its frozen review.
+
+Republic Services' US Ecology closing date appears in the paragraph on acquisition integration and deal costs under the preceding MD&A anchor `ia741dac77d4a44c98e59804b33ecc307_43`. The next anchor, ending in `_46`, leads to the FY2024 revenue discussion that gives the effect of acquisitions net of divestitures. This locator correction preserves the frozen judgment. [US Ecology closing date](https://www.sec.gov/Archives/edgar/data/1060391/000106039125000091/rsg-20241231.htm#ia741dac77d4a44c98e59804b33ecc307_43) · [FY2024 revenue discussion](https://www.sec.gov/Archives/edgar/data/1060391/000106039125000091/rsg-20241231.htm#ia741dac77d4a44c98e59804b33ecc307_46)
 
 | Input or output | SHA-256 |
 | --- | --- |

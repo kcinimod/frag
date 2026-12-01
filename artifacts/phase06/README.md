@@ -28,6 +28,8 @@
 
 [Issue #88 Autodesk applicable-note findings and offline replay](AUTODESK_NOTES_TRACE.md)
 
+[Issue #89 cross-issuer applicable-note audit and offline replay](CROSS_ISSUER_NOTES_AUDIT.md)
+
 ## Reproduce the rules-alone extraction baseline on Windows
 
 Run from the repository root with the project Python environment and the
