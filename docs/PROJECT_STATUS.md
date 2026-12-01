@@ -423,3 +423,8 @@ Phase 2 calculator and its offline results.
   or unsupported numeric answers. The full offline replay matched byte
   for byte and the #64 checkpoint missed.
   [Fresh lookup evaluation](../artifacts/phase06/FRESH_LOOKUP_HOLDOUT.md)
+
+- Issue #89 traces applicable notes across four opened issuers. All 12
+  annual lookups matched the original statement cells and stopped at
+  disclosure discovery. Both offline traces matched their saved records.
+  [Cross-issuer audit](../artifacts/phase06/CROSS_ISSUER_NOTES_AUDIT.md)

@@ -690,3 +690,10 @@ filing to resolve the physical cells and apply the existing verification
 checks. The paired pilot showed no gain in verified facts or grounded
 abstentions. Keep Qwen3 14B for drafting with maintainer review.
 [Comparison and offline replay](../artifacts/phase06/REVIEWED_EXTRACTION_PILOT.md)
+
+### Test applicable-note discovery first (#89)
+
+The four-issuer trace found an upstream disclosure discovery stop in all 12
+lookups. The next experiment should measure original-span discovery with
+statement selection, applicability checks and verification held fixed.
+[Audit and experiment scope](../artifacts/phase06/CROSS_ISSUER_NOTES_AUDIT.md)

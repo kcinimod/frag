@@ -40,7 +40,9 @@ def filing_inputs() -> tuple[bytes, Record, list[Record]]:
     return original, metadata(filing), questions
 
 
-def trace_selection(inventory: FilingInventory, source: Record) -> tuple[Record, list[Record]]:
+def trace_selection(
+    inventory: FilingInventory, source: Record, *, record_policy_checks: bool = False,
+) -> tuple[Record, list[Record]]:
     """Observe the discovery helpers without substituting notes or changing their results."""
     helpers = {helper.__code__: helper.__name__ for helper in (
         revenue_notes.cross_section_policy_notes, revenue_notes.accounting_policy_notes,
@@ -51,7 +53,7 @@ def trace_selection(inventory: FilingInventory, source: Record) -> tuple[Record,
         if event == "return" and frame.f_code in helpers:
             blocks = frame.f_locals["blocks"]
             sections = frame.f_locals["sections"]
-            discovery.append({
+            check = {
                 "helper": helpers[frame.f_code],
                 "heading_checks": [
                     {"heading": block.text, "locator": block.locator(),
@@ -62,7 +64,22 @@ def trace_selection(inventory: FilingInventory, source: Record) -> tuple[Record,
                 ],
                 "matching_sections": len(sections),
                 "result": result,
-            })
+            }
+            if record_policy_checks:
+                # An absent key means that check was never reached. None for a
+                # heading means the search ran and found no unique match.
+                for key in ("split_title", "cross_referenced", "basis_gaps", "end",
+                            "consolidation", "revenue"):
+                    if key in frame.f_locals:
+                        value = frame.f_locals[key]
+                        if key == "end" and value is not None:
+                            value = {"text": blocks[value].text, "locator": blocks[value].locator()}
+                        if key == "cross_referenced":
+                            value = value is not None
+                        if isinstance(value, set):
+                            value = sorted(value)
+                        check[key] = value
+            discovery.append(check)
 
     previous = sys.getprofile()
     sys.setprofile(observe)
@@ -110,21 +127,20 @@ def standalone_lookups(original: bytes, source: Record, selection: Record, quest
         citation = revenue_cell_citation(fact, "revenue", include_inline_concept=True)
         outcomes[question["case_id"]] = {
             "question": question["question"], "fact": fact, "answer": answer, "planner_requests": requests,
-            "original_cell": {"citation": citation, "excerpt": citation_text(original, ORIGINAL_SHA, citation)},
+            "original_cell": {"citation": citation, "excerpt": citation_text(original, source["source_hash"], citation)},
         }
     return outcomes
 
 
 def saved_repairs(original: bytes, source: Record, questions: list[Record]) -> Record:
     """Replay both #86 arms using the exact recorded responses and verify the saved requests."""
-    history = json.loads(gzip.decompress(hashed_bytes(TRANSFER, TRANSFER_SHA)))["results"][ACCESSION]
+    history = json.loads(gzip.decompress(hashed_bytes(TRANSFER, TRANSFER_SHA)))["results"][source["accession"]]
     repair_source = source | inspect_revenue(original, source)
     replays = {}
     for arm, record in history.items():
         saved = record["repair"]
-        # Neither Autodesk arm retrieved an approved example in #86.
         if json.loads(saved["model_input"])["reviewed_examples"]:
-            raise ValueError(f"The saved Autodesk {arm} request used a reviewed example.")
+            raise ValueError(f"The saved {source['accession']} {arm} request used a reviewed example.")
         replay = run_filing_repair(original, repair_source, saved=saved, selection_examples=())
         model = saved["model"]
         messages = [
@@ -133,7 +149,7 @@ def saved_repairs(original: bytes, source: Record, questions: list[Record]) -> R
         ]
         if (not replay["matched"] or model["request"]["messages"] != messages
                 or repair_answers(original, repair_source, replay, questions) != record["lookup"]):
-            raise ValueError(f"The saved Autodesk {arm} replay differs.")
+            raise ValueError(f"The saved {source['accession']} {arm} replay differs.")
         replays[arm] = {**replay, "request": model["request"], "answers": record["lookup"]["answers"]}
     return replays
 

@@ -35,3 +35,4 @@ artifacts/phase06/reviewed-extraction/*.json -text diff
 artifacts/phase06/reviewed-extraction/*.diff -text diff
 artifacts/phase06/reviewed-extraction/SHA256SUMS -text diff
 artifacts/phase06/AUTODESK_FILING_REVIEW.md -text diff
+artifacts/phase06/CROSS_ISSUER_FILING_REVIEWS.md -text diff whitespace=cr-at-eol
