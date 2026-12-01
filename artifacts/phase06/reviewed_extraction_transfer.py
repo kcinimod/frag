@@ -17,17 +17,12 @@ from reviewed_extraction_pilot import ACCESSION, RETAINED, SCORER, SCORER_SHA, R
 from frag.citations import citation_text
 from frag.extraction_examples import ReviewedExample, load_approved_examples
 from frag.filing_repair import EXAMPLE_SYSTEM_PROMPT, run_filing_repair
+from frag.filing_repair_model import EXAMPLE_GRAMMAR
 from frag.lookup import ask_revenue
 from frag.store import SourceError
 from frag.verification import inspect_revenue
 
 LIBRARY = RETAINED / "library.json"
-GRAMMAR = r'''
-root ::= "null" | "{" ws "\"table\"" sep n "," ws "\"row\"" sep n "," ws "\"cells\"" sep "[" ws "]" ws "}"
-sep ::= ws ":" ws
-n ::= [1-9] [0-9]{0,3}
-ws ::= [ \n\t]*
-'''.strip()
 
 
 def answers(
@@ -36,8 +31,9 @@ def answers(
     retry = repair["retry"]
     selection = retry["result"] if retry else repair["baseline"]
     evidence = {"facts": selection["observations"], "diagnostics": selection["diagnostics"]}
-    if "statement_periods" in selection:
-        evidence["statement_periods"] = selection["statement_periods"]
+    coverage = selection.get("statement_periods", source.get("statement_periods"))
+    if coverage is not None:
+        evidence["statement_periods"] = coverage
     outcomes = {}
     for question in questions:
         answer = ask_revenue(source | evidence, question["question"], lookup_plan)
@@ -54,12 +50,7 @@ def answers(
 def cohort(approved: tuple[ReviewedExample, ...]) -> list[tuple[Record, bytes, list[Record]]]:
     targets = [item for item in sources() if item[0]["accession"] != ACCESSION]
     for filing, _, _ in targets:
-        ciks = {filing["cik"], *filing["family_ciks"]}
-        names = set(filing["family_names"])
-        if any(example.accession == filing["accession"]
-               or example.original_sha256 == filing["file_sha256"]["original.htm"]
-               or not (example.family_ciks.isdisjoint(ciks) and example.family_names.isdisjoint(names))
-               for example in approved):
+        if any(example.overlaps(filing, filing["file_sha256"]["original.htm"]) for example in approved):
             raise ValueError(f"Library and transfer cohort overlap for {filing['accession']}.")
     return targets
 
@@ -71,7 +62,7 @@ def live(output: Path) -> None:
     results = {}
     with checkpoint("qwen3", output.with_suffix(".log")) as model:
         def propose(evidence: str) -> tuple[str, Record]:
-            response = model.generate(EXAMPLE_SYSTEM_PROMPT, evidence, budget=128, grammar=GRAMMAR)
+            response = model.generate(EXAMPLE_SYSTEM_PROMPT, evidence, budget=128, grammar=EXAMPLE_GRAMMAR)
             return response["proposal"], response
 
         for filing, original, questions in targets:

@@ -9,7 +9,7 @@ from time import monotonic, perf_counter, sleep
 from typing import Any
 from uuid import uuid4
 
-from frag.filing_repair import RepairModelUnavailable, SYSTEM_PROMPT
+from frag.filing_repair import EXAMPLE_SYSTEM_PROMPT, RepairModelUnavailable, SYSTEM_PROMPT
 from frag.local_model import InvalidModelResponse, ModelUnavailable, RUNTIME_FINGERPRINT, propose_lookup
 
 RUNTIME = Path("build/llama-b6500-vulkan/llama-server.exe")
@@ -23,6 +23,12 @@ GRAMMAR = r'''
 root ::= "null" | "{" ws "\"table\"" sep n "," ws "\"heading\"" sep n "," ws "\"row\"" sep n "," ws "\"annual\"" sep "\"a-" cell "," ws "\"periods\"" sep "[" ws period ("," ws period)+ ws "]" ws "}"
 period ::= "[" ws "\"d-" cell "," ws "\"v-" cell ws "]"
 cell ::= "r" n "c" n "\""
+sep ::= ws ":" ws
+n ::= [1-9] [0-9]{0,3}
+ws ::= [ \n\t]*
+'''.strip()
+EXAMPLE_GRAMMAR = r'''
+root ::= "null" | "{" ws "\"table\"" sep n "," ws "\"row\"" sep n "," ws "\"cells\"" sep "[" ws "]" ws "}"
 sep ::= ws ":" ws
 n ::= [1-9] [0-9]{0,3}
 ws ::= [ \n\t]*
@@ -53,7 +59,7 @@ def _wait_ready(process: subprocess.Popen[bytes], port: int) -> None:
 
 
 def propose_filing_locators(
-    evidence: str, *, runtime: Path, weights: Path, port: int,
+    evidence: str, *, runtime: Path, weights: Path, port: int, reviewed_examples: bool = False,
 ) -> tuple[str, dict[str, Any]]:
     runtime, weights = runtime.resolve(), weights.resolve()
     alias = f"frag-filing-repair-{uuid4().hex}"
@@ -63,6 +69,7 @@ def propose_filing_locators(
     environment = {key: value for key, value in os.environ.items()
                    if not key.upper().startswith(("LLAMA_", "GGML_"))}
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+    system_prompt, grammar = (EXAMPLE_SYSTEM_PROMPT, EXAMPLE_GRAMMAR) if reviewed_examples else (SYSTEM_PROMPT, GRAMMAR)
     try:
         _check_digest(runtime, RUNTIME_SHA256)
         _check_digest(runtime.with_name("ggml-vulkan.dll"), VULKAN_SHA256)
@@ -88,9 +95,9 @@ def propose_filing_locators(
             startup_ms = round((perf_counter() - started) * 1000, 3)
             requested = perf_counter()
             proposal = propose_lookup(
-                {"model": alias, "messages": [{"role": "system", "content": SYSTEM_PROMPT},
+                {"model": alias, "messages": [{"role": "system", "content": system_prompt},
                                                {"role": "user", "content": evidence}],
-                 "grammar": GRAMMAR, **GENERATION},
+                 "grammar": grammar, **GENERATION},
                 expected_model=alias, port=port,
             )
             generation_ms = round((perf_counter() - requested) * 1000, 3)
@@ -104,6 +111,6 @@ def propose_filing_locators(
         "model": "Qwen3-4B-Instruct-2507", "revision": "2507", "weights": weights.name,
         "weights_sha256": WEIGHTS_SHA256, "runtime": f"llama.cpp {RUNTIME_FINGERPRINT}",
         "runtime_sha256": RUNTIME_SHA256, "vulkan_sha256": VULKAN_SHA256, "device": gpu,
-        "runtime_options": options, "generation": {**GENERATION, "grammar": GRAMMAR},
-        "system_prompt": SYSTEM_PROMPT, "startup_ms": startup_ms, "generation_ms": generation_ms,
+        "runtime_options": options, "generation": {**GENERATION, "grammar": grammar},
+        "system_prompt": system_prompt, "startup_ms": startup_ms, "generation_ms": generation_ms,
     }

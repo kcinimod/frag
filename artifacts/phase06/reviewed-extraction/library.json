@@ -15,6 +15,7 @@
         "detail": "The selector took the first visible number as the label and excluded it from the matching header range. The remaining physical cell 3 was an empty spacer."
       },
       "layout_clues": ["unlabeled_revenue_total", "spacer_cells", "shared_year_end"],
+      "layout_excerpt": "Below Products and Services the total has a blank label cell. A shared fiscal year-end caption spans the year headings. Each tagged total is followed by an empty spacer.",
       "source": {
         "url": "https://www.sec.gov/Archives/edgar/data/40533/000004053325000008/gd-20241231.htm#f-57",
         "table": 37,

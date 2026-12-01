@@ -68,8 +68,8 @@ sockets blocked.
 Both arms used Qwen3 14B, the same target excerpts and decoding settings,
 and the same original-evidence checks. The model proposed a statement and
 row. Python resolved the physical value cells and verified the filing
-evidence. The retrieval arm exposed only bounded layout guidance from
-approved entries with a matching failure stage and layout clue. The
+evidence. The retrieval arm exposed an approved layout excerpt and bounded
+guidance when both the failure stage and a layout clue matched. The
 archived target issuer families, CIKs, accessions, and original hashes
 were disjoint from the General Dynamics example. The scorer's reviewed
 expectations stayed outside both arms' model inputs.
@@ -81,17 +81,16 @@ expectations stayed outside both arms' model inputs.
 | Exact original-cell mappings | 21/33 | 21/33 |
 | Verified facts | 0/33 | 0/33 |
 | Supported numeric answers | 0/33 | 0/33 |
-| Grounded abstentions | 0/4 | 0/4 |
+| Grounded abstentions | 1/4 | 1/4 |
 | Incorrect numeric answers | 0/37 | 0/37 |
 | Unsupported numeric answers | 0/37 | 0/37 |
-| Unsupported absence classifications | 1/4 | 1/4 |
+| Unsupported absence classifications | 0/4 | 0/4 |
 
 Guidance reached RTX and CSX. Both retained their original extraction
 gaps. Marriott and Northrop Grumman had no eligible bounded row excerpts.
-Both arms withheld an answer for every request. Both returned a cited
-period-inventory claim for Lockheed Martin FY2021 that failed the
-independent absence scoring check. The #85 filing workflow's separately
-grounded Lockheed Martin abstention remains in the historical run.
+Both arms withheld numeric answers. The original statement period
+inventory grounded the Lockheed Martin FY2021 abstention in both arms,
+and the other 36 requests remained evidence gaps.
 Retrieval produced no improvement in this pilot. The targets came from
 the opened #85 cohort, and coverage from a single seed was limited.
 [Saved paired run](reviewed-extraction/transfer.json.gz)
@@ -150,5 +149,9 @@ The generated diff can be inspected with `git apply --stat` and
 To accept a draft, review its original locators, fix the mismatches
 shown by the replay, and commit the reviewed example with approval and
 validation status. The library loader ignores draft and rejected entries.
+The existing manual `repair-filing` and `replay-filing-repair` commands
+accept `--reviewed-examples` with the same library file. This opt-in uses
+the local launcher already configured for filing repair. The paired
+experiment above uses the pinned Qwen3 14B checkpoint.
 [Artifact hashes](reviewed-extraction/SHA256SUMS)
 [Original and independent archive hashes](FRESH_LOOKUP_HOLDOUT.md#offline-reproduction)

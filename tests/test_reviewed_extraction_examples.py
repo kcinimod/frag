@@ -7,10 +7,12 @@ from zipfile import ZipFile
 
 import pytest
 
+from frag.cli import main
 from frag.extraction_examples import load_approved_examples
 from frag.filing_repair import run_filing_repair
 from frag.lookup import ask_revenue
 from frag.revenue_selection import filing_inventory, run_rules
+from frag.store import SourceMetadata, SourceStore
 from frag.verification import inspect_revenue
 
 PHASE = Path("artifacts/phase06")
@@ -74,6 +76,39 @@ def test_repair_retrieves_only_approved_issuer_disjoint_layout_guidance(tmp_path
     same_family = {**source, "family_names": [*source["family_names"], "generaldynamicscorp"]}
     repair = run_filing_repair(original, same_family, model=lambda _: ("null", {}), selection_examples=examples)
     assert json.loads(repair["model_input"])["reviewed_examples"] == []
+
+
+def test_manual_repair_and_replay_can_use_reviewed_examples_from_the_store(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    original, filing = frozen_filing("RTX")
+    store = tmp_path / "store"
+    source = SourceStore(store).ingest_bytes(
+        original, provenance="local_original",
+        metadata=SourceMetadata(company=filing["company"], accession=filing["accession"], form=filing["form"],
+                                filing_date=filing["filing_date"], source_url=filing["source_url"]),
+    )
+    options = ["--store", str(store), "--reviewed-examples", str(PHASE / "reviewed-extraction/library.json")]
+    record = tmp_path / "repair.json"
+
+    def propose(evidence: str, **settings: Any) -> tuple[str, dict[str, Any]]:
+        assert settings["reviewed_examples"] is True
+        retrieved, = json.loads(evidence)["reviewed_examples"]
+        assert "Products and Services" in retrieved["excerpt"]
+        return "null", {}
+
+    monkeypatch.setattr("frag.cli.propose_filing_locators", propose)
+    assert main(["repair-filing", source["source_id"], *options, "--record", str(record)]) == 0
+    assert json.loads(capsys.readouterr().out)["version"] == 2
+    saved = json.loads(record.read_bytes())
+    assert saved["retry"]["validation"] == "abstained"
+
+    def offline_model(*_: object, **__: object) -> None:
+        pytest.fail("Replaying a repair cannot call the model.")
+
+    monkeypatch.setattr("frag.cli.propose_filing_locators", offline_model)
+    assert main(["replay-filing-repair", str(record), *options]) == 0
+    assert json.loads(capsys.readouterr().out)["matched"]
 
 
 @pytest.mark.parametrize("value_cell", [2, 3])

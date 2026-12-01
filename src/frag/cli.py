@@ -14,6 +14,7 @@ from frag.collection import (
     DEFAULT_MAX_CALLS, DEFAULT_MAX_SECONDS, GROWTH_CONTEXT_LIMIT,
     CollectionIndex, RecoveryBudget, ask_collection, replay_collection,
 )
+from frag.extraction_examples import ReviewedExample, load_approved_examples
 from frag.growth import calculate_growth
 from frag.filing_repair import run_filing_repair
 from frag.filing_repair_model import RUNTIME, WEIGHTS, propose_filing_locators
@@ -48,6 +49,15 @@ def _read_question(question: str | None) -> str:
     if sys.stdin.isatty():
         print("Question: ", end="", file=sys.stderr, flush=True)
     return sys.stdin.readline(301).rstrip("\r\n")
+
+
+def _repair_examples(path: Path | None) -> tuple[ReviewedExample, ...] | None:
+    if path is None:
+        return None
+    try:
+        return load_approved_examples(path)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise SourceError(f"Invalid reviewed extraction example library: {exc}") from exc
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -103,9 +113,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     repair.add_argument("--runtime", type=Path, default=RUNTIME)
     repair.add_argument("--weights", type=Path, default=WEIGHTS)
     repair.add_argument("--port", type=int, default=18170)
+    repair.add_argument("--reviewed-examples", type=Path, help="Opt into repair with a versioned example library")
     repair_replay = commands.add_parser("replay-filing-repair", help="Compare a saved extraction repair offline")
     repair_replay.add_argument("record", type=Path)
     repair_replay.add_argument("--store", type=Path, required=True)
+    repair_replay.add_argument("--reviewed-examples", type=Path, help="Use the example library from the saved pilot run")
     serve = commands.add_parser("serve", help="Run the browser workspace on localhost")
     serve.add_argument("--store", type=Path, required=True)
     serve.add_argument("--assets", type=Path, default=Path("web/dist"))
@@ -166,15 +178,21 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raise SourceError("Port must be between 1 and 65535.")
             source, original = store.inspect_with_original(args.source_id)
             model = partial(propose_filing_locators, runtime=args.runtime, weights=args.weights, port=args.port)
-            result = run_filing_repair(original, source, model=model)
+            examples = _repair_examples(args.reviewed_examples)
+            if examples is not None:
+                model = partial(model, reviewed_examples=True)
+            result = run_filing_repair(original, source, model=model, selection_examples=examples)
             _write_validation_record(args.record, result)
         elif args.command == "replay-filing-repair":
             saved = json.loads(args.record.read_text(encoding="utf-8"))
             if (not isinstance(saved, dict) or type(saved.get("version")) is not int
-                    or saved["version"] != 1 or not isinstance(saved.get("source_id"), str)):
-                raise SourceError("Expected a version 1 filing repair record with a preserved source ID.")
+                    or saved["version"] not in (1, 2) or not isinstance(saved.get("source_id"), str)):
+                raise SourceError("Expected a filing repair record with a supported version and preserved source ID.")
+            examples = _repair_examples(args.reviewed_examples)
+            if (saved["version"] == 2) != (examples is not None):
+                raise SourceError("Use --reviewed-examples for a version 2 pilot record.")
             source, original = store.inspect_with_original(saved["source_id"])
-            result = run_filing_repair(original, source, saved=saved)
+            result = run_filing_repair(original, source, saved=saved, selection_examples=examples)
             print(json.dumps(result, sort_keys=True))
             return 0 if result["matched"] else 1
         else:

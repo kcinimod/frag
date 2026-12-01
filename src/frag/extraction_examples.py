@@ -25,12 +25,19 @@ class ReviewedExample:
     family_ciks: frozenset[str]
     stage: str
     clues: frozenset[str]
+    layout_excerpt: str
+
+    def overlaps(self, filing: dict[str, Any], original_sha256: str) -> bool:
+        return (self.accession == filing["accession"] or self.original_sha256 == original_sha256
+                or not self.family_names.isdisjoint(filing["family_names"])
+                or not self.family_ciks.isdisjoint([filing["cik"], *filing["family_ciks"]]))
 
 
 def load_approved_examples(path: Path) -> tuple[ReviewedExample, ...]:
     """Read an explicitly selected versioned library file."""
-    library: dict[str, Any] = json.loads(path.read_bytes())
-    if library.get("version") != 1:
+    library: Any = json.loads(path.read_bytes())
+    if (not isinstance(library, dict) or type(library.get("version")) is not int
+            or library["version"] != 1 or not isinstance(library.get("examples"), list)):
         raise ValueError("Expected version 1 of the extraction example library.")
     examples = []
     seen = set()
@@ -42,10 +49,11 @@ def load_approved_examples(path: Path) -> tuple[ReviewedExample, ...]:
         example = ReviewedExample(
             entry["id"], entry["accession"], entry["original_sha256"],
             frozenset(entry["issuer_family"]["names"]), frozenset(entry["issuer_family"]["ciks"]),
-            entry["failure"]["stage"], frozenset(entry["layout_clues"]),
+            entry["failure"]["stage"], frozenset(entry["layout_clues"]), entry["layout_excerpt"],
         )
         if (not example.family_names or not example.family_ciks or not example.clues
-                or example.clues - LAYOUT_GUIDANCE.keys() or example.id in seen):
+                or example.clues - LAYOUT_GUIDANCE.keys() or example.id in seen
+                or not isinstance(example.layout_excerpt, str) or not 0 < len(example.layout_excerpt) <= 200):
             raise ValueError("An approved extraction example has invalid identity or layout clues.")
         examples.append(example)
         seen.add(example.id)
@@ -57,16 +65,13 @@ def retrieve_examples(
     clues: set[str],
 ) -> list[dict[str, Any]]:
     """Return bounded layout guidance without another filing's values or locators."""
-    family_names = set(source["family_names"])
-    family_ciks = {source["cik"], *source["family_ciks"]}
     ranked = [
-        (len(example.clues & clues), example.id, example.clues) for example in examples
+        example for example in examples
         if example.stage == stage and example.clues & clues
-        and example.accession != source["accession"] and example.original_sha256 != original_sha256
-        and example.family_names.isdisjoint(family_names) and example.family_ciks.isdisjoint(family_ciks)
+        and not example.overlaps(source, original_sha256)
     ]
     # Stable ordering lets the same evidence and library reproduce the same model input.
-    ranked.sort(key=lambda match: (-match[0], match[1]))
-    return [{"id": example_id, "layout": sorted(layout),
-             "guidance": [LAYOUT_GUIDANCE[clue] for clue in sorted(layout)]}
-            for _, example_id, layout in ranked[:2]]
+    ranked.sort(key=lambda example: (-len(example.clues & clues), example.id))
+    return [{"id": example.id, "layout": sorted(example.clues), "excerpt": example.layout_excerpt,
+             "guidance": [LAYOUT_GUIDANCE[clue] for clue in sorted(example.clues)]}
+            for example in ranked[:2]]

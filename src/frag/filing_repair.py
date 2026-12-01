@@ -126,13 +126,17 @@ def _is_cell_id(role: str, value: Any) -> bool:
     return isinstance(value, str) and re.fullmatch(f"{role}-{CELL_ID}", value) is not None
 
 
-def _proposal(raw: str) -> dict[str, Any] | None:
+def _decode_proposal(raw: str) -> Any:
     if len(raw) > MAX_PROPOSAL_CHARS:
         raise ValueError("The locator proposal exceeds the response limit.")
     try:
-        proposal = json.loads(raw, object_pairs_hook=_json_object)
+        return json.loads(raw, object_pairs_hook=_json_object)
     except (ValueError, RecursionError) as exc:
         raise ValueError("Expected a single JSON locator proposal or null.") from exc
+
+
+def _proposal(raw: str) -> dict[str, Any] | None:
+    proposal = _decode_proposal(raw)
     if proposal is None:
         return None
     if (not isinstance(proposal, dict) or set(proposal) != {"table", "heading", "row", "annual", "periods"}
@@ -242,23 +246,29 @@ def _resolve_columns(
     }
 
 
+def _without_proposal(status: str) -> dict[str, Any] | None:
+    if status == "skipped":
+        return None
+    message = {
+        "no_evidence": "No bounded set of eligible annual statement excerpts was available.",
+        "model_unavailable": "The local model did not return a proposal.",
+        "model_abstained": "The local model could not resolve the evidence gap.",
+    }[status]
+    validation = "abstained" if status == "model_abstained" else status
+    return {"validation": validation, "locators": None, "result": selection_stop(status, message)}
+
+
 def _retry(
     inventory: FilingInventory, source: dict[str, Any], candidates: list[Candidate],
     raw: str | None, status: str,
 ) -> dict[str, Any] | None:
-    if status == "skipped":
-        return None
-    if status in {"no_evidence", "model_unavailable"}:
-        message = ("No bounded set of eligible annual statement excerpts was available."
-                   if status == "no_evidence" else "The local model did not return a proposal.")
-        return {"validation": status, "locators": None, "result": selection_stop(status, message)}
+    if status != "proposed":
+        return _without_proposal(status)
     try:
         assert raw is not None
         proposal = _proposal(raw)
         if proposal is None:
-            return {"validation": "abstained", "locators": None, "result": selection_stop(
-                "model_abstained", "The local model could not resolve the evidence gap.",
-            )}
+            return _without_proposal("model_abstained")
         chosen = [item for item in candidates if item.table.number == proposal["table"]
                   and item.row == proposal["row"] and proposal["heading"] == 1]
         if len(chosen) != 1:
@@ -328,13 +338,19 @@ def _selection_evidence(
             break
     if not excerpts:
         return None, {}
+    cik = _cover(inventory.document, "entitycentralindexkey")
+    company = _cover(inventory.document, "entityregistrantname")
+    names = source.get("family_names", ())
+    ciks = source.get("family_ciks", ())
+    issuer = {**source, "cik": source.get("cik") or cik,
+              "family_ciks": [*ciks, cik], "family_names": [*names, re.sub(r"[^a-z0-9]", "", company.casefold())]}
     target = {"stop": baseline["stop"], "diagnostics": baseline["diagnostics"], "candidates": excerpts}
     while excerpts:
         included = {(item["table"], item["revenue_row"]) for item in excerpts}
         clues = set().union(*(candidate_clues[pair] for pair in included))
         guidance = retrieve_examples(
-            examples, source=source, original_sha256=inventory.original_sha256, stage=baseline["stop"], clues=clues,
-        ) if examples else []
+            examples, source=issuer, original_sha256=inventory.original_sha256, stage=baseline["stop"], clues=clues,
+        ) if examples and re.fullmatch(r"[0-9]{10}", cik) else []
         evidence = json.dumps({**target, "reviewed_examples": guidance})
         # Reserve the same space for guidance in both experiment arms.
         if len(json.dumps(target)) <= MAX_PROMPT_CHARS - 1500 and len(evidence) <= MAX_PROMPT_CHARS:
@@ -348,14 +364,12 @@ def _retry_selection(
     raw: str | None, status: str,
 ) -> dict[str, Any] | None:
     if status != "proposed":
-        return _retry(inventory, source, [], raw, status)
+        return _without_proposal(status)
     try:
         assert raw is not None
-        if len(raw) > MAX_PROPOSAL_CHARS:
-            raise ValueError("The locator proposal exceeds the response limit.")
-        proposal = json.loads(raw, object_pairs_hook=_json_object)
+        proposal = _decode_proposal(raw)
         if proposal is None:
-            return _retry(inventory, source, [], raw, status)
+            return _without_proposal("model_abstained")
         if (not isinstance(proposal, dict) or set(proposal) != {"table", "row", "cells"}
                 or any(type(proposal[key]) is not int for key in ("table", "row"))
                 or not isinstance(proposal["cells"], list) or len(proposal["cells"]) > 6
@@ -368,12 +382,12 @@ def _retry_selection(
         if table is None:
             raise ValueError("The proposed table and row were not in the target excerpts.")
         result = extract_selection(inventory, source, _selection(table, proposal["row"]),
-                                   verify_lettered_notes=False, include_statement_periods=True)
+                                   include_statement_periods=True)
         locators = {str(fact["reporting_period"]["fiscal_year"]): fact["locators"]["value"]
                     for fact in result["observations"]}
         if any(locators.get(str(year), {}).get("cell") != cell for year, cell in proposal["cells"]):
             raise ValueError("A proposed cell conflicts with the target's original fiscal column or inline fact.")
-    except (ValueError, RecursionError) as exc:
+    except ValueError as exc:
         return {"validation": "rejected", "locators": None, "result": selection_stop("invalid_locator", str(exc))}
     validation = "accepted" if locators else "rejected"
     return {"validation": validation, "locators": locators or None, "result": result}
@@ -386,8 +400,8 @@ def run_filing_repair(
 ) -> dict[str, Any]:
     """Retry against original evidence, with an optional reviewed-example pilot.
 
-    Passing an empty example tuple runs the pilot without retrieval. A nonempty library
-    requires the target issuer-family metadata from the frozen source manifest.
+    Passing an empty example tuple runs the pilot without retrieval. The original cover
+    supplies the issuer identity. A frozen manifest may also supply family aliases.
     """
     if source["provenance"]["kind"] not in {"local_original", "sec_download"} or source["form"] != "10-K":
         raise SourceError("Filing repair requires a preserved domestic Form 10-K.")
@@ -401,8 +415,8 @@ def run_filing_repair(
         raise SourceError("Filing repair requires an original UTF-8 HTML filing.") from exc
     if saved is not None and saved.get("original_sha256") != inventory.original_sha256:
         raise SourceError("The replay original hash differs from the saved filing.")
-    # Keep the filing-repair CLI on its recorded verification rules until integration.
-    baseline = run_rules(inventory, source, verify_lettered_notes=False)
+    # Version 1 replay uses the historical verifier. The pilot uses current standalone checks.
+    baseline = run_rules(inventory, source, verify_lettered_notes=selection_examples is not None)
     baseline_ms = elapsed(start)
     # The source store also recognizes reference-backed filings outside the standalone rules.
     ordinary = {key: source[key] for key in ("facts", "diagnostics", "unresolved_requirements")}

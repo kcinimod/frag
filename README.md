@@ -501,6 +501,34 @@ ordinary extraction stop and retry with locators proposed by the local model.
 Use `frag replay-filing-repair` to compare a saved retry against the preserved
 original. [Windows commands and pilot evidence](artifacts/phase06/FILING_REPAIR.md)
 
+### Reviewed extraction example pilot
+
+Run the retained maintenance and retrieval replays from the repository root
+with the locked Python environment. The maintenance replay recreates the
+draft diffs and runs their regressions on the pinned buggy revision.
+
+```powershell
+$saved = 'artifacts/phase06/reviewed-extraction'
+$work = Join-Path 'build' ('issue86-replay-' + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $work | Out-Null
+.venv/Scripts/python.exe artifacts/phase06/reviewed_extraction_pilot.py capture "$work/trace.json"
+if ($LASTEXITCODE -ne 0) { throw 'Trace capture failed' }
+.venv/Scripts/python.exe artifacts/phase06/reviewed_extraction_pilot.py replay "$saved/trace.json" "$work/drafts" "$saved/qwen3.json" "$saved/coder.json"
+if ($LASTEXITCODE -ne 0) { throw 'Maintenance replay failed' }
+.venv/Scripts/python.exe artifacts/phase06/reviewed_extraction_transfer.py replay "$saved/transfer.json.gz" --score "$work/transfer-score.json"
+```
+
+For a preserved domestic 10-K, set `$sourceId` and `$store` to its existing
+source ID and store path, then explicitly opt in to the library.
+
+```powershell
+$library = "$saved/library.json"
+.venv/Scripts/frag.exe repair-filing $sourceId --store $store --record "$work/repair.json" --reviewed-examples $library
+.venv/Scripts/frag.exe replay-filing-repair "$work/repair.json" --store $store --reviewed-examples $library
+```
+
+[Pilot report, live model commands, and replay hashes](artifacts/phase06/REVIEWED_EXTRACTION_PILOT.md)
+
 ## Phase 6 fresh revenue lookup replay
 
 Run from the repository root in Windows PowerShell with the locked project

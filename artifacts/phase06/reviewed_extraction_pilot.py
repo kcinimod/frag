@@ -201,6 +201,7 @@ def render_draft(trace: Record, proposal: Record, output: Path) -> None:
         "accession": filing["accession"], "original_sha256": trace["repair"]["original_sha256"],
         "issuer_family": {"names": filing["family_names"], "ciks": [filing["cik"], *filing["family_ciks"]]},
         "layout_clues": ["unlabeled_revenue_total", "spacer_cells", "shared_year_end"],
+        "layout_excerpt": "A blank label cell precedes the tagged total amounts and their empty spacers.",
         "failure": {"stage": trace["repair"]["baseline"]["stop"],
                     "diagnostic": trace["first_failed_mapping"]["diagnostic"]["message"]},
         "source": {key: proposal[key] for key in ("table", "row", "header_row", "header_cell", "value_cell",

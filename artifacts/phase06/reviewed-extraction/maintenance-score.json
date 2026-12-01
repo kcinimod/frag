@@ -1179,7 +1179,7 @@
       "buggy_regression_exit": 1,
       "current_regression_exit": 1,
       "detects_missing_fy2024": true,
-      "draft_diff_sha256": "50a48782bb6b36d18ec999ec187dd502e86fde6c3954fb77aed6ce5715c50984",
+      "draft_diff_sha256": "e2d4da3e4ca20e6da2eeb717f38b0b698ea570eeec3d39d112b895ba82cdbe76",
       "original_locator_matches": true,
       "reference_mismatches": {
         "amount": {
@@ -1197,7 +1197,7 @@
       "buggy_regression_exit": 1,
       "current_regression_exit": 1,
       "detects_missing_fy2024": true,
-      "draft_diff_sha256": "7bd3cf87d41b1c4c76bb90cae9fe7fb22a31e778087c79e595058dff9ff1618e",
+      "draft_diff_sha256": "9b72477f5329d141ea0ed92b1c98678a92004b572870c63167439a1c4005b760",
       "original_locator_matches": true,
       "reference_mismatches": {
         "scale": {

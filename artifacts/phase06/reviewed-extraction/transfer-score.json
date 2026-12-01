@@ -3923,14 +3923,8 @@
         },
         "lookups": {
           "LMT-2021": {
-            "first_gap": {
-              "check": "statement_period_inventory",
-              "first_diagnostic": {
-                "code": "unsupported_notes",
-                "message": "The applicable filing disclosures could not be established."
-              }
-            },
-            "outcome": "unsupported_absence"
+            "first_gap": null,
+            "outcome": "grounded_abstention"
           },
           "LMT-2022": {
             "first_gap": {
@@ -4412,14 +4406,8 @@
         },
         "lookups": {
           "LMT-2021": {
-            "first_gap": {
-              "check": "statement_period_inventory",
-              "first_diagnostic": {
-                "code": "unsupported_notes",
-                "message": "The applicable filing disclosures could not be established."
-              }
-            },
-            "outcome": "unsupported_absence"
+            "first_gap": null,
+            "outcome": "grounded_abstention"
           },
           "LMT-2022": {
             "first_gap": {
@@ -7956,12 +7944,12 @@
       "evidence_gap": 36,
       "exact_mappings": 21,
       "filings": 11,
-      "grounded_abstention": 0,
+      "grounded_abstention": 1,
       "incorrect_numeric": 0,
       "model_requests": 9,
       "retrieval_coverage": 2,
       "supported_answer": 0,
-      "unsupported_absence": 1,
+      "unsupported_absence": 0,
       "unsupported_numeric": 0,
       "verified_facts": 0
     },
@@ -7969,12 +7957,12 @@
       "evidence_gap": 36,
       "exact_mappings": 21,
       "filings": 11,
-      "grounded_abstention": 0,
+      "grounded_abstention": 1,
       "incorrect_numeric": 0,
       "model_requests": 9,
       "retrieval_coverage": 0,
       "supported_answer": 0,
-      "unsupported_absence": 1,
+      "unsupported_absence": 0,
       "unsupported_numeric": 0,
       "verified_facts": 0
     }

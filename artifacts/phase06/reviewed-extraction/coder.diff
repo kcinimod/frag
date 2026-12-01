@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/draft.json
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,55 @@
 +{
 +  "examples": [
 +    {
@@ -35,6 +35,7 @@
 +        "spacer_cells",
 +        "shared_year_end"
 +      ],
++      "layout_excerpt": "A blank label cell precedes the tagged total amounts and their empty spacers.",
 +      "original_sha256": "cd1aade7884448cff31c693e89f5500f09532d045306d4b73fc8c454cbf9e401",
 +      "proposal": "The revenue amount for the fiscal year 2024 is extracted from the cell in row 7, column 2 of table 37. The amount is 47,716 million dollars, which is normalized to 47716000 dollars. The inline fact ID 'f-57' corresponds to the revenue from contract with customer excluding assessed tax for the fiscal year 2024.",
 +      "source": {
