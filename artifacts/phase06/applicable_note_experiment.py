@@ -20,6 +20,7 @@ from reviewed_extraction_pilot import PHASE, RUNNER_SHA, Record, metadata, sourc
 
 from frag import dated_revenue, revenue_notes
 from frag.citations import citation_text
+from frag.growth import disclosure_citations
 from frag.income_html import StatementHTML, TextBlock, original_span
 from frag.revenue_selection import FilingInventory, filing_inventory, run_rules
 from frag.store import SourceError
@@ -190,12 +191,14 @@ def score_lookup(
     if numeric and correct_cell and correct_fields and verified and answer.get("fact") == fact:
         citations = answer.get("citations", [])
         value_citations = [cite for cite in citations if cite.get("id") == "revenue"]
+        required_notes = disclosure_citations([fact], {})
         expected_value = expected["original_cell"]["citation"]["locator"]
         expected_trace = [{"operation": "lookup", "fact_id": fact["fact_id"],
                            "normalized_amount": expected["fact"]["normalized_amount"],
                            "currency": expected["fact"]["currency"]}]
         if (len(value_citations) == 1 and value_citations[0].get("locator") == expected_value
-                and answer.get("trace") == expected_trace):
+                and answer.get("trace") == expected_trace
+                and all(note in citations for note in required_notes.values())):
             try:
                 supported_answer = all(citation_text(original, source_hash, cite) for cite in citations)
             except (KeyError, SourceError, ValueError):
@@ -319,8 +322,10 @@ def alphabet_controls() -> Record:
     question = {"case_id": "GOOG", "fiscal_year": 2023, "question": "What was reported consolidated revenue in FY2023?"}
     baseline = ordinary_lookup(inventory, original, source, [question])["GOOG"]
     candidate, passages, check = candidate_lookup(inventory, original, source, [question])
+    scored = score_lookup(candidate["GOOG"], baseline, [], {}, original, ALPHABET_ORIGINAL_SHA)
     if (check["outcome"] != "policy_checks_passed" or candidate["GOOG"] != baseline
-            or baseline["answer"]["status"] != "answered" or baseline["fact"]["normalized_amount"] != "307394000000"):
+            or not scored["numeric_answer"] or scored["incorrect_or_unsupported_numeric"]
+            or baseline["fact"]["normalized_amount"] != "307394000000"):
         raise ValueError("The Alphabet control failed to verify through both paths.")
     result = {"GOOG": {"original_sha256": ALPHABET_ORIGINAL_SHA, "lookup": baseline,
                       "candidate_matches_baseline": True, "candidate_policy_check": check,
