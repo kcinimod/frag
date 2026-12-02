@@ -440,3 +440,9 @@ Phase 2 calculator and its offline results.
   spans are diagnostic evidence. Existing verification still yields zero
   verified facts and zero numeric answers on the 12 lookups.
   [Expanded disclosure discovery](../artifacts/phase06/EXPANDED_NOTE_DISCOVERY.md)
+
+- Issue #91 reopens the fixed shortlist and verifies all 12 as-filed annual
+  lookups across the four opened issuers. The offline replay supports 62 of
+  62 reviewed disclosure group-years and returns zero incorrect or unsupported
+  numeric answers across the cases and controls.
+  [Applicability results and replay](../artifacts/phase06/OPENED_NOTE_APPLICABILITY.md)

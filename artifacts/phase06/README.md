@@ -34,6 +34,8 @@
 
 [Expanded applicable-note discovery and case scores](EXPANDED_NOTE_DISCOVERY.md)
 
+[Issue #91 opened-cohort applicability, cited lookups, and offline replay](OPENED_NOTE_APPLICABILITY.md)
+
 ## Reproduce the rules-alone extraction baseline on Windows
 
 Run from the repository root with the project Python environment and the
