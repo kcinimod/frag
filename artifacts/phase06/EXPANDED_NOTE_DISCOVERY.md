@@ -19,17 +19,23 @@ the same pinned originals, questions, and review denominator.
 The retrieval rules use visible passage text and table row labels with nearby
 captions. Issuer, fiscal year, and original coordinates enter only the scorer.
 It awards coverage when all expected locations for the group and year appear
-in the shortlist. For example, Hilton's FY2024 acquisition group requires two
-separate passages, and its FY2024 loyalty group requires the policy and the
-contract-liability rollforward. The saved record includes full HTML spans,
-their original coordinates, and the per-case matches.
+in the shortlist. Hilton's FY2024 acquisition group requires two separate
+passages, and its FY2024 loyalty group requires the policy, contract-liability
+rollforward, and both attribution footnotes. The Lockheed Martin score for
+each year requires that year's detailed sales table, the segment totals, and
+the intersegment table. Autodesk's transaction-model group requires the
+rollout chronology and the paragraph on revenue and incentive presentation.
+Republic Services' FY2023 and FY2024 acquisition scores require the note's
+statement about materiality and omission of pro forma results.
+The saved record includes full HTML spans, original coordinates, and per-case
+matches.
 
-The ancillary pass returned 23 distinct candidates, of which 21 match exact
-locations in the frozen review. The two additional Lockheed Martin candidates
-are parallel MD&A disclosures for the Terran Orbital inclusion and the segment
-revenue table. The pass excluded the Autodesk cash-flow reclassification
-paragraph and the Republic Services 2025 acquisition paragraph. Those controls
-have original locators in the saved record.
+The ancillary pass returned 32 distinct candidates, of which 28 match the
+reviewed locations. The additional results are two Autodesk descriptions of
+the direct sales model and two Lockheed Martin MD&A disclosures for Terran
+Orbital and segment revenue. The pass excluded the Autodesk cash-flow
+reclassification paragraph and the Republic Services 2025 acquisition
+paragraph. Those controls have original locators in the saved record.
 
 ## What remains open
 
@@ -57,5 +63,5 @@ if ((Get-FileHash $expanded).Hash -ne (Get-FileHash artifacts/phase06/expanded-n
 
 The script blocks Python socket operations and reuses the pinned baseline
 and original hash checks from the first experiment. The output SHA-256 is
-`686da4609ac869d66223de87894ccf8b512a0edbc1f87316014011b059162750`.
+`9df7326b51abf3fbb312a83a52726b7be617860d1b99ba5bce430bad0426472c`.
 [Saved expanded replay](expanded-note-discovery.json.gz)

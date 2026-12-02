@@ -21,19 +21,31 @@ PROSE = {
         r"results of operations[^.!?]{0,200}?(?:are|were) included[^.!?]{0,220}?(?:date of acquisition|acquisition dates?|"
         r"dates of the respective acquisitions)|financial results.{0,120}?included.{0,120}?post-acquisition|"
         r"acquisition closed on [a-z]+ \d{1,2}, \d{4}|we acquired .{0,100}?businesses during the years ended|"
-        r"acquisitions,? net of divestitures,? increased revenue", re.I,
+        r"acquisitions,? net of divestitures,? increased revenue|"
+        r"acquisitions are not material.{0,250}?no pro forma financial information", re.I,
     ),
     "divestiture": re.compile(r"divestiture date.{0,80}?not been reclassified to discontinued operations", re.I),
     "estimate_change": re.compile(r"booking rate adjustments increased net sales", re.I),
     "hedge": re.compile(r"foreign currency forward contracts.{0,300}?recognized in various revenue line items", re.I),
-    "loyalty": re.compile(r"transaction prices?.{0,100}?points issued.{0,600}?redeemed", re.I),
-    "sales_model": re.compile(r"sales incentives.{0,360}?reduction to subscription revenue", re.I),
+    "loyalty": re.compile(
+        r"transaction prices?.{0,100}?points issued.{0,600}?redeemed|"
+        r"^\(\d+\).{0,100}?co-branded credit card arrangements|"
+        r"^\(\d+\).{0,180}?performance obligations.{0,140}?points.{0,100}?no effect on revenues", re.I,
+    ),
+    "sales_model": re.compile(
+        r"sales incentives.{0,360}?reduction to subscription revenue|"
+        r"new transaction model.{0,650}?transaction occurs directly", re.I,
+    ),
 }
 REVENUE_TOTAL = re.compile(r"total (?:net )?(?:revenues?|sales)", re.I)
 TABLE_END = re.compile(r"</table\s*>", re.I)
 
 
 def table_topic(context: str, labels: list[str]) -> str | None:
+    row_labels = set(labels)
+    if ({"net sales by contract type", "net sales by customer", "net sales by geographic region"} <= row_labels
+            or {"intersegment sales", "total intersegment sales"} <= row_labels):
+        return "revenue_breakdown"
     if any(REVENUE_TOTAL.fullmatch(label) for label in labels) and re.search(
         r"disaggregat\w+|components of .{0,50}?net revenue from contracts with customers|"
         r"sales, cost of sales and operating profit for each of our business segments|"
@@ -89,14 +101,17 @@ REVIEWED: dict[str, dict[int, Targets]] = {
         year: {
             "disaggregation": (("revenue_breakdown", 8, 1745953),),
             "hedges": (("hedge", 8, 2453409),),
-            "transaction_model": (("sales_model", 8, 696239),),
+            "transaction_model": (("sales_model", 8, 695483), ("sales_model", 8, 696239)),
             "acquisitions": (("acquisition", 8, acquisition),),
         }
         for year, acquisition in ((2025, 2312541), (2024, 2350723), (2023, 2355060))
     },
     "HLT": {
         year: {
-            "honors": (("loyalty", 8, 1520958),) + ((("loyalty", 8, 1574447),) if year == 2024 else ()),
+            "honors": (("loyalty", 8, 1520958),) + (
+                (("loyalty", 8, 1574447), ("loyalty", 8, 1580370), ("loyalty", 8, 1580923))
+                if year == 2024 else ()
+            ),
             "segment_reconciliation": (("revenue_breakdown", 8, 2340410),),
             "revenue_hedges": (("hedge", 8, 2333966),),
             **({"acquisitions": (("acquisition", 8, 1567853), ("acquisition", 8, 1572605))}
@@ -107,18 +122,19 @@ REVIEWED: dict[str, dict[int, Targets]] = {
     "LMT": {
         year: {
             "booking_rate_adjustments": (("estimate_change", 8, 1357591),),
-            "disaggregation": (("revenue_breakdown", 8, 1450130), ("revenue_breakdown", 8, 1528456)),
+            "disaggregation": (("revenue_breakdown", 8, 1450130), ("revenue_breakdown", 8, 1512452),
+                               ("revenue_breakdown", 8, detailed_sales)),
             "ces_divestiture": (("divestiture", 8, 635503),),
             **({"terran_orbital": (("acquisition", 8, 1328491),)} if year == 2024 else {}),
         }
-        for year in (2024, 2023, 2022)
+        for year, detailed_sales in ((2024, 1528456), (2023, 1615899), (2022, 1684836))
     },
     "RSG": {
         year: {
             "disaggregation": (("revenue_breakdown", 8, 2827262),),
             "acquisitions_and_divestitures": {
-                2024: (("acquisition", 8, 1783179), ("acquisition", 8, 760696)),
-                2023: (("acquisition", 8, 1783179),),
+                2024: (("acquisition", 8, 1783179), ("acquisition", 8, 1823360), ("acquisition", 8, 760696)),
+                2023: (("acquisition", 8, 1783179), ("acquisition", 8, 1823360)),
                 2022: (("acquisition", 8, 693384),),
             }[year],
         }
