@@ -1,23 +1,31 @@
 """Assess the original disclosure spans supplied to the offline lookup."""
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 import re
 
 from frag.citations import _visible_text
-from frag.income_html import TextBlock, original_span
+from frag.income_html import Cell, InlineContext, Table, TextBlock, original_span
 from frag.revenue_notes import CONSOLIDATED_ACCOUNTS, _revenue_basis_gaps
 from frag.revenue_selection import FilingInventory
 
 from reviewed_extraction_pilot import Record
 
 YEAR = r"20\d{2}"
-MONTH_DAY = r"(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}"
+MONTHS = ("January", "February", "March", "April", "May", "June",
+          "July", "August", "September", "October", "November", "December")
+MONTH = rf"(?:{'|'.join(MONTHS)})"
+MONTH_DAY = rf"{MONTH} \d{{1,2}}"
 FULL_DATE = rf"{MONTH_DAY}, {YEAR}"
 TOTAL = re.compile(r"total (?:net )?(?:revenues?|sales)", re.I)
 NUMBER = re.compile(r"\d[\d,]*")
 ELIMINATIONS = re.compile(r"eliminate intercompany|intercompany (?:accounts|transactions|balances)[^.]+eliminated", re.I)
 RECOGNITION = re.compile(r"recogniz\w* (?:\w+ ){0,3}revenue|revenues? (?:\w+ ){0,3}recogniz\w*", re.I)
+CONTEXT_END = re.compile(r"</xbrli:context\s*>", re.I)
+EXPLICIT_MEMBER = re.compile(
+    r"""<xbrldi:explicitmember\s+dimension\s*=\s*["']([^"']+)["']\s*>\s*([^<]+?)\s*</xbrldi:explicitmember\s*>""",
+    re.I,
+)
 
 
 @dataclass(frozen=True)
@@ -26,7 +34,11 @@ class Passage:
     locator: Record
     text: str
     preceding: list[TextBlock]
-    rows: list[list[str]]
+    table: Table | None
+
+    @property
+    def rows(self) -> list[list[str]]:
+        return [[cell.text for cell in row if cell.text] for row in self.table.rows] if self.table else []
 
 
 def open_passage(inventory: FilingInventory, record: Record) -> Passage:
@@ -38,9 +50,8 @@ def open_passage(inventory: FilingInventory, record: Record) -> Passage:
         raise ValueError("The pinned disclosure span differs from the original.")
     tables = [table for table in inventory.document.visible_tables if table.position == position
               and table.complete and not table.nested]
-    rows = [[cell.text for cell in row if cell.text] for table in tables for row in table.rows]
     preceding = [block for block in inventory.document.blocks if block.position < position][-12:]
-    return Passage(record["topic"], locator, _visible_text(fragment), preceding, rows)
+    return Passage(record["topic"], locator, _visible_text(fragment), preceding, tables[0] if len(tables) == 1 else None)
 
 
 def block_span(block: TextBlock) -> Record:
@@ -54,43 +65,125 @@ def preceding_match(passage: Passage, pattern: str) -> TextBlock | None:
     return next((block for block in reversed(passage.preceding) if re.search(pattern, block.text, re.I)), None)
 
 
-def annual_columns(passage: Passage, start: date, end: date) -> tuple[list[int], TextBlock | None]:
+def month_day(day: date) -> str:
+    return f"{MONTHS[day.month - 1]} {day.day}"
+
+
+def filing_date(text: str) -> date:
+    month, day, year = text.lower().replace(",", "").split()
+    return date(int(year), MONTHS.index(month.capitalize()) + 1, int(day))
+
+
+def annual_columns(passage: Passage, end: date) -> tuple[list[int], TextBlock | None]:
     years = next(([int(cell) for cell in row] for row in passage.rows[:4]
                   if row and all(re.fullmatch(YEAR, cell) for cell in row)), [])
     headers = " ".join(" ".join(row) for row in passage.rows[:4])
-    month_day = f"{end:%B} {end.day}"
-    caption = preceding_match(passage, rf"years? ended {month_day}\b")
-    if (start.month, start.day, end.month, end.day) == (1, 1, 12, 31):
-        return years, caption
-    if not re.search(rf"year(?:s)? ended {month_day}\b", headers, re.I) and caption is None:
+    header_period = re.search(rf"(years?|quarters?|(?:\w+ )?months?) ended ({MONTH_DAY})", headers, re.I)
+    if header_period and (not header_period[1].lower().startswith("year")
+                          or header_period[2].lower() != month_day(end).lower()):
         return [], None
-    return years, caption
+    return years, preceding_match(passage, rf"years? ended {month_day(end)}\b") if not header_period else None
 
 
-def table_judgment(passage: Passage, fact: Record, start: date, end: date) -> tuple[str, str, list[Record]]:
-    years, caption = annual_columns(passage, start, end)
+def all_operating_segments(context: InlineContext, inventory: FilingInventory) -> bool:
+    line, column = context.position
+    parts = []
+    for index in range(line - 1, len(inventory.lines)):
+        fragment = inventory.lines[index][column:] if index == line - 1 else inventory.lines[index]
+        if end := CONTEXT_END.search(fragment):
+            parts.append(fragment[:end.start()])
+            break
+        parts.append(fragment)
+    html = "\n".join(parts)
+    return (len(re.findall(r"<xbrldi:explicitmember\b", html, re.I)) == 1
+            and not re.search(r"<(?:xbrldi:typedmember|xbrli:scenario)\b", html, re.I)
+            and EXPLICIT_MEMBER.findall(html) == [("srt:ConsolidationItemsAxis", "us-gaap:OperatingSegmentsMember")])
+
+
+def original_columns_agree(
+    cells: list[Cell], fact: Record, inventory: FilingInventory, *, revenue: bool, aggregate_segments: bool,
+) -> bool:
+    inline = fact.get("inline_xbrl") or {}
+    statement_contexts = inventory.document.contexts.get(inline.get("context_id", ""), [])
+    if not cells or len(statement_contexts) != 1:
+        return False
+    identifier = statement_contexts[0].fields.get("xbrli:identifier")
+    if identifier is None:
+        return False
+    period = fact["reporting_period"]
+    display_scale = str(fact["scale"])
+    for cell in cells:
+        if len(cell.inline_facts) != 1:
+            return False
+        tag = cell.inline_facts[0].attrs
+        contexts = inventory.document.contexts.get(tag.get("contextref") or "", [])
+        measures = inventory.document.unit_measures.get(tag.get("unitref") or "", [])
+        if (len(contexts) != 1 or [measure.text for measure in measures] != [f'iso4217:{fact["currency"]}']
+                or not re.fullmatch(r"10*", display_scale) or tag.get("scale") != str(len(display_scale) - 1)):
+            return False
+        context = contexts[0]
+        fields = {key: value.text for key, value in context.fields.items()}
+        if (context.identifier_scheme != statement_contexts[0].identifier_scheme
+                or fields.get("xbrli:identifier") != identifier.text or fields.get("xbrli:startdate") != period["start"]
+                or fields.get("xbrli:enddate") != period["end"]):
+            return False
+        if revenue:
+            if tag.get("name") != inline.get("concept"):
+                return False
+            if context.dimensioned and not (aggregate_segments and all_operating_segments(context, inventory)):
+                return False
+    return True
+
+
+def table_judgment(
+    passage: Passage, fact: Record, end: date, inventory: FilingInventory, passages: list[Passage],
+) -> tuple[str, str, list[Record]]:
+    years, caption = annual_columns(passage, end)
     context = [block_span(caption)] if caption else []
     if not years or len(years) != len(set(years)):
         return "unresolved", "The table needs a unique annual column tied to the statement interval.", context
     if end.year not in years:
         return "inapplicable", f"The annual columns cover {years}.", context
-    if passage.topic == "hedge" and any(row and row[0].casefold() == "net revenue" for row in passage.rows):
-        return "supported", "The annual hedge table identifies amounts reclassified into net revenue.", context
-    if any(row and row[0].casefold() == "total intersegment sales" for row in passage.rows):
-        elimination = preceding_match(passage, r"sales between .* excluded from our consolidated .* eliminated")
-        if elimination:
+    if passage.table is None:
+        return "unresolved", "The original table cannot be located.", context
+    labels = {row[0].lower() for row in passage.rows if row}
+    intersegment = "total intersegment sales" in labels
+    hedge = passage.topic == "hedge"
+    label = re.compile("net revenue" if hedge else "total intersegment sales", re.I) if hedge or intersegment else TOTAL
+    values = []
+    for row in passage.table.rows:
+        nonempty = [cell for cell in row if cell.text]
+        if nonempty and label.fullmatch(nonempty[0].text):
+            amounts = [cell for cell in nonempty[1:] if NUMBER.fullmatch(cell.text)]
+            if len(years) == 1 and any(header and header[-1].lower() == "total" for header in passage.rows[:4]):
+                amounts = amounts[-1:]
+            if len(amounts) != len(years):
+                return "unresolved", "The table values do not align with the annual headings.", context
+            values.append(amounts[years.index(end.year)])
+    consolidated = not (hedge or intersegment)
+    elimination = preceding_match(passage, r"net sales.* of our business segments exclude intersegment sales")
+    if original_columns_agree(values, fact, inventory, revenue=consolidated, aggregate_segments=elimination is not None):
+        if hedge:
+            return "supported", "The annual hedge table identifies amounts reclassified into net revenue.", context
+        if intersegment and (elimination := preceding_match(passage, r"sales between .* excluded from our consolidated .* eliminated")):
             return "supported", "The table identifies intersegment sales eliminated from the consolidated total.", [
-                block_span(elimination),
+                *context, block_span(elimination),
             ]
-    totals = [row[1:] for row in passage.rows if row and TOTAL.fullmatch(row[0])]
-    amounts = [[cell for cell in row if NUMBER.fullmatch(cell)] for row in totals]
-    if len(years) == 1 and any(row and row[-1].casefold() == "total" for row in passage.rows[:4]):
-        amounts = [row[-1:] for row in amounts]
-    if amounts and all(len(row) == len(years) for row in amounts):
-        index = years.index(end.year)
-        if all(row[index].replace(",", "") == fact["raw_amount"].replace(",", "") for row in amounts):
-            return "supported", "The annual revenue breakdown reproduces the consolidated statement total.", context
-        return "unresolved", "The annual revenue breakdown conflicts with the selected statement total.", context
+        if consolidated:
+            if all(cell.text.replace(",", "") == fact["raw_amount"].replace(",", "") for cell in values):
+                if elimination:
+                    context.append(block_span(elimination))
+                return "supported", "The annual revenue breakdown reconciles to the consolidated statement total.", context
+            return "unresolved", "The annual revenue breakdown conflicts with the selected statement total.", context
+    if values and not any(cell.inline_facts for cell in values):
+        for other in passages:
+            if (other is not passage and other.topic == passage.topic and other.rows == passage.rows
+                    and other.table and any(cell.inline_facts for row in other.table.rows for cell in row)):
+                status, _, evidence = table_judgment(other, fact, end, inventory, [])
+                if status == "supported":
+                    return "supported", "This table repeats the annual amounts and headings of the verified note table.", [
+                        other.locator, *evidence,
+                    ]
     return "unresolved", "The table needs a comparable consolidated total for the requested interval.", context
 
 
@@ -104,7 +197,7 @@ def fiscal_year_judgment(years: set[int], fact: Record, explanation: str, contex
 
 def dated_endings(text: str, end: date) -> set[int]:
     return {int(year) for group in re.findall(
-        rf"years? ended {end:%B} {end.day}, ({YEAR}(?: and {YEAR})?)", text, re.I,
+        rf"years? ended {month_day(end)}, ({YEAR}(?: and {YEAR})?)", text, re.I,
     ) for year in re.findall(YEAR, group)}
 
 
@@ -121,7 +214,7 @@ def acquisition_judgment(passage: Passage, fact: Record, start: date, end: date,
         return fiscal_year_judgment(years, fact, "The note includes acquired operations from their acquisition dates. "
                                     "The as-filed total requires no pro forma adjustment.", context)
     if "included in the consolidated financial statements for the period from the date of acquisition" in text:
-        years = {int(year) for year in re.findall(rf"to {end:%B} {end.day}, ({YEAR})", text, re.I)}
+        years = {int(year) for year in re.findall(rf"to {month_day(end)}, ({YEAR})", text, re.I)}
         return fiscal_year_judgment(years, fact, "The note includes acquired operations from the closing date to year-end.", [])
     if "we acquired" in text and (years := dated_endings(text, end)):
         return fiscal_year_judgment(years, fact, "The note identifies the fiscal years of the acquisitions and their allocations.", [])
@@ -139,19 +232,19 @@ def acquisition_judgment(passage: Passage, fact: Record, start: date, end: date,
                                         [block_span(comparison)])
     closing = re.search(rf"acquisition closed on ({FULL_DATE})|^on ({FULL_DATE}), we closed our acquisition\b", text, re.I)
     if closing and (closing[1] or "period post-acquisition" in text):
-        event = datetime.strptime(closing[1] or closing[2], "%B %d, %Y").date()
+        event = filing_date(closing[1] or closing[2])
         if start <= event <= end:
             return "supported", "The disclosure gives an acquisition date within the reporting interval and describes the acquired operations.", []
         return "inapplicable", f"The acquisition closed on {event.isoformat()}, outside this interval.", []
-    subsequent = re.match(rf"in ([a-z]+ {YEAR}), we acquired", text)
+    subsequent = re.match(rf"in ({MONTH}) ({YEAR}), we acquired", text, re.I)
     if subsequent:
-        month = datetime.strptime(subsequent[1], "%B %Y").date()
+        month = filing_date(f"{subsequent[1]} 1 {subsequent[2]}")
         if month > end:
-            return "inapplicable", f"The acquisition occurred in {month:%B %Y}, after this interval.", []
+            return "inapplicable", f"The acquisition occurred in {MONTHS[month.month - 1]} {month.year}, after this interval.", []
     return "unresolved", "The acquisition needs a dated consolidation or revenue disclosure for the reporting interval.", []
 
 
-def judgment(passage: Passage, fact: Record, inventory: FilingInventory) -> tuple[str, str, list[Record]]:
+def judgment(passage: Passage, fact: Record, inventory: FilingInventory, passages: list[Passage]) -> tuple[str, str, list[Record]]:
     text = " ".join(passage.text.lower().split())
     start, end = (date.fromisoformat(fact["reporting_period"][key]) for key in ("start", "end"))
     if passage.topic == "cash_flow":
@@ -164,21 +257,20 @@ def judgment(passage: Passage, fact: Record, inventory: FilingInventory) -> tupl
         if RECOGNITION.search(text) and re.search(r"control|performance obligations?|services are provided", text):
             return "supported", "The policy explains the recognition basis presented with the annual statements.", []
     if passage.rows and passage.topic in {"revenue_breakdown", "hedge"}:
-        return table_judgment(passage, fact, start, end)
+        return table_judgment(passage, fact, end, inventory, passages)
     if passage.topic == "hedge" and "recognized in various revenue line items" in text:
         caption = preceding_match(passage, r"changes in the components of accumulated other comprehensive loss")
         if caption:
             boundary = {"start": caption.locator(), "end_exclusive": passage.locator["start"]}
             bridge = _visible_text(original_span(inventory.lines, boundary["start"], boundary["end_exclusive"]))
-            balances = {datetime.strptime(day, "%B %d, %Y").date()
-                        for day in re.findall(rf"Balance as of ({FULL_DATE})", bridge)}
+            balances = {filing_date(day) for day in re.findall(rf"Balance as of ({FULL_DATE})", bridge)}
             if {start - timedelta(days=1), end} <= balances and "Cash Flow Hedge Adjustment(3)" in bridge:
                 return ("supported", "The original rollforward and footnote tie foreign-currency hedges to reported revenue. "
                         "The rollforward aggregates hedge amounts.", [boundary])
     if passage.topic == "loyalty":
         if "points are redeemed" in text and "transaction price" in text:
             return "supported", "The policies recognize points revenue on redemption and describe estimated breakage.", []
-        caption = preceding_match(passage, rf"activity of our contract liabilities during the year ended {end:%B} {end.day}, {YEAR}")
+        caption = preceding_match(passage, rf"activity of our contract liabilities during the year ended {month_day(end)}, {YEAR}")
         if caption and (passage.rows or re.match(r"^\([12]\)", text)):
             reason = ("The annual rollforward distinguishes revenue recognized from changes that had no revenue effect."
                       if passage.rows else "The footnote explains the attribution or revenue effect of the rollforward movement.")
@@ -191,7 +283,7 @@ def judgment(passage: Passage, fact: Record, inventory: FilingInventory) -> tupl
     if passage.topic == "divestiture":
         closing = re.match(rf"on ({FULL_DATE}), we completed the sale", text, re.I)
         if closing and "not been reclassified to discontinued operations" in text:
-            event = datetime.strptime(closing[1], "%B %d, %Y").date()
+            event = filing_date(closing[1])
             if start <= event:
                 return "supported", "The operating results through disposal remain in continuing operations, including comparative periods.", []
             return "inapplicable", f"The business was sold before the interval began, on {event.isoformat()}.", []
@@ -215,11 +307,18 @@ def judgment(passage: Passage, fact: Record, inventory: FilingInventory) -> tupl
     return "unresolved", "The passage needs evidence tying its scope and effect to the as-filed revenue interval.", []
 
 
-def assess(inventory: FilingInventory, selection: Record, records: list[Record]) -> tuple[Record, Record]:
+def assess(
+    inventory: FilingInventory, selection: Record, records: list[Record], required: list[Record],
+) -> tuple[Record, Record]:
     passages = [open_passage(inventory, record) for record in records]
+    # The discovery manifest contains no review labels. Without a received span,
+    # the candidate cannot establish whether that part of the shortlist is material.
+    missing = [record for record in required if record not in records]
+    qualifications = [(block, years) for block in inventory.document.blocks
+                      if (years := _revenue_basis_gaps([block])) is None or years]
     observations, outcomes = [], {}
     for fact in selection["observations"]:
-        if fact["status"] == "verified" and not passages:
+        if fact["status"] == "verified" and not passages and not required:
             observations.append(fact)
             continue
         period = fact["reporting_period"]
@@ -227,12 +326,17 @@ def assess(inventory: FilingInventory, selection: Record, records: list[Record])
         notes: list[Record] = []
         gaps: list[str] = []
         supported: set[str] = set()
+        identity = {"issuer": fact["company"], "scope": fact["scope"], "reporting_period": period}
+        for record in missing:
+            reason = f"Restore the shortlisted original {record['topic'].replace('_', ' ')} evidence."
+            gaps.append(reason)
+            decisions.append({"topic": record["topic"], "status": "unresolved", "reason": reason,
+                              "locator": record["locator"], "context": [], **identity})
         if period["start"] and fact["scope"] == "consolidated":
             for position, passage in enumerate(passages, 1):
-                status, reason, context = judgment(passage, fact, inventory)
+                status, reason, context = judgment(passage, fact, inventory, passages)
                 decision = {"topic": passage.topic, "status": status, "reason": reason, "locator": passage.locator,
-                            "context": context, "issuer": fact["company"], "scope": fact["scope"],
-                            "reporting_period": period}
+                            "context": context, **identity}
                 decisions.append(decision)
                 if status == "unresolved":
                     gaps.append(reason)
@@ -243,19 +347,12 @@ def assess(inventory: FilingInventory, selection: Record, records: list[Record])
                             continue
                         notes.append({"id": f"disclosure-{position}-{index}", "number": None,
                                       "title": passage.topic.replace("_", " ").capitalize(), "locator": locator})
-        if supported >= {"consolidation", "recognition"}:
-            first = next(passage.locator["start"] for passage in passages if passage.topic == "consolidation")
-            after = (first["line"], first["character"] - 1)
-            for block in inventory.document.blocks:
-                if block.position < after:
-                    continue
-                qualified = _revenue_basis_gaps([block])
-                if qualified is None or period["fiscal_year"] in qualified:
-                    reason = "The filing flags a revenue basis or amount qualification that needs reconciliation."
-                    gaps.append(reason)
-                    decisions.append({"topic": "basis_qualification", "status": "unresolved", "reason": reason,
-                                      "locator": block_span(block), "context": [], "issuer": fact["company"],
-                                      "scope": fact["scope"], "reporting_period": period})
+        for block, qualified in qualifications:
+            if qualified is None or period["fiscal_year"] in qualified:
+                reason = "The filing flags a revenue basis or amount qualification that needs reconciliation."
+                gaps.append(reason)
+                decisions.append({"topic": "basis_qualification", "status": "unresolved", "reason": reason,
+                                  "locator": block_span(block), "context": [], **identity})
         for topic in sorted({"consolidation", "recognition", "revenue_breakdown"} - supported):
             gaps.append(f"Provide original {topic.replace('_', ' ')} evidence for the annual consolidated observation.")
         requirements = [item for item in fact["unresolved_requirements"] if item != "applicable_notes"]

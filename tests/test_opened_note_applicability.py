@@ -49,7 +49,7 @@ def test_opened_cohort_and_controls_replay_offline(tmp_path: Path) -> None:
         control = result["controls"][name]
         assert control["added_decision"]["status"] == "inapplicable"
         assert control["matches_candidate_answer"]
-    for name in ("missing", "conflicting"):
+    for name in ("missing", "missing_ancillary", "conflicting"):
         control = result["controls"][name]
         lookup = control["lookup"]
         assert lookup["fact"]["status"] == "provisional"
@@ -57,6 +57,7 @@ def test_opened_cohort_and_controls_replay_offline(tmp_path: Path) -> None:
         assert lookup["answer"]["reason"] != "absent"
         assert not lookup["planner_requests"]
     assert "recognition evidence" in result["controls"]["missing"]["lookup"]["answer"]["message"]
+    assert "hedge evidence" in result["controls"]["missing_ancillary"]["lookup"]["answer"]["message"]
     assert any(decision["topic"] == "basis_qualification" and decision["status"] == "unresolved"
                for decision in result["controls"]["conflicting"]["decisions"])
     for name in ("TJX", "ROST", "GOOG"):

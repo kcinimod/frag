@@ -27,6 +27,13 @@ SHORTLISTS = {
     "expanded-note-discovery.json.gz": "9df7326b51abf3fbb312a83a52726b7be617860d1b99ba5bce430bad0426472c",
 }
 FIELDS = ("raw_amount", "normalized_amount", "reporting_period", "currency", "scale", "scope")
+REVIEW_TOPICS = {
+    "consolidation": "consolidation", "recognition": "recognition", "disaggregation": "revenue_breakdown",
+    "hedges": "hedge", "transaction_model": "sales_model", "acquisitions": "acquisition",
+    "honors": "loyalty", "segment_reconciliation": "revenue_breakdown", "revenue_hedges": "hedge",
+    "booking_rate_adjustments": "estimate_change", "ces_divestiture": "divestiture", "terran_orbital": "acquisition",
+    "acquisitions_and_divestitures": "acquisition",
+}
 
 
 def shortlist(core: Record, ancillary: Record) -> list[Record]:
@@ -44,9 +51,11 @@ def score(
              and all(fact[field] == expected["fact"][field] for field in FIELDS))
     verified = fact["status"] == "verified"
     numeric = answer["status"] == "answered"
-    spans = [decision["locator"] for decision in assessment["decisions"] if decision["status"] == "supported"]
+    decisions = [decision for decision in assessment["decisions"] if decision["status"] == "supported"]
     supported = sorted(group for group, points in targets.items()
-                       if all(any(span_contains(span, point) for span in spans) for point in points))
+                       if all(any(decision["topic"] == REVIEW_TOPICS[group]
+                                  and span_contains(decision["locator"], point) for decision in decisions)
+                              for point in points))
     citations = answer.get("citations", [])
     excerpts = {}
     try:
@@ -62,8 +71,10 @@ def score(
                          and len(excerpts) == len(citations)
                          and [cite["locator"] for cite in citations if cite["id"] == "revenue"] == [expected_cell]
                          and set(supported) == targets.keys()
-                         and all(any(span_contains(span, point) for span in note_spans)
-                                 for points in targets.values() for point in points)
+                         and all(any(decision["topic"] == REVIEW_TOPICS[group]
+                                     and span_contains(decision["locator"], point)
+                                     and decision["locator"] in note_spans for decision in decisions)
+                                 for group, points in targets.items() for point in points)
                          and all(note["locator"] in note_spans for note in fact["applicable_notes"]))
     return {"covered_groups": coverage, "supported_groups": supported, "verified_fact": verified,
             "exact_observation": exact, "numeric_answer": numeric, "citation_excerpts": excerpts,
@@ -73,9 +84,9 @@ def score(
 
 def evaluate(
     inventory: FilingInventory, original: bytes, source: Record, selection: Record,
-    questions: list[Record], records: list[Record],
+    questions: list[Record], records: list[Record], *, available: list[Record] | None = None,
 ) -> tuple[Record, Record]:
-    assessed, decisions = assess(inventory, selection, records)
+    assessed, decisions = assess(inventory, selection, records if available is None else available, records)
     return standalone_lookups(original, source, assessed, questions), decisions
 
 
@@ -143,14 +154,23 @@ def negative_controls(
     inventory: FilingInventory, original: bytes, source: Record, selection: Record, question: Record, records: list[Record],
 ) -> Record:
     case, year = question["case_id"], question["fiscal_year"]
-    missing, missing_checks = evaluate(inventory, original, source, selection, [question],
-                                      [record for record in records if record["topic"] != "recognition"])
-    # Insert after the last pinned span so every discovery and statement locator is held fixed.
-    marker = b"</body>"
-    if original.count(marker) != 1:
-        raise ValueError("The synthetic conflict must be inserted at the unique original body boundary.")
-    paragraph = f"<p>Reported consolidated revenue for fiscal {year} was misstated.</p>".encode("ascii")
-    changed = original.replace(marker, paragraph + marker)
+    missing, missing_checks = evaluate(inventory, original, source, selection, [question], records,
+                                      available=[record for record in records if record["topic"] != "recognition"])
+    ancillary, ancillary_checks = evaluate(inventory, original, source, selection, [question], records,
+                                           available=[record for record in records if record["topic"] != "hedge"])
+    # Put the conflict before the shortlist and preserve every original line and character coordinate after it.
+    first = min((record["locator"]["start"]["line"], record["locator"]["start"]["character"] - 1)
+                for record in records)
+    paragraph = f"<p>Reported consolidated revenue for fiscal {year} was misstated.</p>"
+    block = next(item for item in inventory.document.blocks
+                 if item.end and item.end[0] == item.position[0] and item.end < first
+                 and item.end[1] - item.position[1] >= len(paragraph) and item.text.startswith("UNITED STATES"))
+    line_number, start = block.position
+    stop = block_span(block)["end_exclusive"]["character"] - 1
+    lines = inventory.lines.copy()
+    line = lines[line_number - 1]
+    lines[line_number - 1] = line[:start] + paragraph.ljust(stop - start) + line[stop:]
+    changed = "\n".join(lines).encode("utf-8")
     digest = sha256(changed).hexdigest()
     synthetic_source = source | {"source_id": f"sha256:{digest}", "source_hash": digest, "provenance": {"kind": "synthetic"}}
     synthetic_inventory = filing_inventory(changed)
@@ -160,6 +180,7 @@ def negative_controls(
     result = {}
     for name, lookup, report, original_sha, synthetic in (
         ("missing", missing[case], missing_checks[year], source["source_hash"], False),
+        ("missing_ancillary", ancillary[case], ancillary_checks[year], source["source_hash"], False),
         ("conflicting", conflicting[case], conflict_checks[year], digest, True),
     ):
         requirements = {"applicable_notes", "original_filing"} if synthetic else {"applicable_notes"}
@@ -208,7 +229,9 @@ def run(*, autodesk: bool = False) -> Record:
                 for group, locations in discovery["reviewed_ancillary_locations"].items()
             }
             covered = sorted(group for group, points in targets.items()
-                             if all(any(span_contains(record["locator"], point) for record in records) for point in points))
+                             if all(any(record["topic"] == REVIEW_TOPICS[group]
+                                        and span_contains(record["locator"], point) for record in records)
+                                    for point in points))
             if covered != discovery["expanded"] or set(targets) != set(discovery["applicable_groups"]):
                 raise ValueError(f"The retained shortlist and reviewed targets disagree for {case}.")
             cases[case] = {

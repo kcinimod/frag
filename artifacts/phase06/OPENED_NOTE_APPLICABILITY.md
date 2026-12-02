@@ -27,8 +27,9 @@ the selected observation's reporting interval and consolidated scope. Its
 decisions retain the original passage, any context used for the judgment,
 and the reason for supporting, excluding, or deferring the passage. It checks
 the consolidation and recognition policies, ties the disclosure years to the
-statement intervals, compares the annual revenue breakdown to the statement,
-and checks for unresolved qualifications. Existing statement, source identity,
+statement intervals, compares the annual revenue breakdown to the statement
+using the original tags, units, and scope, and checks for unresolved qualifications
+across the visible report. Existing statement, source identity,
 amount, period, currency, scale, and scope requirements still gate the lookup.
 Rules and the standalone lookup plan run locally without model inference.
 
@@ -59,14 +60,17 @@ those 12 totals.
 - Removing Autodesk's recognition passage from the FY2025 shortlist leaves the
   observed amount provisional. The answer withholds the number and asks for
   original recognition evidence. Restoring that passage resolves this gap.
-- A synthetic filing with an explicit FY2025 revenue misstatement flags a
-  basis qualification and adds an applicable-notes gap. Its lookup withholds the
-  number. A filing disclosure reconciling the reported amount would be required
+- Separately withholding the shortlisted hedge table leaves the FY2025 amount
+  provisional and asks for the original hedge evidence.
+- A synthetic test document places an explicit FY2025 revenue misstatement
+  before the shortlisted passages. The check flags a basis qualification and
+  adds an applicable-notes gap. Its lookup withholds the number. A filing
+  disclosure reconciling the reported amount would be required
   to resolve the qualification, and the synthetic source independently fails
   the original-filing requirement.
 - The supported TJX FY2025, Ross Stores FY2024, and Alphabet FY2023 controls
   retain their cited USD 56,360 million, 21,129.219 million, and 307,394 million
-  answers. All their citations reopen. The seven controls produce zero
+  answers. All their citations reopen. The eight controls produce zero
   incorrect or unsupported answers.
 
 ## Offline replay in PowerShell
@@ -91,7 +95,7 @@ if ((Get-FileHash $cohort).Hash -ne (Get-FileHash artifacts/phase06/opened-note-
 ```
 
 The retained output SHA-256 is
-`2da3416d9a40e10b4133e5ea3ed6d6194c87bf57960f97dd9992e1e6c3bd1e13`.
+`712d4c366465df914c4fdbe2b0b69e8952ff1ec687b5d34b52f49339fcf12e86`.
 For a case such as `ADSK-2025`, inspect
 `cases.ADSK-2025.candidate.citation_excerpts` for the reopened original
 revenue cell and applicable-note spans.
