@@ -32,6 +32,8 @@
 
 [Issue #90 applicable-note discovery experiment and offline replay](APPLICABLE_NOTE_EXPERIMENT.md)
 
+[Expanded applicable-note discovery and case scores](EXPANDED_NOTE_DISCOVERY.md)
+
 ## Reproduce the rules-alone extraction baseline on Windows
 
 Run from the repository root with the project Python environment and the

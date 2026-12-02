@@ -579,6 +579,20 @@ if ((Get-FileHash $replay).Hash -ne (Get-FileHash artifacts/phase06/applicable-n
 
 [Case scores and pinned inputs](artifacts/phase06/APPLICABLE_NOTE_EXPERIMENT.md)
 
+To replay the expanded disclosure shortlist in the same environment:
+
+```powershell
+New-Item -ItemType Directory -Force build | Out-Null
+$expanded = "build/expanded-note-discovery-$([guid]::NewGuid().ToString('N')).json.gz"
+.venv/Scripts/python.exe artifacts/phase06/expanded_note_discovery.py $expanded
+if ($LASTEXITCODE -ne 0) { throw 'Expanded disclosure replay failed.' }
+if ((Get-FileHash $expanded).Hash -ne (Get-FileHash artifacts/phase06/expanded-note-discovery.json.gz).Hash) {
+    throw 'Expanded disclosure replay differs from the saved record.'
+}
+```
+
+[Expanded coverage and control results](artifacts/phase06/EXPANDED_NOTE_DISCOVERY.md)
+
 ## Phase 6 fresh revenue lookup replay
 
 Run from the repository root in Windows PowerShell with the locked project

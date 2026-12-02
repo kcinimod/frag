@@ -46,3 +46,29 @@ def test_discovery_replay_reopens_reviewed_policies_and_preserves_abstention(tmp
         assert all(control["citation_excerpts"])
     expected = (PHASE / "applicable-note-experiment.json.gz").read_bytes()
     assert gzip.decompress(output.read_bytes()) == gzip.decompress(expected)
+
+
+def test_expanded_replay_covers_all_reviewed_disclosure_groups(tmp_path: Path) -> None:
+    output = tmp_path / "expanded.json.gz"
+    subprocess.run([sys.executable, str(PHASE / "expanded_note_discovery.py"), str(output)], check=True)
+    payload = gzip.decompress(output.read_bytes())
+    result = json.loads(payload)
+
+    assert len(result["cases"]) == 12
+    assert sum(len(case["applicable_groups"]) for case in result["cases"].values()) == 62
+    for case in result["cases"].values():
+        assert case["ordinary"] == []
+        assert case["core_only"] == ["consolidation", "recognition"]
+        assert case["expanded"] == case["applicable_groups"]
+        assert case["missing_ancillary_locations"] == {}
+        assert case["supported_applicability"] == []
+        assert case["verified_fact"] is False
+        assert case["numeric_answer"] is False
+    assert "acquisitions" in result["cases"]["HLT-2024"]["expanded"]
+    assert "acquisitions" not in result["cases"]["HLT-2023"]["expanded"]
+    assert "terran_orbital" in result["cases"]["LMT-2024"]["expanded"]
+    assert "terran_orbital" not in result["cases"]["LMT-2023"]["expanded"]
+    assert result["controls"]["cash_flow_reclassification"]["retrieved"] is False
+    assert result["controls"]["next_year_acquisition"]["retrieved"] is False
+    expected = (PHASE / "expanded-note-discovery.json.gz").read_bytes()
+    assert payload == gzip.decompress(expected)

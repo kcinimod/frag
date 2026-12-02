@@ -434,3 +434,9 @@ Phase 2 calculator and its offline results.
   all 12 facts provisional and all numeric answers withheld in both arms.
   Verified TJX and Ross Stores controls reproduce their cited answers.
   [Controlled discovery replay](../artifacts/phase06/APPLICABLE_NOTE_EXPERIMENT.md)
+
+- The #90 follow-up expands retrieval coverage from 24 to all 62 reviewed
+  disclosure group-years on the same four opened filings. The additional
+  spans are diagnostic evidence. Existing verification still yields zero
+  verified facts and zero numeric answers on the 12 lookups.
+  [Expanded disclosure discovery](../artifacts/phase06/EXPANDED_NOTE_DISCOVERY.md)

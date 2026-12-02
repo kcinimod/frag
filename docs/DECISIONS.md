@@ -706,3 +706,10 @@ accepts zero of the 12 lookups. Keep the discovery experiment offline and
 evaluate applicability and full disclosure coverage before considering a
 rollout. Reserve acceptance for a separate fresh cohort.
 [Experiment results and replay](../artifacts/phase06/APPLICABLE_NOTE_EXPERIMENT.md)
+
+### Measure ancillary discovery separately from applicability (#90)
+
+The expanded diagnostic covers all 62 reviewed disclosure group-years on
+the four opened filings. Use the original excerpts for future applicability
+work and keep fresh-cohort coverage and acceptance separate.
+[Expanded discovery replay](../artifacts/phase06/EXPANDED_NOTE_DISCOVERY.md)

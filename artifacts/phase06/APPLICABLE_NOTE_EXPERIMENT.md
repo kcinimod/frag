@@ -8,6 +8,7 @@ Further development should test which original evidence establishes scope and
 recognition for each period before considering a verification rollout.
 [Issue #90](https://github.com/kcinimod/frag/issues/90)
 [Saved replay](applicable-note-experiment.json.gz)
+[Expanded retrieval follow-up](EXPANDED_NOTE_DISCOVERY.md)
 
 ## Controlled comparison
 
