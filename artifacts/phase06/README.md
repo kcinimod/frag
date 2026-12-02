@@ -30,6 +30,8 @@
 
 [Issue #89 cross-issuer applicable-note audit and offline replay](CROSS_ISSUER_NOTES_AUDIT.md)
 
+[Issue #90 applicable-note discovery experiment and offline replay](APPLICABLE_NOTE_EXPERIMENT.md)
+
 ## Reproduce the rules-alone extraction baseline on Windows
 
 Run from the repository root with the project Python environment and the

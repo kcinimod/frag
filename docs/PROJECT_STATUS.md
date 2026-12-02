@@ -428,3 +428,9 @@ Phase 2 calculator and its offline results.
   annual lookups matched the original statement cells and stopped at
   disclosure discovery. Both offline traces matched their saved records.
   [Cross-issuer audit](../artifacts/phase06/CROSS_ISSUER_NOTES_AUDIT.md)
+
+- Issue #90 finds both reviewed core policy passages for all 12 opened
+  annual lookups, covering 24 of 62 reviewed group-years. The checks leave
+  all 12 facts provisional and all numeric answers withheld in both arms.
+  Verified TJX and Ross Stores controls reproduce their cited answers.
+  [Controlled discovery replay](../artifacts/phase06/APPLICABLE_NOTE_EXPERIMENT.md)

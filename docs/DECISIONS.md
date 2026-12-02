@@ -697,3 +697,12 @@ The four-issuer trace found an upstream disclosure discovery stop in all 12
 lookups. The next experiment should measure original-span discovery with
 statement selection, applicability checks and verification held fixed.
 [Audit and experiment scope](../artifacts/phase06/CROSS_ISSUER_NOTES_AUDIT.md)
+
+### Retain applicable-note discovery as a diagnostic (#90)
+
+The discovered consolidation and recognition passages reach the existing
+accounting-policy checker across all four opened issuers. The checker still
+accepts zero of the 12 lookups. Keep the discovery experiment offline and
+evaluate applicability and full disclosure coverage before considering a
+rollout. Reserve acceptance for a separate fresh cohort.
+[Experiment results and replay](../artifacts/phase06/APPLICABLE_NOTE_EXPERIMENT.md)

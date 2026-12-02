@@ -1388,6 +1388,15 @@ def accounting_policy_notes(
     revenue = _unique_heading(policy, REVENUE)
     if consolidation is None or revenue is None:
         return []
+    return _accounting_policy_evidence(lines, policy, consolidation, revenue, includes_fees=includes_fees)
+
+
+def _accounting_policy_evidence(
+    lines: list[str], policy: list[TextBlock], consolidation: int, revenue: int, *, includes_fees: bool,
+) -> list[dict[str, Any]]:
+    """Check the original text at the discovered accounting policy headings."""
+    if max(consolidation, revenue) + 1 >= len(policy):
+        return []
     scope = policy[consolidation + 1].text
     if not (CONSOLIDATED_ACCOUNTS.search(scope) and ELIMINATIONS.search(scope)):
         return []
