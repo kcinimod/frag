@@ -1388,32 +1388,30 @@ def accounting_policy_notes(
     revenue = _unique_heading(policy, REVENUE)
     if consolidation is None or revenue is None:
         return []
-    return _accounting_policy_evidence(lines, policy, consolidation, revenue, includes_fees=includes_fees)
+    return _accounting_policy_evidence(lines, policy[consolidation:], policy[revenue:], includes_fees=includes_fees)
 
 
 def _accounting_policy_evidence(
-    lines: list[str], policy: list[TextBlock], consolidation: int, revenue: int, *, includes_fees: bool,
+    lines: list[str], scope: list[TextBlock], revenue: list[TextBlock], *, includes_fees: bool,
 ) -> list[dict[str, Any]]:
     """Check the original text at the discovered accounting policy headings."""
-    if max(consolidation, revenue) + 1 >= len(policy):
+    if len(scope) < 2 or len(revenue) < 2:
         return []
-    scope = policy[consolidation + 1].text
-    if not (CONSOLIDATED_ACCOUNTS.search(scope) and ELIMINATIONS.search(scope)):
+    if not (CONSOLIDATED_ACCOUNTS.search(scope[1].text) and ELIMINATIONS.search(scope[1].text)):
         return []
 
-    scope_end, revenue_end = consolidation + 1, revenue + 1
+    scope_end, revenue_end = 1, 1
     if includes_fees:
-        scope_end += 1
-        if (len(policy) <= max(scope_end, revenue + 4)
-                or policy[revenue + 1].text.casefold() != "net sales"
-                or policy[revenue + 3].text.casefold() != "membership fee revenue"
-                or "membership and other income" not in policy[revenue + 4].text.casefold()
-                or "fiscal year ending" not in policy[scope_end].text.casefold()):
+        scope_end, revenue_end = 2, 4
+        if (len(scope) <= scope_end or len(revenue) <= revenue_end
+                or revenue[1].text.casefold() != "net sales"
+                or revenue[3].text.casefold() != "membership fee revenue"
+                or "membership and other income" not in revenue[4].text.casefold()
+                or "fiscal year ending" not in scope[scope_end].text.casefold()):
             return []
-        revenue_end = revenue + 4
-    revenue_policy = " ".join(block.text for block in policy[revenue + 1:revenue_end + 1])
+    revenue_policy = " ".join(block.text for block in revenue[1:revenue_end + 1])
     # A page footer and navigation link can interrupt one policy paragraph.
-    page_break = policy[revenue_end + 1:revenue_end + 4]
+    page_break = revenue[revenue_end + 1:revenue_end + 4]
     if (not NET_REVENUE.search(revenue_policy) and len(page_break) == 3
             and page_break[0].text.isdecimal() and page_break[1].text.casefold() == "table of contents"
             and page_break[2].text[:1].islower()):
@@ -1422,11 +1420,11 @@ def _accounting_policy_evidence(
     if not (NET_REVENUE.search(revenue_policy) and RECOGNITION.search(revenue_policy)):
         return []
     # A following policy heading provides a visible boundary for the consolidation text.
-    if len(policy) > scope_end + 1 and policy[scope_end + 1].text.casefold() == "use of estimates":
+    if len(scope) > scope_end + 1 and scope[scope_end + 1].text.casefold() == "use of estimates":
         scope_end += 1
     evidence = [
-        _note(lines, "consolidation", policy[consolidation], policy[scope_end].end),
-        _note(lines, "revenue", policy[revenue], policy[revenue_end].end),
+        _note(lines, "consolidation", scope[0], scope[scope_end].end),
+        _note(lines, "revenue", revenue[0], revenue[revenue_end].end),
     ]
     return [note for note in evidence if note is not None]
 

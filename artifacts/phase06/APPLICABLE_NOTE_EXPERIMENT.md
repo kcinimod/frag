@@ -28,18 +28,19 @@ Standalone scope headings get up to six visible blocks and stop sooner at
 an estimates heading. A numbered basis-only note contributes its bounded
 section. Inline scope headings contribute their own paragraph. Recognition
 gets up to 32 visible blocks within its note. The existing policy checker
-receives the original bounded policy blocks and the candidate heading
-positions. The original basis qualification scan still checks later disclosures.
+receives each heading and its following blocks up to that note's boundary.
+The basis qualification scan still starts after the first discovered policy
+title and checks later disclosures.
 
 The saved review targets feed the scorer after execution. Each core group
 earns coverage when a candidate passage contains the visible blocks at the
 reviewed original anchors. A supported applicability decision also requires
 the fixed checker to return matching evidence for the fact. There were eight
 candidate passages and zero unmatched passages at that level. The recognition
-windows can carry extra paragraphs, page furniture, or other disclosures.
-Ancillary groups such as disaggregation and acquisitions earn no discovery
-credit unless surfaced as their own reviewed candidate. The denominator
-retains all 62 group-years from the audit, including the post-freeze Terran
+windows also carried page furniture and mixed material such as Lockheed
+Martin's backlog and booking-rate text. Coverage counts independently
+shortlisted groups, with no credit for material incidentally inside a window.
+The denominator retains all 62 group-years from the audit, including the post-freeze Terran
 Orbital finding. [Four-issuer audit and frozen review links](CROSS_ISSUER_NOTES_AUDIT.md)
 
 ## Case scores
@@ -82,12 +83,15 @@ requires a separate fresh-cohort evaluation.
   TJX FY2025 and USD 21.129219 billion for Ross Stores FY2024 in both arms.
   The candidate fallback is outside those paths. Every answer citation was
   reopened from the pinned original.
+- Alphabet FY2023 returns USD 307.394 billion in both arms. The candidate
+  discovery fallback supplied evidence to the fixed checker and the answer
+  retained all original citations. [Phase 5 scoring reference](../phase05/expected.json)
 - Autodesk's cash-flow reclassification remains outside the shortlisted
   passages. The replay records its original location and text.
-- A synthetic Autodesk copy with the recognition heading removed produces
+- A synthetic Alphabet copy with the recognition heading removed produces
   zero recognition candidates. A second synthetic copy inserts a statement
-  qualifying FY2025 revenue as misstated. The existing basis check flags
-  FY2025 despite finding both candidate passages. Both copies retain the
+  qualifying FY2023 revenue as misstated. The existing basis check flags
+  FY2023 despite finding both candidate passages. Both copies retain the
   applicable-notes gap and withhold the numeric answer. Synthetic provenance
   is recorded as a separate original-filing requirement.
 
@@ -107,10 +111,12 @@ if ((Get-FileHash $replay).Hash -ne (Get-FileHash artifacts/phase06/applicable-n
 }
 ```
 
-The replay matched byte for byte. The saved record includes each input
-filing hash, original SEC URL, reviewed anchors, reopened candidate spans,
-case scores, planner requests, and control excerpts. The two audit traces
-also retain the historical #86 model requests and responses.
+The replay matched byte for byte on CPython 3.12.14. The regression compares
+the uncompressed records so it can run with other gzip implementations.
+The saved record includes each input filing hash, original SEC URL, reviewed
+anchors, reopened candidate spans, case scores, planner requests, and control
+excerpts. The two audit traces also retain the historical #86 model requests
+and responses.
 
 | Input or output | SHA-256 |
 | --- | --- |
@@ -118,4 +124,5 @@ also retain the historical #86 model requests and responses.
 | #88 Autodesk trace | `878afb6b136eb30388235b3bde44bec628d5e85beba64c41ad4b931a74870b7d` |
 | #89 three-issuer trace | `e8b23a526f457ad6bd567e76596ba9e29654a6280978d02d48dddd8a35410a55` |
 | #75 controls from the expanded development archive | `a9ed6adf11e220ee71d501cd063f23f17794d9248c45205479c7e6c27b248b57` |
-| #90 saved replay | `2385676d73ead9af35ce0f8f0069da535a82d3fa324cb372ac71f2b1d3a09fb8` |
+| Alphabet control from the Phase 5 archive | `eada9740a22deb342a619d070d3942a357198a44b29e0c5e472d77f3836f3a84` |
+| #90 saved replay | `df48ebe9626f4adcdea30c4c8fa07267c42cf55cc2647f90137390205b7ebda2` |

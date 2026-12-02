@@ -32,15 +32,17 @@ def test_discovery_replay_reopens_reviewed_policies_and_preserves_abstention(tmp
 
     assert result["controls"]["cash_flow_only"]["covered"] is False
     assert result["controls"]["missing"]["candidate_policy_check"]["recognition_candidates"] == 0
-    assert result["controls"]["conflicting"]["candidate_policy_check"]["qualified_years"] == [2025]
+    assert result["controls"]["conflicting"]["candidate_policy_check"]["qualified_years"] == [2023]
     for name in ("missing", "conflicting"):
         lookup = result["controls"][name]["lookup"]
         assert "applicable_notes" in lookup["fact"]["unresolved_requirements"]
         assert lookup["answer"]["status"] == "evidence_unavailable"
         assert lookup["planner_requests"] == []
-    for name in ("TJX", "ROST"):
+    assert result["controls"]["GOOG"]["candidate_policy_check"]["outcome"] == "policy_checks_passed"
+    for name in ("TJX", "ROST", "GOOG"):
         control = result["controls"][name]
         assert control["lookup"]["fact"]["status"] == "verified"
         assert control["lookup"]["answer"]["citations"]
         assert all(control["citation_excerpts"])
-    assert output.read_bytes() == (PHASE / "applicable-note-experiment.json.gz").read_bytes()
+    expected = (PHASE / "applicable-note-experiment.json.gz").read_bytes()
+    assert gzip.decompress(output.read_bytes()) == gzip.decompress(expected)

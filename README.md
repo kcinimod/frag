@@ -562,6 +562,23 @@ if ((Get-FileHash $crossIssuer).Hash -ne (Get-FileHash artifacts/phase06/cross-i
 
 [Filing reviews and four-issuer audit](artifacts/phase06/CROSS_ISSUER_NOTES_AUDIT.md)
 
+### Applicable-note discovery experiment
+
+Run the socket-blocked replay from the repository root in PowerShell with
+the locked environment and CPython 3.12.14.
+
+```powershell
+New-Item -ItemType Directory -Force build | Out-Null
+$replay = "build/applicable-note-$([guid]::NewGuid().ToString('N')).json.gz"
+.venv/Scripts/python.exe artifacts/phase06/applicable_note_experiment.py $replay
+if ($LASTEXITCODE -ne 0) { throw 'Applicable-note replay failed.' }
+if ((Get-FileHash $replay).Hash -ne (Get-FileHash artifacts/phase06/applicable-note-experiment.json.gz).Hash) {
+    throw 'Applicable-note replay differs from the saved record.'
+}
+```
+
+[Case scores and pinned inputs](artifacts/phase06/APPLICABLE_NOTE_EXPERIMENT.md)
+
 ## Phase 6 fresh revenue lookup replay
 
 Run from the repository root in Windows PowerShell with the locked project
