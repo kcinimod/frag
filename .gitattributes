@@ -44,3 +44,4 @@ artifacts/phase06/fiscal-periods/*.json -text diff
 artifacts/phase06/monetary-captions/*.json -text diff
 artifacts/phase06/original-cell-transfer/*.json -text diff
 artifacts/phase06/statement-caption-scope/*.json -text diff
+artifacts/phase06/unfamiliar-filing-search/cases.json -text diff

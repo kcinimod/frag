@@ -1,5 +1,15 @@
 # Project status
 
+Qwen3-4B-Instruct-2507 is the search model for unfamiliar filings. Next,
+hold its table and row nominations fixed and improve verification against
+the original filing, including applicable notes.
+[Decision log](DECISIONS.md#use-qwen3-4b-to-search-unfamiliar-filings)
+
+On 13 opened filings outside the earlier question-driven search trials,
+Q4_K_M found 9 reviewed rows first and Q8_0 found 8. Both traces replayed
+byte for byte with sockets blocked.
+[Search results and replay](../artifacts/phase06/UNFAMILIAR_FILING_SEARCH.md)
+
 Issue #99 recovered all three displayed annual revenue observations each
 for Merck and Colgate-Palmolive. The offline checker matched all 21 reviewed
 caption-trial observations and preserved all 18 previously exact transfer

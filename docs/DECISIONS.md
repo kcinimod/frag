@@ -738,3 +738,14 @@ cannot reach the declaration. Require structural scope before comparing
 currency, scale, and signed amounts, and retain both locators on the
 provisional observation.
 [Caption ownership results and replay](../artifacts/phase06/ORIGINAL_CELL_CAPTION_SCOPE.md)
+
+### Use Qwen3 4B to search unfamiliar filings
+
+Use Qwen3-4B-Instruct-2507 to nominate the consolidated statement table and
+row for an unfamiliar filing. Hold those nominations fixed while improving
+evidence verification. Reopen the original evidence to establish the physical
+value cell, reporting period, statement scope, currency and scale, signed
+Inline XBRL amount, and applicable notes. Keep the observation provisional
+until those checks pass, and report the first evidence gap when a check fails.
+[Search results and replay](../artifacts/phase06/UNFAMILIAR_FILING_SEARCH.md) ·
+[Original-cell replay](../artifacts/phase06/ORIGINAL_CELL_CAPTION_SCOPE.md)

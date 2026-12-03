@@ -1,5 +1,7 @@
 # Phase 6 development baseline
 
+[Qwen3 4B search transfer experiment](UNFAMILIAR_FILING_SEARCH.md)
+
 [Issue #42 development gate results and replay commands](DEVELOPMENT_GATE.md)
 
 [Issue #44 fresh acceptance decision and replay commands](SEC_ACCEPTANCE.md)

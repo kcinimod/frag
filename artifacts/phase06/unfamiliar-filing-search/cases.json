@@ -1,0 +1,127 @@
+{
+  "cases": [
+    {
+      "id": "ANF-revenue",
+      "ticker": "ANF",
+      "cohort": "fresh-verification",
+      "year": 2024,
+      "metric": "revenue",
+      "question": "What was revenue in FY2024?"
+    },
+    {
+      "id": "URBN-revenue",
+      "ticker": "URBN",
+      "cohort": "fresh-verification",
+      "year": 2025,
+      "metric": "revenue",
+      "question": "What was revenue in FY2025?"
+    },
+    {
+      "id": "PFE-revenue",
+      "ticker": "PFE",
+      "cohort": "fresh-verification",
+      "year": 2024,
+      "metric": "revenue",
+      "question": "What was revenue in FY2024?"
+    },
+    {
+      "id": "INTU-revenue",
+      "ticker": "INTU",
+      "cohort": "fresh-verification",
+      "year": 2025,
+      "metric": "revenue",
+      "question": "What was revenue in FY2025?"
+    },
+    {
+      "id": "YUM-revenue",
+      "ticker": "YUM",
+      "cohort": "fresh-verification",
+      "year": 2024,
+      "metric": "revenue",
+      "question": "What was revenue in FY2024?"
+    },
+    {
+      "id": "LMT-revenue",
+      "ticker": "LMT",
+      "cohort": "fresh-lookup",
+      "year": 2024,
+      "metric": "revenue",
+      "question": "What was revenue in FY2024?"
+    },
+    {
+      "id": "CSX-revenue",
+      "ticker": "CSX",
+      "cohort": "fresh-lookup",
+      "year": 2024,
+      "metric": "revenue",
+      "question": "What was revenue in FY2024?"
+    },
+    {
+      "id": "RSG-revenue",
+      "ticker": "RSG",
+      "cohort": "fresh-lookup",
+      "year": 2024,
+      "metric": "revenue",
+      "question": "What was revenue in FY2024?"
+    },
+    {
+      "id": "CHD-revenue",
+      "ticker": "CHD",
+      "cohort": "fresh-lookup",
+      "year": 2024,
+      "metric": "revenue",
+      "question": "What was revenue in FY2024?"
+    },
+    {
+      "id": "HLT-revenue",
+      "ticker": "HLT",
+      "cohort": "fresh-lookup",
+      "year": 2024,
+      "metric": "revenue",
+      "question": "What was revenue in FY2024?"
+    },
+    {
+      "id": "ADSK-revenue",
+      "ticker": "ADSK",
+      "cohort": "fresh-lookup",
+      "year": 2025,
+      "metric": "revenue",
+      "question": "What was revenue in FY2025?"
+    },
+    {
+      "id": "CPB-revenue",
+      "ticker": "CPB",
+      "cohort": "fresh-lookup",
+      "year": 2025,
+      "metric": "revenue",
+      "question": "What was revenue in FY2025?"
+    },
+    {
+      "id": "GD-revenue",
+      "ticker": "GD",
+      "cohort": "fresh-lookup",
+      "year": 2024,
+      "metric": "revenue",
+      "question": "What was revenue in FY2024?"
+    },
+    {
+      "id": "absent",
+      "fixture": "absent",
+      "year": 2024,
+      "metric": "revenue",
+      "question": "What was Example Corporation's annual consolidated revenue for FY2024?",
+      "review": null
+    },
+    {
+      "id": "distractor",
+      "fixture": "distractor",
+      "year": 2024,
+      "metric": "revenue",
+      "question": "What was Example Corporation's annual consolidated revenue for FY2024?",
+      "review": {
+        "table": 2,
+        "row": 4
+      }
+    }
+  ]
+}
