@@ -1,0 +1,122 @@
+{
+  "AEO-revenue": {
+    "2022": {
+      "exact": false,
+      "gap": "The requested fiscal-year header and tagged duration did not align",
+      "row": "T34R8"
+    },
+    "2023": {
+      "exact": false,
+      "gap": "The requested fiscal-year header and tagged duration did not align",
+      "row": "T34R8"
+    },
+    "2024": {
+      "exact": false,
+      "gap": "The requested fiscal-year header and tagged duration did not align",
+      "row": "T34R8"
+    }
+  },
+  "AVGO-capital-expenditures": {
+    "2024": {
+      "exact": false,
+      "gap": "The requested fiscal-year header and tagged duration did not align",
+      "row": "T24R30"
+    }
+  },
+  "AVGO-revenue": {
+    "2023": {
+      "exact": false,
+      "gap": "The requested fiscal-year header and tagged duration did not align",
+      "row": "T22R9"
+    },
+    "2024": {
+      "exact": false,
+      "gap": "The requested fiscal-year header and tagged duration did not align",
+      "row": "T22R9"
+    },
+    "2025": {
+      "exact": false,
+      "gap": "The requested fiscal-year header and tagged duration did not align",
+      "row": "T22R9"
+    }
+  },
+  "BKE-operating-income": {
+    "2024": {
+      "exact": false,
+      "gap": "The requested fiscal-year header and tagged duration did not align",
+      "row": "T14R17"
+    }
+  },
+  "BKE-revenue": {
+    "2022": {
+      "exact": false,
+      "gap": "The requested fiscal-year header and tagged duration did not align",
+      "row": "T14R6"
+    },
+    "2023": {
+      "exact": false,
+      "gap": "The requested fiscal-year header and tagged duration did not align",
+      "row": "T14R6"
+    },
+    "2024": {
+      "exact": false,
+      "gap": "The requested fiscal-year header and tagged duration did not align",
+      "row": "T14R6"
+    }
+  },
+  "BKNG-operating-cash-flow": {
+    "2024": {
+      "exact": true,
+      "gap": null,
+      "row": "T39R27"
+    }
+  },
+  "BKNG-revenue": {
+    "2022": {
+      "exact": false,
+      "gap": "The visible monetary scale is missing or ambiguous.",
+      "row": "T36R7"
+    },
+    "2023": {
+      "exact": false,
+      "gap": "The visible monetary scale is missing or ambiguous.",
+      "row": "T36R7"
+    },
+    "2024": {
+      "exact": false,
+      "gap": "The visible monetary scale is missing or ambiguous.",
+      "row": "T36R7"
+    }
+  },
+  "META-capital-expenditures": {
+    "2024": {
+      "exact": true,
+      "gap": null,
+      "row": "T29R24"
+    }
+  },
+  "META-operating-income": {
+    "2023": {
+      "exact": true,
+      "gap": null,
+      "row": "T26R11"
+    }
+  },
+  "META-revenue": {
+    "2022": {
+      "exact": true,
+      "gap": null,
+      "row": "T26R4"
+    },
+    "2023": {
+      "exact": true,
+      "gap": null,
+      "row": "T26R4"
+    },
+    "2024": {
+      "exact": true,
+      "gap": null,
+      "row": "T26R4"
+    }
+  }
+}

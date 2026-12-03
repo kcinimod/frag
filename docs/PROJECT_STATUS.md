@@ -1,5 +1,11 @@
 # Project status
 
+Issue #95 preserved the original-cell extraction baseline on five opened
+issuers. Both Qwen quantizations found all ten reviewed rows and matched four
+requested observations and three of the 15 annual revenue observations.
+Both saved traces and the reviewed-row check reproduced offline.
+[Extraction results and replay](../artifacts/phase06/ORIGINAL_CELL_EXTRACTION_BASELINE.md)
+
 Issue #88 traced Autodesk's FY2023 through FY2025 lookups to note discovery.
 All three amounts and periods mapped to the original cells. Both note
 discovery helpers missed the filing's numbered policy heading, and FRAG

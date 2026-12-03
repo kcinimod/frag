@@ -36,3 +36,7 @@ artifacts/phase06/reviewed-extraction/*.diff -text diff
 artifacts/phase06/reviewed-extraction/SHA256SUMS -text diff
 artifacts/phase06/AUTODESK_FILING_REVIEW.md -text diff
 artifacts/phase06/CROSS_ISSUER_FILING_REVIEWS.md -text diff whitespace=cr-at-eol
+# Preserve the case hashes and byte-for-byte results of the original-cell replay.
+artifacts/phase06/extractor-experiments/question-search-cases.json -text diff
+artifacts/phase06/extractor-experiments/question-search-extraction-cases.json -text diff
+artifacts/phase06/extractor-experiments/question-extraction-reference-rows.json -text diff

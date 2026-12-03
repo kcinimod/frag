@@ -713,3 +713,11 @@ The expanded diagnostic covers all 62 reviewed disclosure group-years on
 the four opened filings. Use the original excerpts for future applicability
 work and keep fresh-cohort coverage and acceptance separate.
 [Expanded discovery replay](../artifacts/phase06/EXPANDED_NOTE_DISCOVERY.md)
+
+### Hold Qwen search fixed for original-cell extraction regression (#95)
+
+Replay the saved Qwen nominations and the independently reviewed rows when
+evaluating future fiscal-header and monetary-scale changes. Score exact
+observations across all five revenue rows and retain the synthetic and Meta
+FY2021 controls. A separate spec will define extraction changes.
+[Baseline and retained traces](../artifacts/phase06/ORIGINAL_CELL_EXTRACTION_BASELINE.md)

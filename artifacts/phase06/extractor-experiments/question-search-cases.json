@@ -1,0 +1,31 @@
+{
+  "metrics": {
+    "revenue": {
+      "statement": "earnings",
+      "concepts": ["us-gaap:Revenues", "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax", "us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax", "us-gaap:SalesRevenueNet"]
+    },
+    "operating_income": {
+      "statement": "earnings",
+      "concepts": ["us-gaap:OperatingIncomeLoss"]
+    },
+    "capital_expenditures": {
+      "statement": "cash_flow",
+      "concepts": ["us-gaap:PaymentsToAcquirePropertyPlantAndEquipment"],
+      "outflow_magnitude": ["us-gaap:PaymentsToAcquirePropertyPlantAndEquipment"]
+    },
+    "operating_cash_flow": {
+      "statement": "cash_flow",
+      "concepts": ["us-gaap:NetCashProvidedByUsedInOperatingActivities"]
+    }
+  },
+  "cases": [
+    {"id": "MAR-revenue", "ticker": "MAR", "cohort": "fresh-lookup", "year": 2024, "metric": "revenue", "question": "What was Marriott International's annual consolidated revenue in FY2024?"},
+    {"id": "NOC-revenue", "ticker": "NOC", "cohort": "fresh-lookup", "year": 2024, "metric": "revenue", "question": "What was Northrop Grumman's annual consolidated revenue in FY2024?"},
+    {"id": "NOW-revenue", "ticker": "NOW", "cohort": "fresh-verification", "year": 2024, "metric": "revenue", "question": "What was ServiceNow's annual consolidated revenue in FY2024?"},
+    {"id": "MAR-operating-income", "ticker": "MAR", "cohort": "fresh-lookup", "year": 2024, "metric": "operating_income", "question": "What operating income did Marriott International report for FY2024 on its consolidated income statement?", "review": {"table": 26, "row": 20, "label": "OPERATING INCOME", "inline_id": "f-100", "raw": "3,767", "normalized": "3767000000", "start": "2024-01-01", "end": "2024-12-31"}},
+    {"id": "RTX-capital-expenditures", "ticker": "RTX", "cohort": "fresh-lookup", "year": 2024, "metric": "capital_expenditures", "question": "What was RTX's capital expenditure cash outflow as shown on its FY2024 consolidated statement of cash flows?", "review": {"table": 61, "row": 27, "label": "Capital expenditures", "inline_id": "f-314", "raw": "(2,625)", "normalized": "-2625000000", "start": "2024-01-01", "end": "2024-12-31"}},
+    {"id": "NOW-operating-cash-flow", "ticker": "NOW", "cohort": "fresh-verification", "year": 2024, "metric": "operating_cash_flow", "question": "What was ServiceNow's net cash provided by operating activities on its FY2024 consolidated cash flow statement?", "review": {"table": 42, "row": 27, "label": "Net cash provided by operating activities", "inline_id": "f-352", "raw": "4,267", "normalized": "4267000000", "start": "2024-01-01", "end": "2024-12-31"}},
+    {"id": "absent", "fixture": "absent", "year": 2024, "metric": "revenue", "question": "What was Example Corporation's annual consolidated revenue for FY2024?", "review": null},
+    {"id": "distractor", "fixture": "distractor", "year": 2024, "metric": "revenue", "question": "What was Example Corporation's annual consolidated revenue for FY2024?", "review": {"table": 2, "row": 4}}
+  ]
+}

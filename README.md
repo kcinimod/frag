@@ -135,6 +135,29 @@ The live download succeeded with a monitored contact email in the user agent.
 The response includes an extra script element and has its own source hash.
 Offline inspection passed. [Acquisition run record](artifacts/phase01/SEC_ACQUISITION.md)
 
+## Phase 6 original-cell extraction replay
+
+Run from the repository root after `uv sync --locked`. The trace and
+reviewed-row byte comparisons were verified on Windows with Python 3.12.14.
+Replay needs neither model weights nor a running model server.
+[Issue #95 results and retained traces](artifacts/phase06/ORIGINAL_CELL_EXTRACTION_BASELINE.md)
+
+```powershell
+$out = Join-Path build ('question-extraction-' + [guid]::NewGuid())
+$script = 'artifacts/phase06/question_driven_search.py'
+$traces = 'artifacts/phase06/extractor-experiments'
+$cases = Join-Path $traces 'question-search-extraction-cases.json'
+.venv/Scripts/python.exe $script q4-k-m (Join-Path $out 'q4') --cases $cases --expanded-inventory --replay "$traces/question-extraction-q4.json.gz"
+if ($LASTEXITCODE -ne 0) { throw 'Q4_K_M replay failed' }
+.venv/Scripts/python.exe $script q8-0 (Join-Path $out 'q8') --cases $cases --expanded-inventory --replay "$traces/question-extraction-q8.json.gz"
+if ($LASTEXITCODE -ne 0) { throw 'Q8_0 replay failed' }
+.venv/Scripts/python.exe $script q4-k-m (Join-Path $out 'reviewed-rows') --cases $cases --reference-rows
+if ($LASTEXITCODE -ne 0) { throw 'Reviewed-row replay failed' }
+if ((Get-FileHash "$out/reviewed-rows/reference-rows.json").Hash -ne (Get-FileHash "$traces/question-extraction-reference-rows.json").Hash) {
+    throw 'Reviewed-row result differs from the retained JSON'
+}
+```
+
 ## Offline replay and source records
 
 Replay the retained synthetic input or Microsoft HTML with networking
