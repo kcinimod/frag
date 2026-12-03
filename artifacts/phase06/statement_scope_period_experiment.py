@@ -104,15 +104,31 @@ def scope_candidate(inventory):
     return plausible[0] if len(plausible) == 1 else None
 
 
-def visible_scale(table, rows, row_number):
-    captions = [table.caption, table.preamble, *table.nearby, *(cell.cell for row in rows[:row_number - 1] for cell in row)]
-    matched = {}
-    for caption in (caption for caption in captions if caption is not None):
-        scale = dated.displayed_money_scale(caption.text)
+def visible_scale(table, rows, row_number, *, statement_start=None, read_scale=dated.displayed_money_scale):
+    def scale_in(caption):
+        scale = read_scale(caption.text)
         if scale is None and (clause := MONEY_CLAUSE.fullmatch(caption.text)):
             scale = SCALE[clause[1].casefold()]
-        if scale:
+        return scale
+
+    matched = {}
+    if table.caption is not None and (scale := scale_in(table.caption)) is not None:
+        matched[scale] = table.caption
+    surrounding = [caption for caption in (table.preamble, *table.nearby) if caption is not None]
+    if statement_start is not None:
+        surrounding = sorted(
+            (caption for caption in surrounding if caption.position > statement_start),
+            key=lambda caption: caption.position,
+        )
+    for caption in surrounding:
+        if (scale := scale_in(caption)) is not None:
             matched[scale] = caption
+        elif statement_start is not None:
+            # A different block interrupts the statement's external caption.
+            break
+    for cell in (cell.cell for row in rows[:row_number - 1] for cell in row):
+        if (scale := scale_in(cell)) is not None:
+            matched[scale] = cell
     if len(matched) != 1:
         raise UnsupportedLayout("The visible monetary scale is missing or ambiguous.")
     return next(iter(matched.items()))

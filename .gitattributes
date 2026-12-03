@@ -41,3 +41,4 @@ artifacts/phase06/extractor-experiments/question-search-cases.json -text diff
 artifacts/phase06/extractor-experiments/question-search-extraction-cases.json -text diff
 artifacts/phase06/extractor-experiments/question-extraction-reference-rows.json -text diff
 artifacts/phase06/fiscal-periods/*.json -text diff
+artifacts/phase06/monetary-captions/*.json -text diff

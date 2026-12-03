@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import sys
 
+from frag.dated_revenue import displayed_money_scale
 from frag.income_html import GridCell, UnsupportedLayout, table_grid
 from frag.revenue import _normalize
 from frag.revenue_selection import Selection, filing_inventory
@@ -19,7 +20,7 @@ from extractor_experiments import corroborated_columns
 from extractor_guidance_experiment import PHASE, live_run
 from fresh_lookup_holdout import ROOT, block_sockets, json_bytes, reviewed_cells, value_byte
 from row_eligibility_experiment import read_archive
-from statement_scope_period_experiment import visible_scale
+from statement_scope_period_experiment import SCALE, visible_scale
 
 
 CASES = PHASE / "extractor-experiments/question-search-cases.json"
@@ -53,7 +54,17 @@ MIXED_SCALE = re.compile(
     r"\(in (thousands|millions|billions), except number of shares which are reflected in "
     r"(?:thousands|millions|billions) and per share data\)", re.I,
 )
-MULTIPLIER = {"thousands": 1_000, "millions": 1_000_000, "billions": 1_000_000_000}
+SHARE_EXCEPTIONS = re.compile(
+    r",? except (?:shares?|number of shares which are reflected in (?:thousands|millions|billions))"
+    r" and per[- ]share (?:data|amounts)$", re.I,
+)
+DECLARED_CURRENCY = re.compile(
+    r"^(?:currency:\s*|(?:(?:all )?amounts (?:are )?)?in "
+    r"|(?P<scale>(?:in )?(?:thousands|millions|billions)) of )?"
+    r"(?P<currency>\$|[A-Z]{1,3}\$|(?-i:[A-Z]{3})|(?:[A-Z.]+ ){0,2}dollars|euros|yen|pounds(?: sterling)?)"
+    r"(?=$|(?:,? except| in| thousands| millions| billions)\b)", re.I,
+)
+USD_DECLARATIONS = {"$", "us$", "usd", "dollars", "us dollars", "u.s. dollars", "united states dollars"}
 PLAIN_DECIMAL = re.compile(r"[0-9]+(?:\.[0-9]+)?")
 
 
@@ -172,15 +183,28 @@ def search(inventory, question, ask, *, expanded_inventory=False):
             "row_nominees": row_proposals, "row": decided[0] if decided else None, "calls": calls}
 
 
-def monetary_scale(table, rows, row_number):
+def baseline_monetary_scale(table, rows, row_number):
     try:
         return visible_scale(table, rows, row_number)
     except UnsupportedLayout:
-        clauses = [(MULTIPLIER[match[1].casefold()], block) for block in table.nearby
+        clauses = [(SCALE[match[1].casefold()], block) for block in table.nearby
                    if (match := MIXED_SCALE.fullmatch(block.text))]
         if len(clauses) != 1:
             raise
         return clauses[0]
+
+
+def statement_money_scale(text):
+    declaration = text.removeprefix("(").removesuffix(")")
+    if re.fullmatch(r"[A-Z]{3}", declaration):
+        return None
+    currency = DECLARED_CURRENCY.match(declaration)
+    if currency:
+        if currency["currency"].casefold() not in USD_DECLARATIONS:
+            raise UnsupportedLayout("The visible statement currency conflicts with the supported USD unit.")
+        if currency["scale"]:
+            declaration = currency["scale"] + declaration[currency.end():]
+    return displayed_money_scale(SHARE_EXCEPTIONS.sub("", declaration))
 
 
 def open_evidence(inventory, row, year, definition, *, baseline=False, reached=None):
@@ -196,7 +220,10 @@ def open_evidence(inventory, row, year, definition, *, baseline=False, reached=N
     if table is None or row_number > len(table.rows):
         return None, "The nominated table or row does not exist"
     matcher = CASH_FLOW if definition["statement"] == "cash_flow" else EARNINGS
-    if not any(matcher.fullmatch(value) for value in headings(table)):
+    title_positions = [item.position for item in (table.heading, table.caption, table.preamble,
+                                                   table.preceding_title, *table.nearby)
+                       if item is not None and matcher.fullmatch(item.text)]
+    if not title_positions:
         return None, "No supported primary statement heading for this metric"
     if definition["statement"] == "earnings" and not any(
         re.fullmatch(r"(?:operating (?:income|profit)|net (?:income|earnings))(?: \(loss\))?", value, re.I)
@@ -210,7 +237,7 @@ def open_evidence(inventory, row, year, definition, *, baseline=False, reached=N
             period = corroborated_columns(inventory, candidate).get(year)
             if period is None:
                 return None, "The requested fiscal-year header and tagged duration did not align"
-            scale, unit_caption = monetary_scale(table, rows, row_number)
+            scale, unit_caption = baseline_monetary_scale(table, rows, row_number)
             value = next(cell for cell in rows[row_number - 1] if cell.physical_cell == period["value"]["cell"])
         else:
             column = annual_statement_columns(
@@ -241,7 +268,9 @@ def open_evidence(inventory, row, year, definition, *, baseline=False, reached=N
         reached.update(inline_id=inline_id, inline_fact=tag.locator())
     if not baseline:
         try:
-            scale, unit_caption = monetary_scale(table, rows, row_number)
+            scale, unit_caption = visible_scale(
+                table, rows, row_number, statement_start=max(title_positions), read_scale=statement_money_scale,
+            )
         except UnsupportedLayout as error:
             return None, str(error)
     units = inventory.document.unit_measures.get(attrs.get("unitref") or "", [])

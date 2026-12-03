@@ -100,6 +100,76 @@ def test_original_cells_with_bare_fiscal_year_headers_are_corroborated_by_annual
     assert result["evidence"]["inline_id"] == "current-revenue"
 
 
+@pytest.mark.parametrize("caption", [
+    "(In millions, except share and per share data)",
+    "(Dollars in millions, except share and per share data)",
+    "(In millions of U.S. dollars, except share and per share data)",
+    "(Amounts in millions except shares and per-share amounts)",
+    "(In millions, except number of shares which are reflected in thousands and per share data)",
+    "(Dollars in millions, except per share amounts; shares in thousands)",
+])
+def test_original_cell_uses_monetary_scale_from_caption_with_share_exceptions(caption: str) -> None:
+    original = synthetic_statement().replace("(In millions)", caption)
+    result = check_statement(original)
+    assert result["gap"] is None
+    evidence = result["evidence"]
+    assert (evidence["raw"], evidence["normalized"], evidence["scale"], evidence["currency"]) == (
+        "12", "12000000", 1_000_000, "USD",
+    )
+    locator = evidence["unit_caption"]
+    assert original.splitlines()[locator["line"] - 1][locator["character"] - 1:].startswith(f"<td>{caption}")
+
+
+@pytest.mark.parametrize(("before", "after", "gap"), [
+    ("<table>", "<table><caption>(In thousands)</caption>", "monetary scale is missing or ambiguous"),
+    ("<table>", "<table><caption>(In thousands, except share and per share data)</caption>",
+     "monetary scale is missing or ambiguous"),
+    ("<table>", "<table><caption>(Dollars in thousands, except share and per share data)</caption>",
+     "monetary scale is missing or ambiguous"),
+    ("<table>", "<table><caption>All amounts are in Canadian dollars except per-share data</caption>",
+     "statement currency conflicts"),
+    ("<table>", "<table><caption>(In millions of Canadian dollars, except share and per share data)</caption>",
+     "statement currency conflicts"),
+    ('scale="6">12', 'scale="3">12', "Inline currency, scale"),
+    ("iso4217:USD", "iso4217:CAD", "Inline currency, scale"),
+    ("iso4217:USD", "xbrli:shares", "Inline currency, scale"),
+    ("<xbrli:measure>iso4217:USD</xbrli:measure>",
+     "<xbrli:divide><xbrli:unitNumerator><xbrli:measure>iso4217:USD</xbrli:measure></xbrli:unitNumerator>"
+     "<xbrli:unitDenominator><xbrli:measure>xbrli:shares</xbrli:measure></xbrli:unitDenominator></xbrli:divide>",
+     "Inline currency, scale"),
+    ('scale="6">12', 'scale="6" sign="-">12', "visible amount disagrees with the signed tag"),
+])
+def test_original_cell_withholds_conflicting_monetary_evidence(before: str, after: str, gap: str) -> None:
+    original = synthetic_statement().replace(
+        "(In millions)", "(In millions, except number of shares which are reflected in thousands and per share data)",
+    )
+    assert before in original
+    result = check_statement(original.replace(before, after, 1))
+    assert result["evidence"] is None
+    assert gap in result["gap"]
+
+
+@pytest.mark.parametrize("boundary", ["<h2>Consolidated Statements of Income</h2>", "<table>"])
+def test_original_cell_ignores_a_share_exception_caption_in_the_notes(boundary: str) -> None:
+    original = synthetic_statement().replace(
+        boundary,
+        "<h2>Notes to Consolidated Financial Statements</h2>\n"
+        f"<div>(In millions, except share and per share data)</div>\n{boundary}",
+    ).replace("<td>(In millions)</td>", "<td></td>")
+    result = check_statement(original)
+    assert result["evidence"] is None
+    assert "monetary scale is missing" in result["gap"]
+
+
+def test_original_cell_does_not_read_an_eps_header_as_a_currency() -> None:
+    original = synthetic_statement().replace(
+        "<td>(In millions)</td><td></td>", "<td>(In millions, except share and per share data)</td><td>EPS</td>",
+    )
+    result = check_statement(original)
+    assert result["gap"] is None
+    assert result["evidence"]["normalized"] == "12000000"
+
+
 @pytest.mark.parametrize(("before", "after", "gap"), [
     ("February 3,</td>", "February 2,</td>", "tagged duration"),
     ("<table>", "<table><caption>Three Months Ended</caption>", "annual caption is ambiguous"),

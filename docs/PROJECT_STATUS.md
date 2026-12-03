@@ -1,10 +1,15 @@
 # Project status
 
+Issue #98 recovered all three displayed Booking Holdings annual revenue
+observations from the original statement's monetary caption. Both saved
+Qwen runs and the reviewed rows now match all 10 requested observations
+and all 15 annual revenue observations on the opened cohort.
+[Monetary caption results and replay](../artifacts/phase06/ORIGINAL_CELL_MONETARY_CAPTIONS.md)
+
 Issue #97 recovered all five requested observations blocked by fiscal
 headers and all nine annual revenue cells across American Eagle Outfitters,
 Buckle, and Broadcom. Both saved Qwen runs and the reviewed-row extraction
-produced the same results offline. Booking Holdings' revenue still requires
-monetary caption support.
+produced the same results offline.
 [Fiscal period results and replay](../artifacts/phase06/ORIGINAL_CELL_FISCAL_PERIODS.md)
 
 Issue #95 preserved the original-cell extraction baseline on five opened
