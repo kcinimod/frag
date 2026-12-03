@@ -10,9 +10,10 @@ from pathlib import Path
 import re
 import sys
 
-from frag.income_html import UnsupportedLayout, table_grid
+from frag.income_html import GridCell, UnsupportedLayout, table_grid
 from frag.revenue import _normalize
 from frag.revenue_selection import Selection, filing_inventory
+from frag.statement_columns import annual_statement_columns
 
 from extractor_experiments import corroborated_columns
 from extractor_guidance_experiment import PHASE, live_run
@@ -53,6 +54,7 @@ MIXED_SCALE = re.compile(
     r"(?:thousands|millions|billions) and per share data\)", re.I,
 )
 MULTIPLIER = {"thousands": 1_000, "millions": 1_000_000, "billions": 1_000_000_000}
+PLAIN_DECIMAL = re.compile(r"[0-9]+(?:\.[0-9]+)?")
 
 
 def visible(row):
@@ -181,7 +183,7 @@ def monetary_scale(table, rows, row_number):
         return clauses[0]
 
 
-def open_evidence(inventory, row, year, definition):
+def open_evidence(inventory, row, year, definition, *, baseline=False, reached=None):
     if row is None:
         return None, "No row nominated"
     if inventory.document.cover_facts.get("dei:entityregistrantname") is None:
@@ -190,7 +192,9 @@ def open_evidence(inventory, row, year, definition):
     if match is None:
         return None, "Invalid row ID"
     number, row_number = map(int, match.groups())
-    table = next(table for table in inventory.document.visible_tables if table.number == number)
+    table = next((table for table in inventory.document.visible_tables if table.number == number), None)
+    if table is None or row_number > len(table.rows):
+        return None, "The nominated table or row does not exist"
     matcher = CASH_FLOW if definition["statement"] == "cash_flow" else EARNINGS
     if not any(matcher.fullmatch(value) for value in headings(table)):
         return None, "No supported primary statement heading for this metric"
@@ -199,29 +203,62 @@ def open_evidence(inventory, row, year, definition):
         for cells in table.rows for value in visible(cells)[:1]
     ):
         return None, "The table did not establish an earnings section"
-    candidate = Selection(f"table-{number}", f"table-{number}/row-{row_number}")
-    mapped = corroborated_columns(inventory, candidate)
-    period = mapped.get(year)
-    if period is None:
-        return None, "The requested fiscal-year header and tagged duration did not align"
     try:
         rows = [grid_row.cells for grid_row in table_grid(table)]
-        scale, unit_caption = monetary_scale(table, rows, row_number)
-        value = next(cell for cell in rows[row_number - 1] if cell.physical_cell == period["value"]["cell"])
+        if baseline:
+            candidate = Selection(f"table-{number}", f"table-{number}/row-{row_number}")
+            period = corroborated_columns(inventory, candidate).get(year)
+            if period is None:
+                return None, "The requested fiscal-year header and tagged duration did not align"
+            scale, unit_caption = monetary_scale(table, rows, row_number)
+            value = next(cell for cell in rows[row_number - 1] if cell.physical_cell == period["value"]["cell"])
+        else:
+            column = annual_statement_columns(
+                inventory.document, table, rows[:row_number - 1], rows[row_number - 1],
+            ).get(year)
+            if column is None:
+                return None, "The requested fiscal year is absent from the displayed annual columns"
+            value = column.value
+            period = {"start": column.start.isoformat(), "end": column.end.isoformat(),
+                      "header": column.header.locator(table), "value": value.locator(table)}
+            for key, item in (("annual", column.annual), ("header_prefix", column.header_prefix),
+                              ("fiscal_label", column.fiscal_label), ("week_count", column.week_count),
+                              ("fiscal_year_focus", column.fiscal_year_focus)):
+                if item is not None:
+                    period[key] = item.locator(table) if isinstance(item, GridCell) else item.locator()
+            if reached is not None:
+                reached.update(period, raw=value.cell.text)
         tag, = value.cell.inline_facts
     except (UnsupportedLayout, StopIteration, ValueError) as error:
         return None, str(error)
     attrs = tag.attrs
     if (attrs.get("name") or "").casefold() not in {concept.casefold() for concept in definition["concepts"]}:
         return None, "Inline concept does not support the requested metric"
+    inline_id = attrs.get("id")
+    if not inline_id:
+        return None, "The original cell's Inline XBRL fact has no identifier"
+    if reached is not None:
+        reached.update(inline_id=inline_id, inline_fact=tag.locator())
+    if not baseline:
+        try:
+            scale, unit_caption = monetary_scale(table, rows, row_number)
+        except UnsupportedLayout as error:
+            return None, str(error)
     units = inventory.document.unit_measures.get(attrs.get("unitref") or "", [])
+    inline_format = attrs.get("format")
+    supported_format = (
+        inline_format in {"ixt:num-dot-decimal", "ixt:numdotdecimal"}
+        or (not baseline and inline_format is None and PLAIN_DECIMAL.fullmatch(tag.text) is not None)
+    )
     if (len(units) != 1 or units[0].text.casefold() != "iso4217:usd"
             or attrs.get("scale") != str(len(str(scale)) - 1)
-            or attrs.get("format") not in {"ixt:num-dot-decimal", "ixt:numdotdecimal"}
+            or not supported_format
             or attrs.get("sign") not in {None, "-"} or attrs.get("xsi:nil") in {"true", "1"}):
         return None, "Inline currency, scale, sign, or format is unresolved"
     amount = _normalize(value.cell.text, scale)
     magnitude = _normalize(tag.text, scale)
+    if reached is not None and amount is not None:
+        reached["normalized"] = amount
     if amount is None or magnitude is None:
         return None, "The original amount was unreadable"
     described = -Decimal(magnitude) if attrs.get("sign") == "-" else Decimal(magnitude)
@@ -230,27 +267,32 @@ def open_evidence(inventory, row, year, definition):
     if Decimal(amount) != described:
         return None, "The visible amount disagrees with the signed tag"
     return {**period, "raw": value.cell.text, "normalized": amount, "currency": "USD", "scale": scale,
-            "inline_id": attrs["id"], "inline_fact": tag.locator(), "unit_caption": unit_caption.locator()}, None
+            "inline_id": inline_id, "inline_fact": tag.locator(), "unit_caption": unit_caption.locator()}, None
 
 
-def check_nominations(inventory, nomination, year, definition):
+def check_nominations(inventory, nomination, year, definition, *, baseline=False):
     chosen = nomination["row"]
-    evidence, gap = open_evidence(inventory, chosen, year, definition)
+    reached = {}
+    evidence, gap = open_evidence(inventory, chosen, year, definition, baseline=baseline,
+                                  reached=None if baseline else reached)
     result = {"evidence_row": chosen if evidence else None, "evidence": evidence,
               "evidence_gap": gap, "first_choice_gap": gap, "fallback_checks": []}
+    if not baseline and not evidence and reached:
+        result["reached"] = reached
     if chosen is None or evidence:
         return result
     supported = []
     for alternative in nomination["row_nominees"]:
         if alternative == chosen:
             continue
-        candidate, error = open_evidence(inventory, alternative, year, definition)
+        candidate, error = open_evidence(inventory, alternative, year, definition, baseline=baseline)
         result["fallback_checks"].append({"row": alternative, "gap": error})
         if candidate:
             supported.append((alternative, candidate))
     if len(supported) == 1:
         row, evidence = supported[0]
         result.update(evidence_row=row, evidence=evidence, evidence_gap=None)
+        result.pop("reached", None)
     elif supported:
         result["evidence_gap"] = "More than one alternate row passed the original-cell checks"
     return result
@@ -318,7 +360,32 @@ def exact_evidence(original, checked, reference):
                 and ("value_byte" not in reference or value_byte(original, evidence["value"]) == reference["value_byte"]))
 
 
-def evaluate(run, spec, *, expanded_inventory=False):
+def field_results(original, checked, reference):
+    if reference is None or "raw" not in reference:
+        return None
+    observation = checked["evidence"] or checked.get("reached", {})
+
+    def match(keys):
+        if not all(key in observation for key in keys):
+            return "unreached"
+        return "match" if all(observation[key] == reference[key] for key in keys) else "mismatch"
+
+    cell = observation.get("value")
+    cell_match = "unreviewed"
+    if "value_byte" in reference:
+        cell_match = "unreached" if cell is None else (
+            "match" if cell["table"] == reference["table"] and cell["row"] == reference["row"]
+            and value_byte(original, cell) == reference["value_byte"] else "mismatch"
+        )
+    return {
+        "amount": match(("raw", "normalized")),
+        "fiscal_interval": match(("start", "end")),
+        "inline_fact": match(("inline_id",)),
+        "physical_cell": cell_match,
+    }
+
+
+def evaluate(run, spec, *, expanded_inventory=False, baseline=False):
     originals = load_originals(spec["cases"])
     outcomes = {}
     for case in spec["cases"]:
@@ -333,7 +400,9 @@ def evaluate(run, spec, *, expanded_inventory=False):
         row = f'T{reference["table"]}R{reference["row"]}' if reference else None
         table = f'T{reference["table"]}' if reference else None
         definition = spec["metrics"][case["metric"]]
-        checked = check_nominations(inventory, result, case["year"], definition)
+        checked = check_nominations(inventory, result, case["year"], definition, baseline=baseline)
+        if not baseline:
+            checked["fields"] = field_results(original, checked, reference)
         exact = exact_evidence(original, checked, reference)
         result.update(question=case["question"], reference_row=row, source_sha256=inventory.original_sha256,
                       table_recalled=table in result["table_nominees"] if table else None,
@@ -342,9 +411,13 @@ def evaluate(run, spec, *, expanded_inventory=False):
         if score_periods:
             result["reviewed_periods"] = {}
             for year, expected in references.items():
-                observation = checked if year == case["year"] else check_nominations(inventory, result, year, definition)
+                observation = checked if year == case["year"] else check_nominations(
+                    inventory, result, year, definition, baseline=baseline,
+                )
                 result["reviewed_periods"][year] = {**observation, "exact": exact_evidence(original, observation, expected)}
-        if case.get("no_evidence_expected"):
+                if not baseline:
+                    result["reviewed_periods"][year]["fields"] = field_results(original, observation, expected)
+        if case.get("no_evidence_expected") or (not baseline and "fixture" in case):
             result["withheld_evidence"] = checked["evidence"] is None
         outcomes[case_id] = result
         print(case_id, len(result["calls"]), result["tables_opened"], result["row"],
@@ -352,12 +425,12 @@ def evaluate(run, spec, *, expanded_inventory=False):
     return outcomes
 
 
-def evaluate_question(run, original, question, year, definition):
+def evaluate_question(run, original, question, year, definition, *, baseline=False):
     inventory = filing_inventory(original)
     result = search(inventory, question, lambda stage, payload: run("question", stage, payload),
                     expanded_inventory=True)
     if definition is not None:
-        result.update(check_nominations(inventory, result, year, definition))
+        result.update(check_nominations(inventory, result, year, definition, baseline=baseline))
     else:
         result["evidence_gap"] = "No metric and fiscal year were supplied for evidence checks"
     print("Question:", question)
@@ -369,7 +442,7 @@ def evaluate_question(run, original, question, year, definition):
     return {"question": result}
 
 
-def evaluate_reference_rows(spec):
+def evaluate_reference_rows(spec, *, baseline=False):
     """Measure original-cell checks with the reviewed row supplied."""
     cases = [case for case in spec["cases"] if "fixture" not in case and not case.get("no_evidence_expected")]
     originals = load_originals(cases)
@@ -384,11 +457,16 @@ def evaluate_reference_rows(spec):
         outcomes = {}
         for year, reference in references.items():
             row = f'T{reference["table"]}R{reference["row"]}'
-            evidence, gap = open_evidence(inventory, row, year, spec["metrics"][case["metric"]])
-            checked = {"evidence": evidence, "evidence_row": row if evidence else None}
+            reached = {}
+            evidence, gap = open_evidence(inventory, row, year, spec["metrics"][case["metric"]],
+                                          baseline=baseline, reached=None if baseline else reached)
+            checked = {"evidence": evidence, "evidence_row": row if evidence else None, "reached": reached}
             outcomes[year] = {"row": row, "gap": gap, "exact": exact_evidence(original, checked, reference)}
+            if not baseline:
+                outcomes[year]["fields"] = field_results(original, checked, reference)
+                outcomes[year]["evidence" if evidence else "reached"] = evidence or reached
         report[case["id"]] = outcomes
-        print(case["id"], outcomes, flush=True)
+        print(case["id"], {year: result["exact"] for year, result in outcomes.items()}, flush=True)
     return report
 
 
@@ -397,7 +475,8 @@ def main():
     parser.add_argument("quantization", choices=("q4-k-m", "q8-0"))
     parser.add_argument("output", type=Path)
     parser.add_argument("--replay", type=Path)
-    parser.add_argument("--rescore", action="store_true", help="Check recorded nominations with updated evidence rules.")
+    parser.add_argument("--rescore", action="store_true",
+                        help="Use the candidate checker on recorded nominations or reviewed rows.")
     parser.add_argument("--expanded-inventory", action="store_true", help="Include matching labels across all rows.")
     parser.add_argument("--filing", type=Path, help="Original local filing HTML for a custom question.")
     parser.add_argument("--question", help="A custom question, with --filing.")
@@ -407,8 +486,8 @@ def main():
     parser.add_argument("--reference-rows", action="store_true",
                         help="Skip model search and test extraction using the reviewed rows.")
     args = parser.parse_args()
-    if args.rescore and not args.replay:
-        parser.error("--rescore requires --replay")
+    if args.rescore and not (args.replay or args.reference_rows):
+        parser.error("--rescore requires --replay or --reference-rows")
     if args.reference_rows and (args.filing or args.replay):
         parser.error("--reference-rows uses evaluation cases and cannot replay model replies")
     model_run = PHASE / f"qwen3-4b-comparison/{args.quantization}-run.json.gz"
@@ -436,15 +515,18 @@ def main():
         meta["question"] = {"source_sha256": sha256(original).hexdigest(), "text": args.question,
                             "year": args.year, "metric": args.metric}
 
+    baseline = not args.rescore
+
     def execute(run):
         if args.filing:
-            return evaluate_question(run, original, args.question, args.year, spec["metrics"].get(args.metric))
-        return evaluate(run, spec, expanded_inventory=args.expanded_inventory)
+            return evaluate_question(run, original, args.question, args.year, spec["metrics"].get(args.metric),
+                                     baseline=baseline)
+        return evaluate(run, spec, expanded_inventory=args.expanded_inventory, baseline=baseline)
 
     args.output.mkdir(parents=True, exist_ok=False)
     if args.reference_rows:
         sys.addaudithook(block_sockets)
-        (args.output / "reference-rows.json").write_bytes(json_bytes(evaluate_reference_rows(spec)))
+        (args.output / "reference-rows.json").write_bytes(json_bytes(evaluate_reference_rows(spec, baseline=baseline)))
         return
     if args.replay:
         sys.addaudithook(block_sockets)
@@ -468,6 +550,14 @@ def main():
     if args.replay and not args.rescore and payload != args.replay.read_bytes():
         raise ValueError("Replay differs from the retained run")
     (args.output / "run.json.gz").write_bytes(payload)
+    if args.rescore and not args.filing:
+        report = {
+            "baseline_trace_sha256": sha256(args.replay.read_bytes()).hexdigest(),
+            "metadata": meta,
+            "cases": {case_id: {key: value for key, value in case.items() if key != "calls"}
+                      for case_id, case in results.items()},
+        }
+        (args.output / "field-results.json").write_bytes(json_bytes(report))
 
 
 if __name__ == "__main__":

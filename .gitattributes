@@ -40,3 +40,4 @@ artifacts/phase06/CROSS_ISSUER_FILING_REVIEWS.md -text diff whitespace=cr-at-eol
 artifacts/phase06/extractor-experiments/question-search-cases.json -text diff
 artifacts/phase06/extractor-experiments/question-search-extraction-cases.json -text diff
 artifacts/phase06/extractor-experiments/question-extraction-reference-rows.json -text diff
+artifacts/phase06/fiscal-periods/*.json -text diff

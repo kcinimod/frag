@@ -721,3 +721,11 @@ evaluating future fiscal-header and monetary-scale changes. Score exact
 observations across all five revenue rows and retain the synthetic and Meta
 FY2021 controls. A separate spec will define extraction changes.
 [Baseline and retained traces](../artifacts/phase06/ORIGINAL_CELL_EXTRACTION_BASELINE.md)
+
+### Anchor annual statement columns to original fiscal evidence (#97)
+
+Bind visible period headers and physical value cells before comparing the
+same-issuer tagged durations. Use the filing's fiscal year focus to name
+consecutive annual intervals, including calendar-year rollovers. Keep
+the #95 baseline and the candidate's per-field results available offline.
+[Fiscal period results and replay](../artifacts/phase06/ORIGINAL_CELL_FISCAL_PERIODS.md)

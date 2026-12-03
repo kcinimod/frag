@@ -1,5 +1,12 @@
 # Project status
 
+Issue #97 recovered all five requested observations blocked by fiscal
+headers and all nine annual revenue cells across American Eagle Outfitters,
+Buckle, and Broadcom. Both saved Qwen runs and the reviewed-row extraction
+produced the same results offline. Booking Holdings' revenue still requires
+monetary caption support.
+[Fiscal period results and replay](../artifacts/phase06/ORIGINAL_CELL_FISCAL_PERIODS.md)
+
 Issue #95 preserved the original-cell extraction baseline on five opened
 issuers. Both Qwen quantizations found all ten reviewed rows and matched four
 requested observations and three of the 15 annual revenue observations.
