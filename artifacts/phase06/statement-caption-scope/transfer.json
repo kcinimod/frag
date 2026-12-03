@@ -1,0 +1,1676 @@
+{
+  "cases": {
+    "ADSK-revenue": {
+      "2023": {
+        "evidence": {
+          "annual": {
+            "cell": 2,
+            "character": 1172319,
+            "column": 4,
+            "line": 8,
+            "row": 2,
+            "table": 33
+          },
+          "currency": "USD",
+          "end": "2023-01-31",
+          "fiscal_year_focus": {
+            "character": 191,
+            "line": 8
+          },
+          "header": {
+            "cell": 5,
+            "character": 1173309,
+            "column": 16,
+            "line": 8,
+            "row": 3,
+            "table": 33
+          },
+          "inline_fact": {
+            "character": 1184808,
+            "line": 8
+          },
+          "inline_id": "f-65",
+          "normalized": "5005000000",
+          "raw": "5,005",
+          "scale": 1000000,
+          "start": "2022-02-01",
+          "statement_heading": {
+            "character": 1170965,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 1171163,
+            "line": 8
+          },
+          "value": {
+            "cell": 8,
+            "character": 1184553,
+            "column": 16,
+            "line": 8,
+            "row": 10,
+            "table": 33
+          }
+        },
+        "exact": true,
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "gap": null,
+        "row": "T33R10"
+      },
+      "2024": {
+        "evidence": {
+          "annual": {
+            "cell": 2,
+            "character": 1172319,
+            "column": 4,
+            "line": 8,
+            "row": 2,
+            "table": 33
+          },
+          "currency": "USD",
+          "end": "2024-01-31",
+          "fiscal_year_focus": {
+            "character": 191,
+            "line": 8
+          },
+          "header": {
+            "cell": 3,
+            "character": 1172950,
+            "column": 10,
+            "line": 8,
+            "row": 3,
+            "table": 33
+          },
+          "inline_fact": {
+            "character": 1184143,
+            "line": 8
+          },
+          "inline_id": "f-64",
+          "normalized": "5497000000",
+          "raw": "5,497",
+          "scale": 1000000,
+          "start": "2023-02-01",
+          "statement_heading": {
+            "character": 1170965,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 1171163,
+            "line": 8
+          },
+          "value": {
+            "cell": 5,
+            "character": 1183888,
+            "column": 10,
+            "line": 8,
+            "row": 10,
+            "table": 33
+          }
+        },
+        "exact": true,
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "gap": null,
+        "row": "T33R10"
+      },
+      "2025": {
+        "evidence": {
+          "annual": {
+            "cell": 2,
+            "character": 1172319,
+            "column": 4,
+            "line": 8,
+            "row": 2,
+            "table": 33
+          },
+          "currency": "USD",
+          "end": "2025-01-31",
+          "fiscal_year_focus": {
+            "character": 191,
+            "line": 8
+          },
+          "header": {
+            "cell": 1,
+            "character": 1172591,
+            "column": 4,
+            "line": 8,
+            "row": 3,
+            "table": 33
+          },
+          "inline_fact": {
+            "character": 1183479,
+            "line": 8
+          },
+          "inline_id": "f-63",
+          "normalized": "6131000000",
+          "raw": "6,131",
+          "scale": 1000000,
+          "start": "2024-02-01",
+          "statement_heading": {
+            "character": 1170965,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 1171163,
+            "line": 8
+          },
+          "value": {
+            "cell": 2,
+            "character": 1183224,
+            "column": 4,
+            "line": 8,
+            "row": 10,
+            "table": 33
+          }
+        },
+        "exact": true,
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "gap": null,
+        "row": "T33R10"
+      }
+    },
+    "ANF-revenue": {
+      "2022": {
+        "exact": false,
+        "fields": {
+          "amount": "unreached",
+          "fiscal_interval": "unreached",
+          "inline_fact": "unreached",
+          "physical_cell": "unreached"
+        },
+        "gap": "No supported primary statement heading for this metric",
+        "reached": {},
+        "row": "T88R3"
+      },
+      "2023": {
+        "exact": false,
+        "fields": {
+          "amount": "unreached",
+          "fiscal_interval": "unreached",
+          "inline_fact": "unreached",
+          "physical_cell": "unreached"
+        },
+        "gap": "No supported primary statement heading for this metric",
+        "reached": {},
+        "row": "T88R3"
+      },
+      "2024": {
+        "exact": false,
+        "fields": {
+          "amount": "unreached",
+          "fiscal_interval": "unreached",
+          "inline_fact": "unreached",
+          "physical_cell": "unreached"
+        },
+        "gap": "No supported primary statement heading for this metric",
+        "reached": {},
+        "row": "T88R3"
+      }
+    },
+    "CHD-revenue": {
+      "2022": {
+        "exact": false,
+        "fields": {
+          "amount": "unreached",
+          "fiscal_interval": "unreached",
+          "inline_fact": "unreached",
+          "physical_cell": "unreached"
+        },
+        "gap": "The filing does not establish a fiscal year focus for the annual columns.",
+        "reached": {},
+        "row": "T21R4"
+      },
+      "2023": {
+        "exact": false,
+        "fields": {
+          "amount": "unreached",
+          "fiscal_interval": "unreached",
+          "inline_fact": "unreached",
+          "physical_cell": "unreached"
+        },
+        "gap": "The filing does not establish a fiscal year focus for the annual columns.",
+        "reached": {},
+        "row": "T21R4"
+      },
+      "2024": {
+        "exact": false,
+        "fields": {
+          "amount": "unreached",
+          "fiscal_interval": "unreached",
+          "inline_fact": "unreached",
+          "physical_cell": "unreached"
+        },
+        "gap": "The filing does not establish a fiscal year focus for the annual columns.",
+        "reached": {},
+        "row": "T21R4"
+      }
+    },
+    "CL-revenue": {
+      "2022": {
+        "evidence": {
+          "currency": "USD",
+          "end": "2022-12-31",
+          "fiscal_year_focus": {
+            "character": 189,
+            "line": 8
+          },
+          "header": {
+            "cell": 6,
+            "character": 1088018,
+            "column": 16,
+            "line": 8,
+            "row": 2,
+            "table": 47
+          },
+          "inline_fact": {
+            "character": 1090902,
+            "line": 8
+          },
+          "inline_id": "f-73",
+          "normalized": "17967000000",
+          "raw": "17,967",
+          "scale": 1000000,
+          "start": "2022-01-01",
+          "statement_heading": {
+            "character": 1086270,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 1086693,
+            "line": 8
+          },
+          "value": {
+            "cell": 11,
+            "character": 1090666,
+            "column": 17,
+            "line": 8,
+            "row": 3,
+            "table": 47
+          }
+        },
+        "exact": true,
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "gap": null,
+        "row": "T47R3"
+      },
+      "2023": {
+        "evidence": {
+          "currency": "USD",
+          "end": "2023-12-31",
+          "fiscal_year_focus": {
+            "character": 189,
+            "line": 8
+          },
+          "header": {
+            "cell": 4,
+            "character": 1087766,
+            "column": 10,
+            "line": 8,
+            "row": 2,
+            "table": 47
+          },
+          "inline_fact": {
+            "character": 1089999,
+            "line": 8
+          },
+          "inline_id": "f-72",
+          "normalized": "19457000000",
+          "raw": "19,457",
+          "scale": 1000000,
+          "start": "2023-01-01",
+          "statement_heading": {
+            "character": 1086270,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 1086693,
+            "line": 8
+          },
+          "value": {
+            "cell": 7,
+            "character": 1089763,
+            "column": 11,
+            "line": 8,
+            "row": 3,
+            "table": 47
+          }
+        },
+        "exact": true,
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "gap": null,
+        "row": "T47R3"
+      },
+      "2024": {
+        "evidence": {
+          "currency": "USD",
+          "end": "2024-12-31",
+          "fiscal_year_focus": {
+            "character": 189,
+            "line": 8
+          },
+          "header": {
+            "cell": 2,
+            "character": 1087514,
+            "column": 4,
+            "line": 8,
+            "row": 2,
+            "table": 47
+          },
+          "inline_fact": {
+            "character": 1088973,
+            "line": 8
+          },
+          "inline_id": "f-71",
+          "normalized": "20101000000",
+          "raw": "20,101",
+          "scale": 1000000,
+          "start": "2024-01-01",
+          "statement_heading": {
+            "character": 1086270,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 1086693,
+            "line": 8
+          },
+          "value": {
+            "cell": 3,
+            "character": 1088737,
+            "column": 5,
+            "line": 8,
+            "row": 3,
+            "table": 47
+          }
+        },
+        "exact": true,
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "gap": null,
+        "row": "T47R3"
+      }
+    },
+    "CPB-revenue": {
+      "2023": {
+        "evidence": {
+          "currency": "USD",
+          "end": "2023-07-30",
+          "fiscal_year_focus": {
+            "character": 190,
+            "line": 8
+          },
+          "header": {
+            "cell": 7,
+            "character": 993616,
+            "column": 19,
+            "line": 8,
+            "row": 2,
+            "table": 27
+          },
+          "inline_fact": {
+            "character": 997315,
+            "line": 8
+          },
+          "inline_id": "f-155",
+          "normalized": "9357000000",
+          "raw": "9,357",
+          "scale": 1000000,
+          "start": "2022-08-01",
+          "statement_heading": {
+            "character": 991661,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 991878,
+            "line": 8
+          },
+          "value": {
+            "cell": 12,
+            "character": 997084,
+            "column": 20,
+            "line": 8,
+            "row": 4,
+            "table": 27
+          }
+        },
+        "exact": true,
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "gap": null,
+        "row": "T27R4"
+      },
+      "2024": {
+        "evidence": {
+          "currency": "USD",
+          "end": "2024-07-28",
+          "fiscal_year_focus": {
+            "character": 190,
+            "line": 8
+          },
+          "header": {
+            "cell": 5,
+            "character": 993370,
+            "column": 13,
+            "line": 8,
+            "row": 2,
+            "table": 27
+          },
+          "inline_fact": {
+            "character": 996465,
+            "line": 8
+          },
+          "inline_id": "f-154",
+          "normalized": "9636000000",
+          "raw": "9,636",
+          "scale": 1000000,
+          "start": "2023-07-31",
+          "statement_heading": {
+            "character": 991661,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 991878,
+            "line": 8
+          },
+          "value": {
+            "cell": 8,
+            "character": 996234,
+            "column": 14,
+            "line": 8,
+            "row": 4,
+            "table": 27
+          }
+        },
+        "exact": true,
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "gap": null,
+        "row": "T27R4"
+      },
+      "2025": {
+        "evidence": {
+          "currency": "USD",
+          "end": "2025-08-03",
+          "fiscal_year_focus": {
+            "character": 190,
+            "line": 8
+          },
+          "header": {
+            "cell": 3,
+            "character": 993124,
+            "column": 7,
+            "line": 8,
+            "row": 2,
+            "table": 27
+          },
+          "inline_fact": {
+            "character": 995496,
+            "line": 8
+          },
+          "inline_id": "f-153",
+          "normalized": "10253000000",
+          "raw": "10,253",
+          "scale": 1000000,
+          "start": "2024-07-29",
+          "statement_heading": {
+            "character": 991661,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 991878,
+            "line": 8
+          },
+          "value": {
+            "cell": 4,
+            "character": 995265,
+            "column": 8,
+            "line": 8,
+            "row": 4,
+            "table": 27
+          }
+        },
+        "exact": true,
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "gap": null,
+        "row": "T27R4"
+      }
+    },
+    "CSX-revenue": {
+      "2022": {
+        "exact": false,
+        "fields": {
+          "amount": "unreached",
+          "fiscal_interval": "unreached",
+          "inline_fact": "unreached",
+          "physical_cell": "unreached"
+        },
+        "gap": "Additional period labels conflict with the visible annual headers.",
+        "reached": {},
+        "row": "T22R4"
+      },
+      "2023": {
+        "exact": false,
+        "fields": {
+          "amount": "unreached",
+          "fiscal_interval": "unreached",
+          "inline_fact": "unreached",
+          "physical_cell": "unreached"
+        },
+        "gap": "Additional period labels conflict with the visible annual headers.",
+        "reached": {},
+        "row": "T22R4"
+      },
+      "2024": {
+        "exact": false,
+        "fields": {
+          "amount": "unreached",
+          "fiscal_interval": "unreached",
+          "inline_fact": "unreached",
+          "physical_cell": "unreached"
+        },
+        "gap": "Additional period labels conflict with the visible annual headers.",
+        "reached": {},
+        "row": "T22R4"
+      }
+    },
+    "GD-revenue": {
+      "2022": {
+        "evidence": {
+          "annual": {
+            "cell": 2,
+            "character": 848554,
+            "column": 4,
+            "line": 8,
+            "row": 2,
+            "table": 37
+          },
+          "currency": "USD",
+          "end": "2022-12-31",
+          "fiscal_year_focus": {
+            "character": 189,
+            "line": 8
+          },
+          "header": {
+            "cell": 6,
+            "character": 849649,
+            "column": 16,
+            "line": 8,
+            "row": 3,
+            "table": 37
+          },
+          "inline_fact": {
+            "character": 856342,
+            "line": 8
+          },
+          "inline_id": "f-59",
+          "normalized": "39407000000",
+          "raw": "39,407",
+          "scale": 1000000,
+          "start": "2022-01-01",
+          "statement_heading": {
+            "character": 847770,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 848794,
+            "line": 8
+          },
+          "value": {
+            "cell": 8,
+            "character": 856111,
+            "column": 16,
+            "line": 8,
+            "row": 7,
+            "table": 37
+          }
+        },
+        "exact": true,
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "gap": null,
+        "row": "T37R7"
+      },
+      "2023": {
+        "evidence": {
+          "annual": {
+            "cell": 2,
+            "character": 848554,
+            "column": 4,
+            "line": 8,
+            "row": 2,
+            "table": 37
+          },
+          "currency": "USD",
+          "end": "2023-12-31",
+          "fiscal_year_focus": {
+            "character": 189,
+            "line": 8
+          },
+          "header": {
+            "cell": 4,
+            "character": 849348,
+            "column": 10,
+            "line": 8,
+            "row": 3,
+            "table": 37
+          },
+          "inline_fact": {
+            "character": 855721,
+            "line": 8
+          },
+          "inline_id": "f-58",
+          "normalized": "42272000000",
+          "raw": "42,272",
+          "scale": 1000000,
+          "start": "2023-01-01",
+          "statement_heading": {
+            "character": 847770,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 848794,
+            "line": 8
+          },
+          "value": {
+            "cell": 5,
+            "character": 855490,
+            "column": 10,
+            "line": 8,
+            "row": 7,
+            "table": 37
+          }
+        },
+        "exact": true,
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "gap": null,
+        "row": "T37R7"
+      },
+      "2024": {
+        "evidence": {
+          "annual": {
+            "cell": 2,
+            "character": 848554,
+            "column": 4,
+            "line": 8,
+            "row": 2,
+            "table": 37
+          },
+          "currency": "USD",
+          "end": "2024-12-31",
+          "fiscal_year_focus": {
+            "character": 189,
+            "line": 8
+          },
+          "header": {
+            "cell": 2,
+            "character": 849047,
+            "column": 4,
+            "line": 8,
+            "row": 3,
+            "table": 37
+          },
+          "inline_fact": {
+            "character": 855076,
+            "line": 8
+          },
+          "inline_id": "f-57",
+          "normalized": "47716000000",
+          "raw": "47,716",
+          "scale": 1000000,
+          "start": "2024-01-01",
+          "statement_heading": {
+            "character": 847770,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 848794,
+            "line": 8
+          },
+          "value": {
+            "cell": 2,
+            "character": 854820,
+            "column": 4,
+            "line": 8,
+            "row": 7,
+            "table": 37
+          }
+        },
+        "exact": true,
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "gap": null,
+        "row": "T37R7"
+      }
+    },
+    "HLT-revenue": {
+      "2022": {
+        "evidence": {
+          "annual": {
+            "cell": 2,
+            "character": 1104998,
+            "column": 4,
+            "line": 8,
+            "row": 2,
+            "table": 28
+          },
+          "currency": "USD",
+          "end": "2022-12-31",
+          "fiscal_year_focus": {
+            "character": 424,
+            "line": 8
+          },
+          "header": {
+            "cell": 6,
+            "character": 1105899,
+            "column": 16,
+            "line": 8,
+            "row": 3,
+            "table": 28
+          },
+          "inline_fact": {
+            "character": 1123267,
+            "line": 8
+          },
+          "inline_id": "f-187",
+          "normalized": "8773000000",
+          "raw": "8,773",
+          "scale": 1000000,
+          "start": "2022-01-01",
+          "statement_heading": {
+            "character": 1103952,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 1104150,
+            "line": 8
+          },
+          "value": {
+            "cell": 8,
+            "character": 1123011,
+            "column": 16,
+            "line": 8,
+            "row": 12,
+            "table": 28
+          }
+        },
+        "exact": true,
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "gap": null,
+        "row": "T28R12"
+      },
+      "2023": {
+        "evidence": {
+          "annual": {
+            "cell": 2,
+            "character": 1104998,
+            "column": 4,
+            "line": 8,
+            "row": 2,
+            "table": 28
+          },
+          "currency": "USD",
+          "end": "2023-12-31",
+          "fiscal_year_focus": {
+            "character": 424,
+            "line": 8
+          },
+          "header": {
+            "cell": 4,
+            "character": 1105589,
+            "column": 10,
+            "line": 8,
+            "row": 3,
+            "table": 28
+          },
+          "inline_fact": {
+            "character": 1122599,
+            "line": 8
+          },
+          "inline_id": "f-186",
+          "normalized": "10235000000",
+          "raw": "10,235",
+          "scale": 1000000,
+          "start": "2023-01-01",
+          "statement_heading": {
+            "character": 1103952,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 1104150,
+            "line": 8
+          },
+          "value": {
+            "cell": 5,
+            "character": 1122343,
+            "column": 10,
+            "line": 8,
+            "row": 12,
+            "table": 28
+          }
+        },
+        "exact": true,
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "gap": null,
+        "row": "T28R12"
+      },
+      "2024": {
+        "evidence": {
+          "annual": {
+            "cell": 2,
+            "character": 1104998,
+            "column": 4,
+            "line": 8,
+            "row": 2,
+            "table": 28
+          },
+          "currency": "USD",
+          "end": "2024-12-31",
+          "fiscal_year_focus": {
+            "character": 424,
+            "line": 8
+          },
+          "header": {
+            "cell": 2,
+            "character": 1105279,
+            "column": 4,
+            "line": 8,
+            "row": 3,
+            "table": 28
+          },
+          "inline_fact": {
+            "character": 1121932,
+            "line": 8
+          },
+          "inline_id": "f-185",
+          "normalized": "11174000000",
+          "raw": "11,174",
+          "scale": 1000000,
+          "start": "2024-01-01",
+          "statement_heading": {
+            "character": 1103952,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 1104150,
+            "line": 8
+          },
+          "value": {
+            "cell": 2,
+            "character": 1121676,
+            "column": 4,
+            "line": 8,
+            "row": 12,
+            "table": 28
+          }
+        },
+        "exact": true,
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "gap": null,
+        "row": "T28R12"
+      }
+    },
+    "INTU-revenue": {
+      "2023": {
+        "exact": false,
+        "fields": {
+          "amount": "unreached",
+          "fiscal_interval": "unreached",
+          "inline_fact": "unreached",
+          "physical_cell": "unreached"
+        },
+        "gap": "No supported primary statement heading for this metric",
+        "reached": {},
+        "row": "T143R9"
+      },
+      "2024": {
+        "exact": false,
+        "fields": {
+          "amount": "unreached",
+          "fiscal_interval": "unreached",
+          "inline_fact": "unreached",
+          "physical_cell": "unreached"
+        },
+        "gap": "No supported primary statement heading for this metric",
+        "reached": {},
+        "row": "T143R9"
+      },
+      "2025": {
+        "exact": false,
+        "fields": {
+          "amount": "unreached",
+          "fiscal_interval": "unreached",
+          "inline_fact": "unreached",
+          "physical_cell": "unreached"
+        },
+        "gap": "No supported primary statement heading for this metric",
+        "reached": {},
+        "row": "T143R9"
+      }
+    },
+    "LMT-revenue": {
+      "2022": {
+        "evidence": {
+          "annual": {
+            "cell": 3,
+            "character": 1057626,
+            "column": 7,
+            "line": 8,
+            "row": 2,
+            "table": 28
+          },
+          "currency": "USD",
+          "end": "2022-12-31",
+          "fiscal_year_focus": {
+            "character": 400,
+            "line": 8
+          },
+          "header": {
+            "cell": 7,
+            "character": 1058565,
+            "column": 19,
+            "line": 8,
+            "row": 3,
+            "table": 28
+          },
+          "inline_fact": {
+            "character": 1066482,
+            "line": 8
+          },
+          "inline_id": "f-61",
+          "normalized": "65984000000",
+          "raw": "65,984",
+          "scale": 1000000,
+          "start": "2022-01-01",
+          "statement_heading": {
+            "character": 1056193,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 1056389,
+            "line": 8
+          },
+          "value": {
+            "cell": 9,
+            "character": 1066226,
+            "column": 19,
+            "line": 8,
+            "row": 7,
+            "table": 28
+          }
+        },
+        "exact": true,
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "gap": null,
+        "row": "T28R7"
+      },
+      "2023": {
+        "evidence": {
+          "annual": {
+            "cell": 3,
+            "character": 1057626,
+            "column": 7,
+            "line": 8,
+            "row": 2,
+            "table": 28
+          },
+          "currency": "USD",
+          "end": "2023-12-31",
+          "fiscal_year_focus": {
+            "character": 400,
+            "line": 8
+          },
+          "header": {
+            "cell": 5,
+            "character": 1058256,
+            "column": 13,
+            "line": 8,
+            "row": 3,
+            "table": 28
+          },
+          "inline_fact": {
+            "character": 1065829,
+            "line": 8
+          },
+          "inline_id": "f-60",
+          "normalized": "67571000000",
+          "raw": "67,571",
+          "scale": 1000000,
+          "start": "2023-01-01",
+          "statement_heading": {
+            "character": 1056193,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 1056389,
+            "line": 8
+          },
+          "value": {
+            "cell": 6,
+            "character": 1065573,
+            "column": 13,
+            "line": 8,
+            "row": 7,
+            "table": 28
+          }
+        },
+        "exact": true,
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "gap": null,
+        "row": "T28R7"
+      },
+      "2024": {
+        "evidence": {
+          "annual": {
+            "cell": 3,
+            "character": 1057626,
+            "column": 7,
+            "line": 8,
+            "row": 2,
+            "table": 28
+          },
+          "currency": "USD",
+          "end": "2024-12-31",
+          "fiscal_year_focus": {
+            "character": 400,
+            "line": 8
+          },
+          "header": {
+            "cell": 3,
+            "character": 1057947,
+            "column": 7,
+            "line": 8,
+            "row": 3,
+            "table": 28
+          },
+          "inline_fact": {
+            "character": 1065053,
+            "line": 8
+          },
+          "inline_id": "f-59",
+          "normalized": "71043000000",
+          "raw": "71,043",
+          "scale": 1000000,
+          "start": "2024-01-01",
+          "statement_heading": {
+            "character": 1056193,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 1056389,
+            "line": 8
+          },
+          "value": {
+            "cell": 3,
+            "character": 1064797,
+            "column": 7,
+            "line": 8,
+            "row": 7,
+            "table": 28
+          }
+        },
+        "exact": true,
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "gap": null,
+        "row": "T28R7"
+      }
+    },
+    "MRK-revenue": {
+      "2022": {
+        "evidence": {
+          "currency": "USD",
+          "end": "2022-12-31",
+          "fiscal_year_focus": {
+            "character": 202,
+            "line": 8
+          },
+          "header": {
+            "cell": 6,
+            "character": 2031115,
+            "column": 16,
+            "line": 8,
+            "row": 2,
+            "table": 42
+          },
+          "inline_fact": {
+            "character": 2033894,
+            "line": 8
+          },
+          "inline_id": "f-74",
+          "normalized": "59283000000",
+          "raw": "59,283",
+          "scale": 1000000,
+          "start": "2022-01-01",
+          "statement_heading": {
+            "character": 2029286,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 2029802,
+            "line": 8
+          },
+          "value": {
+            "cell": 11,
+            "character": 2033669,
+            "column": 17,
+            "line": 8,
+            "row": 3,
+            "table": 42
+          }
+        },
+        "exact": true,
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "gap": null,
+        "row": "T42R3"
+      },
+      "2023": {
+        "evidence": {
+          "currency": "USD",
+          "end": "2023-12-31",
+          "fiscal_year_focus": {
+            "character": 202,
+            "line": 8
+          },
+          "header": {
+            "cell": 4,
+            "character": 2030874,
+            "column": 10,
+            "line": 8,
+            "row": 2,
+            "table": 42
+          },
+          "inline_fact": {
+            "character": 2033027,
+            "line": 8
+          },
+          "inline_id": "f-73",
+          "normalized": "60115000000",
+          "raw": "60,115",
+          "scale": 1000000,
+          "start": "2023-01-01",
+          "statement_heading": {
+            "character": 2029286,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 2029802,
+            "line": 8
+          },
+          "value": {
+            "cell": 7,
+            "character": 2032802,
+            "column": 11,
+            "line": 8,
+            "row": 3,
+            "table": 42
+          }
+        },
+        "exact": true,
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "gap": null,
+        "row": "T42R3"
+      },
+      "2024": {
+        "evidence": {
+          "currency": "USD",
+          "end": "2024-12-31",
+          "fiscal_year_focus": {
+            "character": 202,
+            "line": 8
+          },
+          "header": {
+            "cell": 2,
+            "character": 2030633,
+            "column": 4,
+            "line": 8,
+            "row": 2,
+            "table": 42
+          },
+          "inline_fact": {
+            "character": 2032048,
+            "line": 8
+          },
+          "inline_id": "f-72",
+          "normalized": "64168000000",
+          "raw": "64,168",
+          "scale": 1000000,
+          "start": "2024-01-01",
+          "statement_heading": {
+            "character": 2029286,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 2029802,
+            "line": 8
+          },
+          "value": {
+            "cell": 3,
+            "character": 2031823,
+            "column": 5,
+            "line": 8,
+            "row": 3,
+            "table": 42
+          }
+        },
+        "exact": true,
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "gap": null,
+        "row": "T42R3"
+      }
+    },
+    "PFE-revenue": {
+      "2022": {
+        "exact": false,
+        "fields": {
+          "amount": "unreached",
+          "fiscal_interval": "unreached",
+          "inline_fact": "unreached",
+          "physical_cell": "unreached"
+        },
+        "gap": "The table did not establish an earnings section",
+        "reached": {},
+        "row": "T115R8"
+      },
+      "2023": {
+        "exact": false,
+        "fields": {
+          "amount": "unreached",
+          "fiscal_interval": "unreached",
+          "inline_fact": "unreached",
+          "physical_cell": "unreached"
+        },
+        "gap": "The table did not establish an earnings section",
+        "reached": {},
+        "row": "T115R8"
+      },
+      "2024": {
+        "exact": false,
+        "fields": {
+          "amount": "unreached",
+          "fiscal_interval": "unreached",
+          "inline_fact": "unreached",
+          "physical_cell": "unreached"
+        },
+        "gap": "The table did not establish an earnings section",
+        "reached": {},
+        "row": "T115R8"
+      }
+    },
+    "RSG-revenue": {
+      "2022": {
+        "evidence": {
+          "annual": {
+            "cell": 2,
+            "character": 1360556,
+            "column": 4,
+            "line": 8,
+            "row": 2,
+            "table": 37
+          },
+          "currency": "USD",
+          "end": "2022-12-31",
+          "fiscal_year_focus": {
+            "character": 303,
+            "line": 8
+          },
+          "header": {
+            "cell": 6,
+            "character": 1361663,
+            "column": 16,
+            "line": 8,
+            "row": 3,
+            "table": 37
+          },
+          "inline_fact": {
+            "character": 1364430,
+            "line": 8
+          },
+          "inline_id": "f-140",
+          "normalized": "13511000000",
+          "raw": "13,511",
+          "scale": 1000000,
+          "start": "2022-01-01",
+          "statement_heading": {
+            "character": 1359378,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 1359572,
+            "line": 8
+          },
+          "value": {
+            "cell": 11,
+            "character": 1364194,
+            "column": 17,
+            "line": 8,
+            "row": 4,
+            "table": 37
+          }
+        },
+        "exact": true,
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "gap": null,
+        "row": "T37R4"
+      },
+      "2023": {
+        "evidence": {
+          "annual": {
+            "cell": 2,
+            "character": 1360556,
+            "column": 4,
+            "line": 8,
+            "row": 2,
+            "table": 37
+          },
+          "currency": "USD",
+          "end": "2023-12-31",
+          "fiscal_year_focus": {
+            "character": 303,
+            "line": 8
+          },
+          "header": {
+            "cell": 4,
+            "character": 1361356,
+            "column": 10,
+            "line": 8,
+            "row": 3,
+            "table": 37
+          },
+          "inline_fact": {
+            "character": 1363530,
+            "line": 8
+          },
+          "inline_id": "f-139",
+          "normalized": "14965000000",
+          "raw": "14,965",
+          "scale": 1000000,
+          "start": "2023-01-01",
+          "statement_heading": {
+            "character": 1359378,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 1359572,
+            "line": 8
+          },
+          "value": {
+            "cell": 7,
+            "character": 1363297,
+            "column": 11,
+            "line": 8,
+            "row": 4,
+            "table": 37
+          }
+        },
+        "exact": true,
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "gap": null,
+        "row": "T37R4"
+      },
+      "2024": {
+        "evidence": {
+          "annual": {
+            "cell": 2,
+            "character": 1360556,
+            "column": 4,
+            "line": 8,
+            "row": 2,
+            "table": 37
+          },
+          "currency": "USD",
+          "end": "2024-12-31",
+          "fiscal_year_focus": {
+            "character": 303,
+            "line": 8
+          },
+          "header": {
+            "cell": 2,
+            "character": 1361046,
+            "column": 4,
+            "line": 8,
+            "row": 3,
+            "table": 37
+          },
+          "inline_fact": {
+            "character": 1362636,
+            "line": 8
+          },
+          "inline_id": "f-138",
+          "normalized": "16032000000",
+          "raw": "16,032",
+          "scale": 1000000,
+          "start": "2024-01-01",
+          "statement_heading": {
+            "character": 1359378,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 1359572,
+            "line": 8
+          },
+          "value": {
+            "cell": 3,
+            "character": 1362403,
+            "column": 5,
+            "line": 8,
+            "row": 4,
+            "table": 37
+          }
+        },
+        "exact": true,
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "gap": null,
+        "row": "T37R4"
+      }
+    },
+    "URBN-revenue": {
+      "2023": {
+        "exact": false,
+        "fields": {
+          "amount": "unreached",
+          "fiscal_interval": "unreached",
+          "inline_fact": "unreached",
+          "physical_cell": "unreached"
+        },
+        "gap": "The filing does not establish a fiscal year focus for the annual columns.",
+        "reached": {},
+        "row": "T23R4"
+      },
+      "2024": {
+        "exact": false,
+        "fields": {
+          "amount": "unreached",
+          "fiscal_interval": "unreached",
+          "inline_fact": "unreached",
+          "physical_cell": "unreached"
+        },
+        "gap": "The filing does not establish a fiscal year focus for the annual columns.",
+        "reached": {},
+        "row": "T23R4"
+      },
+      "2025": {
+        "exact": false,
+        "fields": {
+          "amount": "unreached",
+          "fiscal_interval": "unreached",
+          "inline_fact": "unreached",
+          "physical_cell": "unreached"
+        },
+        "gap": "The filing does not establish a fiscal year focus for the annual columns.",
+        "reached": {},
+        "row": "T23R4"
+      }
+    },
+    "YUM-revenue": {
+      "2022": {
+        "exact": false,
+        "fields": {
+          "amount": "unreached",
+          "fiscal_interval": "unreached",
+          "inline_fact": "unreached",
+          "physical_cell": "unreached"
+        },
+        "gap": "Additional period labels conflict with the visible annual headers.",
+        "reached": {},
+        "row": "T48R11"
+      },
+      "2023": {
+        "exact": false,
+        "fields": {
+          "amount": "unreached",
+          "fiscal_interval": "unreached",
+          "inline_fact": "unreached",
+          "physical_cell": "unreached"
+        },
+        "gap": "Additional period labels conflict with the visible annual headers.",
+        "reached": {},
+        "row": "T48R11"
+      },
+      "2024": {
+        "exact": false,
+        "fields": {
+          "amount": "unreached",
+          "fiscal_interval": "unreached",
+          "inline_fact": "unreached",
+          "physical_cell": "unreached"
+        },
+        "gap": "Additional period labels conflict with the visible annual headers.",
+        "reached": {},
+        "row": "T48R11"
+      }
+    }
+  },
+  "fiscal_period_stops": {
+    "CHD-revenue": {
+      "2022": "The filing does not establish a fiscal year focus for the annual columns.",
+      "2023": "The filing does not establish a fiscal year focus for the annual columns.",
+      "2024": "The filing does not establish a fiscal year focus for the annual columns."
+    },
+    "CSX-revenue": {
+      "2022": "Additional period labels conflict with the visible annual headers.",
+      "2023": "Additional period labels conflict with the visible annual headers.",
+      "2024": "Additional period labels conflict with the visible annual headers."
+    },
+    "URBN-revenue": {
+      "2023": "The filing does not establish a fiscal year focus for the annual columns.",
+      "2024": "The filing does not establish a fiscal year focus for the annual columns.",
+      "2025": "The filing does not establish a fiscal year focus for the annual columns."
+    },
+    "YUM-revenue": {
+      "2022": "Additional period labels conflict with the visible annual headers.",
+      "2023": "Additional period labels conflict with the visible annual headers.",
+      "2024": "Additional period labels conflict with the visible annual headers."
+    }
+  }
+}

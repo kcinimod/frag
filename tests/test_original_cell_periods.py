@@ -14,12 +14,16 @@ import json
 import sys
 sys.path.insert(0, 'artifacts/phase06')
 from frag.revenue_selection import filing_inventory
-from question_driven_search import open_evidence
+from question_driven_search import open_evidence, scoped_monetary_caption
+from functools import partial
 
 inventory = filing_inventory(sys.stdin.buffer.read())
-evidence, gap = open_evidence(inventory, "T1R5", 2023, {
+locator = json.loads(sys.argv[1])
+checker = partial(scoped_monetary_caption, proposed=locator) if locator else None
+table = inventory.document.visible_tables[-1].number
+evidence, gap = open_evidence(inventory, f"T{table}R{sys.argv[2]}", 2023, {
     "statement": "earnings", "concepts": ["us-gaap:Revenues"],
-})
+}, caption_check=checker)
 print(json.dumps({"evidence": evidence, "gap": gap}))
 """
 
@@ -54,9 +58,9 @@ def synthetic_statement() -> str:
 </table>"""
 
 
-def check_statement(original: str) -> dict[str, Any]:
+def check_statement(original: str, locator: dict[str, int] | None = None, row: int = 5) -> dict[str, Any]:
     process = subprocess.run(
-        [sys.executable, "-c", CHECK], cwd=ROOT, input=original,
+        [sys.executable, "-c", CHECK, json.dumps(locator), str(row)], cwd=ROOT, input=original,
         text=True, capture_output=True, check=True,
     )
     result: dict[str, Any] = json.loads(process.stdout)
@@ -168,6 +172,117 @@ def test_original_cell_does_not_read_an_eps_header_as_a_currency() -> None:
     result = check_statement(original)
     assert result["gap"] is None
     assert result["evidence"]["normalized"] == "12000000"
+
+
+@pytest.mark.parametrize(("between", "proposed", "gap"), [
+    ("", "(In millions)", None),
+    ("<h3>Notes to Consolidated Financial Statements</h3>", "(In millions)", "caption scope"),
+    ("<div>Segment Information</div>", "(In millions)", "caption scope"),
+    ("<section><span>Segment Information</span></section>", "(In millions)", "caption scope"),
+    ("<h3>Consolidated Balance Sheets</h3>", "(In millions)", "caption scope"),
+    ("<table><tr><td>Other information</td></tr></table>", "(In millions)", "primary statement heading"),
+    ("<div>(In thousands)</div>", "(In millions)", "conflict"),
+    ("", "missing locator", "caption scope"),
+])
+def test_original_cell_reopens_the_nominated_caption_in_its_statement(
+    between: str, proposed: str, gap: str | None,
+) -> None:
+    original = synthetic_statement().replace("<td>(In millions)</td>", "<td></td>").replace(
+        "<table>",
+        f"<div>Example Corporation and Subsidiaries</div>\n<div>Years Ended February 3</div>\n"
+        f"{between}\n<div>(In millions)</div>\n<table>",
+        1,
+    )
+    locator = {"line": next((n for n, line in enumerate(original.splitlines(), 1)
+                             if line == f"<div>{proposed}</div>"), 999), "character": 1}
+    result = check_statement(original, locator)
+    if gap:
+        assert result["evidence"] is None
+        assert gap in result["gap"]
+    else:
+        assert result["gap"] is None
+        assert result["evidence"]["unit_caption"] == locator
+        heading = result["evidence"]["statement_heading"]
+        assert original.splitlines()[heading["line"] - 1] == "<h2>Consolidated Statements of Income</h2>"
+
+
+@pytest.mark.parametrize(("caption_cell", "applies"), [(2, True), (3, False)])
+def test_original_cell_checks_which_value_column_an_in_table_caption_covers(
+    caption_cell: int, applies: bool,
+) -> None:
+    cells = ["<td></td>"] * 3
+    cells[caption_cell - 1] = "<td>(In millions)</td>"
+    header = "<tr>" + "".join(cells) + "</tr>"
+    original = synthetic_statement().replace("<tr><td>(In millions)</td><td></td><td></td></tr>", header)
+    line = original.splitlines().index(header) + 1
+    result = check_statement(original, {"line": line, "character": header.index("<td>(In millions)") + 1})
+    if applies:
+        assert result["evidence"]["normalized"] == "12000000"
+    else:
+        assert result["evidence"] is None
+        assert "caption scope" in result["gap"]
+
+
+@pytest.mark.parametrize(("heading", "declaration", "gap"), [
+    ("<tr><td>Consolidated Statements of Operations</td><td></td></tr>",
+     "<div>(In millions)</div>", "caption scope"),
+    ("<tr><td>Segment Information</td><td>Company segment</td></tr>",
+     "<div>(In millions)</div>", "caption scope"),
+    ("<tr><td>Consolidated Statements of Income</td><td></td></tr>",
+     '<caption>(In millions)</caption>', None),
+    ("", '<th scope="col">(In millions)</th>', "caption scope"),
+    ("", '<th scope="colgroup" colspan="2">(In millions)</th>', "caption scope"),
+])
+def test_original_cell_binds_the_caption_to_the_table_heading_and_value(
+    heading: str, declaration: str, gap: str | None,
+) -> None:
+    original = synthetic_statement().replace("<td>(In millions)</td>", "<td></td>")
+    if declaration.startswith("<div>"):
+        original = original.replace("<table>\n", f"{declaration}\n<table>\n", 1)
+        original = original.replace("<tr><td></td><td></td><td></td></tr>", heading, 1)
+    elif declaration.startswith("<caption>"):
+        original = original.replace("<h2>Consolidated Statements of Income</h2>\n", "")
+        original = original.replace("<table>\n", f"<table>\n{declaration}\n", 1)
+        original = original.replace("<tr><td></td><td></td><td></td></tr>", heading, 1)
+    else:
+        # Put the current year in column 3, outside the caption's explicit scope.
+        original = original.replace(
+            "<td>February 3,</td><td>January 28,</td>",
+            "<td>January 28,</td><td>February 3,</td>",
+        ).replace("<td>2024</td><td>2023</td>", "<td>2023</td><td>2024</td>")
+        current_start = original.index('<td><ix:nonFraction name="us-gaap:Revenues"')
+        prior_start = original.index('<td><ix:nonFraction name="us-gaap:Revenues"', current_start + 1)
+        prior_end = original.index("</tr>", prior_start)
+        original = original[:current_start] + original[prior_start:prior_end] + "\n" + (
+            original[current_start:prior_start].rstrip() + original[prior_end:]
+        )
+        empty_cells = "<td></td>" * (1 if "colspan" in declaration else 2)
+        original = original.replace("<tr><td></td><td></td><td></td></tr>", f"<tr>{declaration}{empty_cells}</tr>")
+    line, character = next((number, text.index(declaration) + 1)
+                           for number, text in enumerate(original.splitlines(), 1) if declaration in text)
+    result = check_statement(original, {"line": line, "character": character})
+    if gap:
+        assert result["evidence"] is None
+        assert gap in result["gap"]
+    else:
+        assert result["gap"] is None
+        assert result["evidence"]["normalized"] == "12000000"
+
+
+def test_original_cell_detects_a_segment_heading_after_a_tagged_row() -> None:
+    declaration = "<div>(In millions)</div>"
+    original = synthetic_statement().replace("<td>(In millions)</td>", "<td></td>").replace(
+        "<table>\n", f"{declaration}\n<table>\n", 1,
+    )
+    start = original.index("<tr><td>Total revenue</td>")
+    end = original.index("</tr>", start) + len("</tr>")
+    component = original[start:end].replace("Total revenue", "Product sales").replace('revenue"', 'product"')
+    section = "<tr><td>Segment Information</td><td>Company segment</td></tr>"
+    original = "\n".join([original[:start], component, section, original[start:]])
+    line = original.splitlines().index(declaration) + 1
+    result = check_statement(original, {"line": line, "character": 1}, row=7)
+    assert result["evidence"] is None
+    assert "caption scope" in result["gap"]
 
 
 @pytest.mark.parametrize(("before", "after", "gap"), [

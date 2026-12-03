@@ -1,5 +1,12 @@
 # Project status
 
+Issue #99 recovered all three displayed annual revenue observations each
+for Merck and Colgate-Palmolive. The offline checker matched all 21 reviewed
+caption-trial observations and preserved all 18 previously exact transfer
+observations. The retained replay includes statement and caption locators
+and records the remaining fiscal-period gaps.
+[Caption ownership results and replay](../artifacts/phase06/ORIGINAL_CELL_CAPTION_SCOPE.md)
+
 Issue #98 recovered all three displayed Booking Holdings annual revenue
 observations from the original statement's monetary caption. Both saved
 Qwen runs and the reviewed rows now match all 10 requested observations

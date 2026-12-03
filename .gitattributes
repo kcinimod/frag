@@ -42,3 +42,5 @@ artifacts/phase06/extractor-experiments/question-search-extraction-cases.json -t
 artifacts/phase06/extractor-experiments/question-extraction-reference-rows.json -text diff
 artifacts/phase06/fiscal-periods/*.json -text diff
 artifacts/phase06/monetary-captions/*.json -text diff
+artifacts/phase06/original-cell-transfer/*.json -text diff
+artifacts/phase06/statement-caption-scope/*.json -text diff

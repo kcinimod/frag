@@ -156,6 +156,7 @@ class StatementHTML(HTMLParser):
         self.contexts: dict[str, list[InlineContext]] = {}
         self.cover_facts: dict[str, list[EvidenceText]] = {}
         self.blocks: list[TextBlock] = []
+        self.unwrapped_text: list[EvidenceText] = []
         self._cover_fact: EvidenceText | None = None
         self._cover_depth = 0
         self._context: InlineContext | None = None
@@ -353,6 +354,8 @@ class StatementHTML(HTMLParser):
         elif self._depth == 0 and self._block:
             self._block.parts.append(data)
         elif self._depth == 0 and data.strip():
+            if self._inventory:
+                self.unwrapped_text.append(EvidenceText(self.getpos(), [data]))
             self._heading = None
             self._preamble = None
             self._issuer = None

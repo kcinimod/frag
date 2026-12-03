@@ -10,17 +10,17 @@ from pathlib import Path
 import re
 import sys
 
-from frag.dated_revenue import displayed_money_scale
+from frag.dated_revenue import MONTH_DAY_CAPTION, SHARED_YEAR_HEADER, displayed_money_scale
 from frag.income_html import GridCell, UnsupportedLayout, table_grid
 from frag.revenue import _normalize
 from frag.revenue_selection import Selection, filing_inventory
-from frag.statement_columns import annual_statement_columns
+from frag.statement_columns import ANNUAL_CAPTION, FULL_DATE, LISTED_FISCAL_YEARS, annual_statement_columns
 
 from extractor_experiments import corroborated_columns
 from extractor_guidance_experiment import PHASE, live_run
 from fresh_lookup_holdout import ROOT, block_sockets, json_bytes, reviewed_cells, value_byte
 from row_eligibility_experiment import read_archive
-from statement_scope_period_experiment import SCALE, visible_scale
+from statement_scope_period_experiment import SCALE, caption_money_scale, visible_scale
 
 
 CASES = PHASE / "extractor-experiments/question-search-cases.json"
@@ -66,6 +66,11 @@ DECLARED_CURRENCY = re.compile(
 )
 USD_DECLARATIONS = {"$", "us$", "usd", "dollars", "us dollars", "u.s. dollars", "united states dollars"}
 PLAIN_DECIMAL = re.compile(r"[0-9]+(?:\.[0-9]+)?")
+SECTION_HEADING = re.compile(
+    r"^(?:notes? (?:to\b|\d+\b)|(?:operating |reportable )?segments?\b"
+    r"|consolidated (?:statements?\b|balance sheets?\b|income statements?\b|cash flow statements?\b))", re.I,
+)
+NONMONETARY_CAPTION = re.compile(r"\(?shares? in (?:thousands|millions|billions)\b", re.I)
 
 
 def visible(row):
@@ -207,7 +212,98 @@ def statement_money_scale(text):
     return displayed_money_scale(SHARE_EXCEPTIONS.sub("", declaration))
 
 
-def open_evidence(inventory, row, year, definition, *, baseline=False, reached=None):
+def preceding_statement_text(document, table):
+    prior_table = max(
+        (item.position for item in document.visible_tables if item.position < table.position),
+        default=(0, 0),
+    )
+    outside = {
+        block.position: block for block in (
+            *document.blocks, *document.unwrapped_text, *table.nearby, table.heading, table.preamble,
+            table.preceding_title,
+        ) if block is not None and block.text and prior_table < block.position < table.position
+    }
+    # The inventory attaches a title-only layout table to its immediate successor.
+    if table.preceding_title is not None:
+        outside[table.preceding_title.position] = table.preceding_title
+    return outside
+
+
+def scoped_monetary_caption(document, table, rows, row_number, value, matcher, *, proposed=None):
+    """Reopen a caption and establish its ownership before checking the amount."""
+    outside = preceding_statement_text(document, table)
+    heading = next(
+        (outside[position] for position in sorted(outside, reverse=True)
+         if matcher.fullmatch(outside[position].text)), None,
+    )
+    registrants = {fact.text.casefold().rstrip(".") for fact in document.cover_facts["dei:entityregistrantname"]}
+    declarations = {}
+    if heading is not None:
+        for position, block in sorted(outside.items()):
+            if position <= heading.position:
+                continue
+            scale = caption_money_scale(block.text, statement_money_scale)
+            if scale is not None:
+                declarations[position] = (scale, block, heading)
+            elif not (
+                block.text.casefold().removesuffix(" and subsidiaries").rstrip(".") in registrants
+                or any(pattern.fullmatch(block.text) for pattern in (
+                    ANNUAL_CAPTION, MONTH_DAY_CAPTION, SHARED_YEAR_HEADER, FULL_DATE, LISTED_FISCAL_YEARS,
+                ))
+                or NONMONETARY_CAPTION.match(block.text)
+            ):
+                # The external title and caption must both govern the following table.
+                declarations.clear()
+                heading = None
+                break
+
+    headers = []
+    first_amount_column = min(cell.columns.start for cell in rows[row_number - 1]
+                              if _normalize(cell.cell.text, 1) is not None)
+    amounts_started = False
+    for row in rows[:row_number - 1]:
+        cells = [cell for cell in row if cell.cell.text]
+        if cells and SECTION_HEADING.match(cells[0].cell.text) and (
+            amounts_started or not matcher.fullmatch(cells[0].cell.text)
+        ):
+            raise UnsupportedLayout("The monetary caption scope crosses a section heading in the table.")
+        amounts_started |= any(cell.cell.inline_facts for cell in cells)
+        if not amounts_started:
+            for cell in cells:
+                scope = (cell.cell.attrs.get("scope") or "").casefold()
+                in_stub = cell.columns.start == 1 and cell.columns.stop <= first_amount_column and not scope
+                covers_value = cell.columns.start <= value.columns.start and value.columns.stop <= cell.columns.stop
+                if in_stub or (covers_value and scope not in {"row", "rowgroup"}) or matcher.fullmatch(cell.cell.text):
+                    headers.append(cell.cell)
+    if table.caption is not None and SECTION_HEADING.match(table.caption.text):
+        headers.insert(0, table.caption)
+    for block in headers:
+        if matcher.fullmatch(block.text):
+            if heading is not None and block.text.casefold() != heading.text.casefold():
+                declarations.clear()
+            heading = block
+        elif SECTION_HEADING.match(block.text):
+            raise UnsupportedLayout("The monetary caption scope crosses a section heading in the table.")
+        elif heading is not None and (scale := caption_money_scale(block.text, statement_money_scale)) is not None:
+            declarations[block.position] = (scale, block, heading)
+    if table.caption is not None and heading is not None:
+        scale = caption_money_scale(table.caption.text, statement_money_scale)
+        if scale is not None:
+            declarations[table.caption.position] = (scale, table.caption, heading)
+
+    if len({scale for scale, _, _ in declarations.values()}) > 1:
+        raise UnsupportedLayout("The monetary caption scope has conflicting applicable scales.")
+    if proposed is not None:
+        for scale, caption, statement in declarations.values():
+            if caption.locator() == proposed:
+                return scale, caption, statement
+        raise UnsupportedLayout("The proposed monetary caption scope could not be established from the original.")
+    if not declarations:
+        raise UnsupportedLayout("The visible monetary caption scope could not be established from the original.")
+    return declarations[max(declarations)]
+
+
+def open_evidence(inventory, row, year, definition, *, baseline=False, reached=None, caption_check=None):
     if row is None:
         return None, "No row nominated"
     if inventory.document.cover_facts.get("dei:entityregistrantname") is None:
@@ -223,6 +319,13 @@ def open_evidence(inventory, row, year, definition, *, baseline=False, reached=N
     title_positions = [item.position for item in (table.heading, table.caption, table.preamble,
                                                    table.preceding_title, *table.nearby)
                        if item is not None and matcher.fullmatch(item.text)]
+    if not title_positions and caption_check is not None:
+        title_positions = [block.position for block in preceding_statement_text(inventory.document, table).values()
+                           if matcher.fullmatch(block.text)]
+        for cells in table.rows[:row_number - 1]:
+            if any(cell.inline_facts for cell in cells):
+                break
+            title_positions.extend(cell.position for cell in cells if matcher.fullmatch(cell.text))
     if not title_positions:
         return None, "No supported primary statement heading for this metric"
     if definition["statement"] == "earnings" and not any(
@@ -266,11 +369,19 @@ def open_evidence(inventory, row, year, definition, *, baseline=False, reached=N
         return None, "The original cell's Inline XBRL fact has no identifier"
     if reached is not None:
         reached.update(inline_id=inline_id, inline_fact=tag.locator())
+    statement_heading = None
     if not baseline:
         try:
-            scale, unit_caption = visible_scale(
-                table, rows, row_number, statement_start=max(title_positions), read_scale=statement_money_scale,
-            )
+            if caption_check is None:
+                scale, unit_caption = visible_scale(
+                    table, rows, row_number, statement_start=max(title_positions), read_scale=statement_money_scale,
+                )
+            else:
+                scale, unit_caption, statement_heading = caption_check(
+                    inventory.document, table, rows, row_number, value, matcher,
+                )
+                if reached is not None:
+                    reached.update(unit_caption=unit_caption.locator(), statement_heading=statement_heading.locator())
         except UnsupportedLayout as error:
             return None, str(error)
     units = inventory.document.unit_measures.get(attrs.get("unitref") or "", [])
@@ -295,15 +406,18 @@ def open_evidence(inventory, row, year, definition, *, baseline=False, reached=N
         described = -abs(described)
     if Decimal(amount) != described:
         return None, "The visible amount disagrees with the signed tag"
-    return {**period, "raw": value.cell.text, "normalized": amount, "currency": "USD", "scale": scale,
-            "inline_id": inline_id, "inline_fact": tag.locator(), "unit_caption": unit_caption.locator()}, None
+    evidence = {**period, "raw": value.cell.text, "normalized": amount, "currency": "USD", "scale": scale,
+                "inline_id": inline_id, "inline_fact": tag.locator(), "unit_caption": unit_caption.locator()}
+    if statement_heading is not None:
+        evidence["statement_heading"] = statement_heading.locator()
+    return evidence, None
 
 
-def check_nominations(inventory, nomination, year, definition, *, baseline=False):
+def check_nominations(inventory, nomination, year, definition, *, baseline=False, caption_check=None):
     chosen = nomination["row"]
     reached = {}
     evidence, gap = open_evidence(inventory, chosen, year, definition, baseline=baseline,
-                                  reached=None if baseline else reached)
+                                  reached=None if baseline else reached, caption_check=caption_check)
     result = {"evidence_row": chosen if evidence else None, "evidence": evidence,
               "evidence_gap": gap, "first_choice_gap": gap, "fallback_checks": []}
     if not baseline and not evidence and reached:
@@ -314,7 +428,9 @@ def check_nominations(inventory, nomination, year, definition, *, baseline=False
     for alternative in nomination["row_nominees"]:
         if alternative == chosen:
             continue
-        candidate, error = open_evidence(inventory, alternative, year, definition, baseline=baseline)
+        candidate, error = open_evidence(
+            inventory, alternative, year, definition, baseline=baseline, caption_check=caption_check,
+        )
         result["fallback_checks"].append({"row": alternative, "gap": error})
         if candidate:
             supported.append((alternative, candidate))
@@ -414,7 +530,7 @@ def field_results(original, checked, reference):
     }
 
 
-def evaluate(run, spec, *, expanded_inventory=False, baseline=False):
+def evaluate(run, spec, *, expanded_inventory=False, baseline=False, caption_check=None):
     originals = load_originals(spec["cases"])
     outcomes = {}
     for case in spec["cases"]:
@@ -429,7 +545,9 @@ def evaluate(run, spec, *, expanded_inventory=False, baseline=False):
         row = f'T{reference["table"]}R{reference["row"]}' if reference else None
         table = f'T{reference["table"]}' if reference else None
         definition = spec["metrics"][case["metric"]]
-        checked = check_nominations(inventory, result, case["year"], definition, baseline=baseline)
+        checked = check_nominations(
+            inventory, result, case["year"], definition, baseline=baseline, caption_check=caption_check,
+        )
         if not baseline:
             checked["fields"] = field_results(original, checked, reference)
         exact = exact_evidence(original, checked, reference)
@@ -441,7 +559,7 @@ def evaluate(run, spec, *, expanded_inventory=False, baseline=False):
             result["reviewed_periods"] = {}
             for year, expected in references.items():
                 observation = checked if year == case["year"] else check_nominations(
-                    inventory, result, year, definition, baseline=baseline,
+                    inventory, result, year, definition, baseline=baseline, caption_check=caption_check,
                 )
                 result["reviewed_periods"][year] = {**observation, "exact": exact_evidence(original, observation, expected)}
                 if not baseline:
@@ -471,7 +589,7 @@ def evaluate_question(run, original, question, year, definition, *, baseline=Fal
     return {"question": result}
 
 
-def evaluate_reference_rows(spec, *, baseline=False):
+def evaluate_reference_rows(spec, *, baseline=False, caption_check=None):
     """Measure original-cell checks with the reviewed row supplied."""
     cases = [case for case in spec["cases"] if "fixture" not in case and not case.get("no_evidence_expected")]
     originals = load_originals(cases)
@@ -487,8 +605,10 @@ def evaluate_reference_rows(spec, *, baseline=False):
         for year, reference in references.items():
             row = f'T{reference["table"]}R{reference["row"]}'
             reached = {}
-            evidence, gap = open_evidence(inventory, row, year, spec["metrics"][case["metric"]],
-                                          baseline=baseline, reached=None if baseline else reached)
+            evidence, gap = open_evidence(
+                inventory, row, year, spec["metrics"][case["metric"]], baseline=baseline,
+                reached=None if baseline else reached, caption_check=caption_check,
+            )
             checked = {"evidence": evidence, "evidence_row": row if evidence else None, "reached": reached}
             outcomes[year] = {"row": row, "gap": gap, "exact": exact_evidence(original, checked, reference)}
             if not baseline:

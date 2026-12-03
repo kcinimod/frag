@@ -158,6 +158,20 @@ if ((Get-FileHash "$out/reviewed-rows/reference-rows.json").Hash -ne (Get-FileHa
 }
 ```
 
+### Statement caption ownership replay
+
+Replay the saved Qwen3 4B caption proposals through the Python scope
+checks with sockets blocked. The output includes the caption-trial
+observations, synthetic controls, #98 regressions, and reviewed-row
+transfer results.
+[Results and report hash checks](artifacts/phase06/ORIGINAL_CELL_CAPTION_SCOPE.md)
+
+```powershell
+$out = Join-Path build ('statement-caption-scope-' + [guid]::NewGuid())
+.venv/Scripts/python.exe artifacts/phase06/statement_caption_replay.py $out
+if ($LASTEXITCODE -ne 0) { throw 'Statement caption replay failed' }
+```
+
 ## Offline replay and source records
 
 Replay the retained synthetic input or Microsoft HTML with networking

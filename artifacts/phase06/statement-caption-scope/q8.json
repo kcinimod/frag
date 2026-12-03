@@ -1,0 +1,1868 @@
+{
+  "AEO-revenue": {
+    "evidence": {
+      "annual": {
+        "cell": 3,
+        "character": 5,
+        "column": 3,
+        "line": 4854,
+        "row": 5,
+        "table": 34
+      },
+      "currency": "USD",
+      "end": "2025-02-01",
+      "fiscal_year_focus": {
+        "character": 545,
+        "line": 11
+      },
+      "header": {
+        "cell": 3,
+        "character": 5,
+        "column": 3,
+        "line": 4874,
+        "row": 7,
+        "table": 34
+      },
+      "header_prefix": {
+        "cell": 3,
+        "character": 5,
+        "column": 3,
+        "line": 4861,
+        "row": 6,
+        "table": 34
+      },
+      "inline_fact": {
+        "character": 372,
+        "line": 4888
+      },
+      "inline_id": "F_88f97301-88f8-4269-b3fa-358dfa444274",
+      "normalized": "5328652000",
+      "raw": "5,328,652",
+      "scale": 1000,
+      "start": "2024-02-04",
+      "statement_heading": {
+        "character": 5,
+        "line": 4836
+      },
+      "unit_caption": {
+        "character": 5,
+        "line": 4872
+      },
+      "value": {
+        "cell": 4,
+        "character": 5,
+        "column": 4,
+        "line": 4888,
+        "row": 8,
+        "table": 34
+      }
+    },
+    "evidence_gap": null,
+    "evidence_row": "T34R8",
+    "exact_evidence": true,
+    "fallback_checks": [],
+    "fields": {
+      "amount": "match",
+      "fiscal_interval": "match",
+      "inline_fact": "match",
+      "physical_cell": "match"
+    },
+    "first_choice_gap": null,
+    "question": "What was American Eagle Outfitters' consolidated net revenue in FY2024?",
+    "reference_row": "T34R8",
+    "reviewed_periods": {
+      "2022": {
+        "evidence": {
+          "annual": {
+            "cell": 3,
+            "character": 5,
+            "column": 3,
+            "line": 4854,
+            "row": 5,
+            "table": 34
+          },
+          "currency": "USD",
+          "end": "2023-01-28",
+          "fiscal_year_focus": {
+            "character": 545,
+            "line": 11
+          },
+          "header": {
+            "cell": 9,
+            "character": 5,
+            "column": 11,
+            "line": 4880,
+            "row": 7,
+            "table": 34
+          },
+          "header_prefix": {
+            "cell": 9,
+            "character": 5,
+            "column": 11,
+            "line": 4867,
+            "row": 6,
+            "table": 34
+          },
+          "inline_fact": {
+            "character": 372,
+            "line": 4896
+          },
+          "inline_id": "F_8e49f560-cb02-42ff-b3bc-3a240d7fe642",
+          "normalized": "4989833000",
+          "raw": "4,989,833",
+          "scale": 1000,
+          "start": "2022-01-30",
+          "statement_heading": {
+            "character": 5,
+            "line": 4836
+          },
+          "unit_caption": {
+            "character": 5,
+            "line": 4872
+          },
+          "value": {
+            "cell": 12,
+            "character": 5,
+            "column": 12,
+            "line": 4896,
+            "row": 8,
+            "table": 34
+          }
+        },
+        "evidence_gap": null,
+        "evidence_row": "T34R8",
+        "exact": true,
+        "fallback_checks": [],
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "first_choice_gap": null
+      },
+      "2023": {
+        "evidence": {
+          "annual": {
+            "cell": 3,
+            "character": 5,
+            "column": 3,
+            "line": 4854,
+            "row": 5,
+            "table": 34
+          },
+          "currency": "USD",
+          "end": "2024-02-03",
+          "fiscal_year_focus": {
+            "character": 545,
+            "line": 11
+          },
+          "header": {
+            "cell": 6,
+            "character": 5,
+            "column": 7,
+            "line": 4877,
+            "row": 7,
+            "table": 34
+          },
+          "header_prefix": {
+            "cell": 6,
+            "character": 5,
+            "column": 7,
+            "line": 4864,
+            "row": 6,
+            "table": 34
+          },
+          "inline_fact": {
+            "character": 372,
+            "line": 4892
+          },
+          "inline_id": "F_dc96165d-5256-44a9-95de-513c2dc2ebef",
+          "normalized": "5261770000",
+          "raw": "5,261,770",
+          "scale": 1000,
+          "start": "2023-01-29",
+          "statement_heading": {
+            "character": 5,
+            "line": 4836
+          },
+          "unit_caption": {
+            "character": 5,
+            "line": 4872
+          },
+          "value": {
+            "cell": 8,
+            "character": 5,
+            "column": 8,
+            "line": 4892,
+            "row": 8,
+            "table": 34
+          }
+        },
+        "evidence_gap": null,
+        "evidence_row": "T34R8",
+        "exact": true,
+        "fallback_checks": [],
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "first_choice_gap": null
+      },
+      "2024": {
+        "evidence": {
+          "annual": {
+            "cell": 3,
+            "character": 5,
+            "column": 3,
+            "line": 4854,
+            "row": 5,
+            "table": 34
+          },
+          "currency": "USD",
+          "end": "2025-02-01",
+          "fiscal_year_focus": {
+            "character": 545,
+            "line": 11
+          },
+          "header": {
+            "cell": 3,
+            "character": 5,
+            "column": 3,
+            "line": 4874,
+            "row": 7,
+            "table": 34
+          },
+          "header_prefix": {
+            "cell": 3,
+            "character": 5,
+            "column": 3,
+            "line": 4861,
+            "row": 6,
+            "table": 34
+          },
+          "inline_fact": {
+            "character": 372,
+            "line": 4888
+          },
+          "inline_id": "F_88f97301-88f8-4269-b3fa-358dfa444274",
+          "normalized": "5328652000",
+          "raw": "5,328,652",
+          "scale": 1000,
+          "start": "2024-02-04",
+          "statement_heading": {
+            "character": 5,
+            "line": 4836
+          },
+          "unit_caption": {
+            "character": 5,
+            "line": 4872
+          },
+          "value": {
+            "cell": 4,
+            "character": 5,
+            "column": 4,
+            "line": 4888,
+            "row": 8,
+            "table": 34
+          }
+        },
+        "evidence_gap": null,
+        "evidence_row": "T34R8",
+        "exact": true,
+        "fallback_checks": [],
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "first_choice_gap": null
+      }
+    },
+    "row": "T34R8",
+    "row_correct": true,
+    "row_nominees": [
+      "T34R8"
+    ],
+    "source_sha256": "6bce6ab062d0f9613b48199beecb3059a4c8998ffce281998fabb71588afbdb5",
+    "table_nominees": [
+      "T13",
+      "T34",
+      "T63",
+      "T65"
+    ],
+    "table_opened": true,
+    "table_recalled": true,
+    "tables_opened": [
+      "T34"
+    ],
+    "tables_scanned": 77
+  },
+  "AVGO-capital-expenditures": {
+    "evidence": {
+      "annual": {
+        "cell": 3,
+        "character": 926629,
+        "column": 7,
+        "line": 8,
+        "row": 2,
+        "table": 24
+      },
+      "currency": "USD",
+      "end": "2024-11-03",
+      "fiscal_year_focus": {
+        "character": 191,
+        "line": 8
+      },
+      "header": {
+        "cell": 5,
+        "character": 927251,
+        "column": 13,
+        "line": 8,
+        "row": 3,
+        "table": 24
+      },
+      "inline_fact": {
+        "character": 968406,
+        "line": 8
+      },
+      "inline_id": "f-280",
+      "normalized": "-548000000",
+      "raw": "(548)",
+      "scale": 1000000,
+      "start": "2023-10-30",
+      "statement_heading": {
+        "character": 925711,
+        "line": 8
+      },
+      "unit_caption": {
+        "character": 928292,
+        "line": 8
+      },
+      "value": {
+        "cell": 6,
+        "character": 968186,
+        "column": 13,
+        "line": 8,
+        "row": 30,
+        "table": 24
+      }
+    },
+    "evidence_gap": null,
+    "evidence_row": "T24R30",
+    "exact_evidence": true,
+    "fallback_checks": [],
+    "fields": {
+      "amount": "match",
+      "fiscal_interval": "match",
+      "inline_fact": "match",
+      "physical_cell": "match"
+    },
+    "first_choice_gap": null,
+    "question": "What cash outflow did Broadcom report for capital expenditures on its consolidated cash flow statement in FY2024?",
+    "reference_row": "T24R30",
+    "row": "T24R30",
+    "row_correct": true,
+    "row_nominees": [
+      "T24R30"
+    ],
+    "source_sha256": "2dc4230c767342db190e058a3fb07f88b9bbeb415ea736ce6933a6e5b982fdb6",
+    "table_nominees": [
+      "T24"
+    ],
+    "table_opened": true,
+    "table_recalled": true,
+    "tables_opened": [
+      "T24"
+    ],
+    "tables_scanned": 90
+  },
+  "AVGO-revenue": {
+    "evidence": {
+      "annual": {
+        "cell": 3,
+        "character": 832061,
+        "column": 7,
+        "line": 8,
+        "row": 2,
+        "table": 22
+      },
+      "currency": "USD",
+      "end": "2025-11-02",
+      "fiscal_year_focus": {
+        "character": 191,
+        "line": 8
+      },
+      "header": {
+        "cell": 3,
+        "character": 832366,
+        "column": 7,
+        "line": 8,
+        "row": 3,
+        "table": 22
+      },
+      "inline_fact": {
+        "character": 839910,
+        "line": 8
+      },
+      "inline_id": "f-129",
+      "normalized": "63887000000",
+      "raw": "63,887",
+      "scale": 1000000,
+      "start": "2024-11-04",
+      "statement_heading": {
+        "character": 831143,
+        "line": 8
+      },
+      "unit_caption": {
+        "character": 833724,
+        "line": 8
+      },
+      "value": {
+        "cell": 3,
+        "character": 839662,
+        "column": 7,
+        "line": 8,
+        "row": 9,
+        "table": 22
+      }
+    },
+    "evidence_gap": null,
+    "evidence_row": "T22R9",
+    "exact_evidence": true,
+    "fallback_checks": [],
+    "fields": {
+      "amount": "match",
+      "fiscal_interval": "match",
+      "inline_fact": "match",
+      "physical_cell": "match"
+    },
+    "first_choice_gap": null,
+    "question": "What was Broadcom's total annual consolidated revenue in FY2025?",
+    "reference_row": "T22R9",
+    "reviewed_periods": {
+      "2023": {
+        "evidence": {
+          "annual": {
+            "cell": 3,
+            "character": 832061,
+            "column": 7,
+            "line": 8,
+            "row": 2,
+            "table": 22
+          },
+          "currency": "USD",
+          "end": "2023-10-29",
+          "fiscal_year_focus": {
+            "character": 191,
+            "line": 8
+          },
+          "header": {
+            "cell": 7,
+            "character": 833000,
+            "column": 19,
+            "line": 8,
+            "row": 3,
+            "table": 22
+          },
+          "inline_fact": {
+            "character": 841229,
+            "line": 8
+          },
+          "inline_id": "f-131",
+          "normalized": "35819000000",
+          "raw": "35,819",
+          "scale": 1000000,
+          "start": "2022-10-31",
+          "statement_heading": {
+            "character": 831143,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 833724,
+            "line": 8
+          },
+          "value": {
+            "cell": 9,
+            "character": 840981,
+            "column": 19,
+            "line": 8,
+            "row": 9,
+            "table": 22
+          }
+        },
+        "evidence_gap": null,
+        "evidence_row": "T22R9",
+        "exact": true,
+        "fallback_checks": [],
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "first_choice_gap": null
+      },
+      "2024": {
+        "evidence": {
+          "annual": {
+            "cell": 3,
+            "character": 832061,
+            "column": 7,
+            "line": 8,
+            "row": 2,
+            "table": 22
+          },
+          "currency": "USD",
+          "end": "2024-11-03",
+          "fiscal_year_focus": {
+            "character": 191,
+            "line": 8
+          },
+          "header": {
+            "cell": 5,
+            "character": 832683,
+            "column": 13,
+            "line": 8,
+            "row": 3,
+            "table": 22
+          },
+          "inline_fact": {
+            "character": 840569,
+            "line": 8
+          },
+          "inline_id": "f-130",
+          "normalized": "51574000000",
+          "raw": "51,574",
+          "scale": 1000000,
+          "start": "2023-10-30",
+          "statement_heading": {
+            "character": 831143,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 833724,
+            "line": 8
+          },
+          "value": {
+            "cell": 6,
+            "character": 840321,
+            "column": 13,
+            "line": 8,
+            "row": 9,
+            "table": 22
+          }
+        },
+        "evidence_gap": null,
+        "evidence_row": "T22R9",
+        "exact": true,
+        "fallback_checks": [],
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "first_choice_gap": null
+      },
+      "2025": {
+        "evidence": {
+          "annual": {
+            "cell": 3,
+            "character": 832061,
+            "column": 7,
+            "line": 8,
+            "row": 2,
+            "table": 22
+          },
+          "currency": "USD",
+          "end": "2025-11-02",
+          "fiscal_year_focus": {
+            "character": 191,
+            "line": 8
+          },
+          "header": {
+            "cell": 3,
+            "character": 832366,
+            "column": 7,
+            "line": 8,
+            "row": 3,
+            "table": 22
+          },
+          "inline_fact": {
+            "character": 839910,
+            "line": 8
+          },
+          "inline_id": "f-129",
+          "normalized": "63887000000",
+          "raw": "63,887",
+          "scale": 1000000,
+          "start": "2024-11-04",
+          "statement_heading": {
+            "character": 831143,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 833724,
+            "line": 8
+          },
+          "value": {
+            "cell": 3,
+            "character": 839662,
+            "column": 7,
+            "line": 8,
+            "row": 9,
+            "table": 22
+          }
+        },
+        "evidence_gap": null,
+        "evidence_row": "T22R9",
+        "exact": true,
+        "fallback_checks": [],
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "first_choice_gap": null
+      }
+    },
+    "row": "T22R9",
+    "row_correct": true,
+    "row_nominees": [
+      "T22R9"
+    ],
+    "source_sha256": "2dc4230c767342db190e058a3fb07f88b9bbeb415ea736ce6933a6e5b982fdb6",
+    "table_nominees": [
+      "T13",
+      "T22",
+      "T26"
+    ],
+    "table_opened": true,
+    "table_recalled": true,
+    "tables_opened": [
+      "T22"
+    ],
+    "tables_scanned": 90
+  },
+  "BKE-operating-income": {
+    "evidence": {
+      "annual": {
+        "cell": 2,
+        "character": 503971,
+        "column": 4,
+        "line": 8,
+        "row": 3,
+        "table": 14
+      },
+      "currency": "USD",
+      "end": "2025-02-01",
+      "fiscal_year_focus": {
+        "character": 177,
+        "line": 8
+      },
+      "header": {
+        "cell": 2,
+        "character": 504450,
+        "column": 4,
+        "line": 8,
+        "row": 4,
+        "table": 14
+      },
+      "inline_fact": {
+        "character": 521793,
+        "line": 8
+      },
+      "inline_id": "f-120",
+      "normalized": "241364000",
+      "raw": "241,364",
+      "scale": 1000,
+      "start": "2024-02-04",
+      "statement_heading": {
+        "character": 502233,
+        "line": 8
+      },
+      "unit_caption": {
+        "character": 502401,
+        "line": 8
+      },
+      "value": {
+        "cell": 2,
+        "character": 521567,
+        "column": 4,
+        "line": 8,
+        "row": 17,
+        "table": 14
+      }
+    },
+    "evidence_gap": null,
+    "evidence_row": "T14R17",
+    "exact_evidence": true,
+    "fallback_checks": [],
+    "fields": {
+      "amount": "match",
+      "fiscal_interval": "match",
+      "inline_fact": "match",
+      "physical_cell": "match"
+    },
+    "first_choice_gap": null,
+    "question": "What income from operations did Buckle report on its consolidated income statement for FY2024?",
+    "reference_row": "T14R17",
+    "row": "T14R17",
+    "row_correct": true,
+    "row_nominees": [
+      "T14R17",
+      "T33R10"
+    ],
+    "source_sha256": "d7821d197801d0f5693583f4e828d206981fdd2132cfd9ca99f3da714294d0a0",
+    "table_nominees": [
+      "T14",
+      "T33"
+    ],
+    "table_opened": true,
+    "table_recalled": true,
+    "tables_opened": [
+      "T14",
+      "T33"
+    ],
+    "tables_scanned": 39
+  },
+  "BKE-revenue": {
+    "evidence": {
+      "annual": {
+        "cell": 2,
+        "character": 503971,
+        "column": 4,
+        "line": 8,
+        "row": 3,
+        "table": 14
+      },
+      "currency": "USD",
+      "end": "2025-02-01",
+      "fiscal_year_focus": {
+        "character": 177,
+        "line": 8
+      },
+      "header": {
+        "cell": 2,
+        "character": 504450,
+        "column": 4,
+        "line": 8,
+        "row": 4,
+        "table": 14
+      },
+      "inline_fact": {
+        "character": 506515,
+        "line": 8
+      },
+      "inline_id": "f-102",
+      "normalized": "1217689000",
+      "raw": "1,217,689",
+      "scale": 1000,
+      "start": "2024-02-04",
+      "statement_heading": {
+        "character": 502233,
+        "line": 8
+      },
+      "unit_caption": {
+        "character": 502401,
+        "line": 8
+      },
+      "value": {
+        "cell": 3,
+        "character": 506309,
+        "column": 5,
+        "line": 8,
+        "row": 6,
+        "table": 14
+      }
+    },
+    "evidence_gap": null,
+    "evidence_row": "T14R6",
+    "exact_evidence": true,
+    "fallback_checks": [],
+    "fields": {
+      "amount": "match",
+      "fiscal_interval": "match",
+      "inline_fact": "match",
+      "physical_cell": "match"
+    },
+    "first_choice_gap": null,
+    "question": "What were Buckle's consolidated net sales for fiscal 2024?",
+    "reference_row": "T14R6",
+    "reviewed_periods": {
+      "2022": {
+        "evidence": {
+          "annual": {
+            "cell": 2,
+            "character": 503971,
+            "column": 4,
+            "line": 8,
+            "row": 3,
+            "table": 14
+          },
+          "currency": "USD",
+          "end": "2023-01-28",
+          "fiscal_year_focus": {
+            "character": 177,
+            "line": 8
+          },
+          "header": {
+            "cell": 6,
+            "character": 505102,
+            "column": 16,
+            "line": 8,
+            "row": 4,
+            "table": 14
+          },
+          "inline_fact": {
+            "character": 508149,
+            "line": 8
+          },
+          "inline_id": "f-104",
+          "normalized": "1345187000",
+          "raw": "1,345,187",
+          "scale": 1000,
+          "start": "2022-01-30",
+          "statement_heading": {
+            "character": 502233,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 502401,
+            "line": 8
+          },
+          "value": {
+            "cell": 11,
+            "character": 507943,
+            "column": 17,
+            "line": 8,
+            "row": 6,
+            "table": 14
+          }
+        },
+        "evidence_gap": null,
+        "evidence_row": "T14R6",
+        "exact": true,
+        "fallback_checks": [],
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "first_choice_gap": null
+      },
+      "2023": {
+        "evidence": {
+          "annual": {
+            "cell": 2,
+            "character": 503971,
+            "column": 4,
+            "line": 8,
+            "row": 3,
+            "table": 14
+          },
+          "currency": "USD",
+          "end": "2024-02-03",
+          "fiscal_year_focus": {
+            "character": 177,
+            "line": 8
+          },
+          "header": {
+            "cell": 4,
+            "character": 504776,
+            "column": 10,
+            "line": 8,
+            "row": 4,
+            "table": 14
+          },
+          "inline_fact": {
+            "character": 507332,
+            "line": 8
+          },
+          "inline_id": "f-103",
+          "normalized": "1261102000",
+          "raw": "1,261,102",
+          "scale": 1000,
+          "start": "2023-01-29",
+          "statement_heading": {
+            "character": 502233,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 502401,
+            "line": 8
+          },
+          "value": {
+            "cell": 7,
+            "character": 507126,
+            "column": 11,
+            "line": 8,
+            "row": 6,
+            "table": 14
+          }
+        },
+        "evidence_gap": null,
+        "evidence_row": "T14R6",
+        "exact": true,
+        "fallback_checks": [],
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "first_choice_gap": null
+      },
+      "2024": {
+        "evidence": {
+          "annual": {
+            "cell": 2,
+            "character": 503971,
+            "column": 4,
+            "line": 8,
+            "row": 3,
+            "table": 14
+          },
+          "currency": "USD",
+          "end": "2025-02-01",
+          "fiscal_year_focus": {
+            "character": 177,
+            "line": 8
+          },
+          "header": {
+            "cell": 2,
+            "character": 504450,
+            "column": 4,
+            "line": 8,
+            "row": 4,
+            "table": 14
+          },
+          "inline_fact": {
+            "character": 506515,
+            "line": 8
+          },
+          "inline_id": "f-102",
+          "normalized": "1217689000",
+          "raw": "1,217,689",
+          "scale": 1000,
+          "start": "2024-02-04",
+          "statement_heading": {
+            "character": 502233,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 502401,
+            "line": 8
+          },
+          "value": {
+            "cell": 3,
+            "character": 506309,
+            "column": 5,
+            "line": 8,
+            "row": 6,
+            "table": 14
+          }
+        },
+        "evidence_gap": null,
+        "evidence_row": "T14R6",
+        "exact": true,
+        "fallback_checks": [],
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "first_choice_gap": null
+      }
+    },
+    "row": "T14R6",
+    "row_correct": true,
+    "row_nominees": [
+      "T14R6",
+      "T33R5"
+    ],
+    "source_sha256": "d7821d197801d0f5693583f4e828d206981fdd2132cfd9ca99f3da714294d0a0",
+    "table_nominees": [
+      "T14",
+      "T33"
+    ],
+    "table_opened": true,
+    "table_recalled": true,
+    "tables_opened": [
+      "T14",
+      "T33"
+    ],
+    "tables_scanned": 39
+  },
+  "BKNG-operating-cash-flow": {
+    "evidence": {
+      "annual": {
+        "cell": 3,
+        "character": 1280803,
+        "column": 7,
+        "line": 8,
+        "row": 2,
+        "table": 39
+      },
+      "currency": "USD",
+      "end": "2024-12-31",
+      "fiscal_year_focus": {
+        "character": 300,
+        "line": 8
+      },
+      "header": {
+        "cell": 3,
+        "character": 1281290,
+        "column": 7,
+        "line": 8,
+        "row": 3,
+        "table": 39
+      },
+      "inline_fact": {
+        "character": 1316912,
+        "line": 8
+      },
+      "inline_id": "f-400",
+      "normalized": "8323000000",
+      "raw": "8,323",
+      "scale": 1000000,
+      "start": "2024-01-01",
+      "statement_heading": {
+        "character": 1279470,
+        "line": 8
+      },
+      "unit_caption": {
+        "character": 1279657,
+        "line": 8
+      },
+      "value": {
+        "cell": 3,
+        "character": 1316667,
+        "column": 7,
+        "line": 8,
+        "row": 27,
+        "table": 39
+      }
+    },
+    "evidence_gap": null,
+    "evidence_row": "T39R27",
+    "exact_evidence": true,
+    "fallback_checks": [],
+    "fields": {
+      "amount": "match",
+      "fiscal_interval": "match",
+      "inline_fact": "match",
+      "physical_cell": "match"
+    },
+    "first_choice_gap": null,
+    "question": "How much net cash did Booking Holdings report from operating activities on its FY2024 consolidated cash flow statement?",
+    "reference_row": "T39R27",
+    "row": "T39R27",
+    "row_correct": true,
+    "row_nominees": [
+      "T39R27",
+      "T75R5"
+    ],
+    "source_sha256": "ff758def074ce2cc284c2655758d3cc9d05ffaf9dc69aca419e7520a069382a8",
+    "table_nominees": [
+      "T39",
+      "T75"
+    ],
+    "table_opened": true,
+    "table_recalled": true,
+    "tables_opened": [
+      "T39",
+      "T75"
+    ],
+    "tables_scanned": 75
+  },
+  "BKNG-revenue": {
+    "evidence": {
+      "annual": {
+        "cell": 3,
+        "character": 1092953,
+        "column": 7,
+        "line": 8,
+        "row": 2,
+        "table": 36
+      },
+      "currency": "USD",
+      "end": "2023-12-31",
+      "fiscal_year_focus": {
+        "character": 300,
+        "line": 8
+      },
+      "header": {
+        "cell": 5,
+        "character": 1093573,
+        "column": 13,
+        "line": 8,
+        "row": 3,
+        "table": 36
+      },
+      "inline_fact": {
+        "character": 1101805,
+        "line": 8
+      },
+      "inline_id": "f-206",
+      "normalized": "21365000000",
+      "raw": "21,365",
+      "scale": 1000000,
+      "start": "2023-01-01",
+      "statement_heading": {
+        "character": 1091675,
+        "line": 8
+      },
+      "unit_caption": {
+        "character": 1091862,
+        "line": 8
+      },
+      "value": {
+        "cell": 6,
+        "character": 1101563,
+        "column": 13,
+        "line": 8,
+        "row": 7,
+        "table": 36
+      }
+    },
+    "evidence_gap": null,
+    "evidence_row": "T36R7",
+    "exact_evidence": true,
+    "fallback_checks": [],
+    "fields": {
+      "amount": "match",
+      "fiscal_interval": "match",
+      "inline_fact": "match",
+      "physical_cell": "match"
+    },
+    "first_choice_gap": null,
+    "question": "What was Booking Holdings' reported consolidated revenue in FY2023?",
+    "reference_row": "T36R7",
+    "reviewed_periods": {
+      "2022": {
+        "evidence": {
+          "annual": {
+            "cell": 3,
+            "character": 1092953,
+            "column": 7,
+            "line": 8,
+            "row": 2,
+            "table": 36
+          },
+          "currency": "USD",
+          "end": "2022-12-31",
+          "fiscal_year_focus": {
+            "character": 300,
+            "line": 8
+          },
+          "header": {
+            "cell": 7,
+            "character": 1093869,
+            "column": 19,
+            "line": 8,
+            "row": 3,
+            "table": 36
+          },
+          "inline_fact": {
+            "character": 1102413,
+            "line": 8
+          },
+          "inline_id": "f-207",
+          "normalized": "17090000000",
+          "raw": "17,090",
+          "scale": 1000000,
+          "start": "2022-01-01",
+          "statement_heading": {
+            "character": 1091675,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 1091862,
+            "line": 8
+          },
+          "value": {
+            "cell": 9,
+            "character": 1102171,
+            "column": 19,
+            "line": 8,
+            "row": 7,
+            "table": 36
+          }
+        },
+        "evidence_gap": null,
+        "evidence_row": "T36R7",
+        "exact": true,
+        "fallback_checks": [],
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "first_choice_gap": null
+      },
+      "2023": {
+        "evidence": {
+          "annual": {
+            "cell": 3,
+            "character": 1092953,
+            "column": 7,
+            "line": 8,
+            "row": 2,
+            "table": 36
+          },
+          "currency": "USD",
+          "end": "2023-12-31",
+          "fiscal_year_focus": {
+            "character": 300,
+            "line": 8
+          },
+          "header": {
+            "cell": 5,
+            "character": 1093573,
+            "column": 13,
+            "line": 8,
+            "row": 3,
+            "table": 36
+          },
+          "inline_fact": {
+            "character": 1101805,
+            "line": 8
+          },
+          "inline_id": "f-206",
+          "normalized": "21365000000",
+          "raw": "21,365",
+          "scale": 1000000,
+          "start": "2023-01-01",
+          "statement_heading": {
+            "character": 1091675,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 1091862,
+            "line": 8
+          },
+          "value": {
+            "cell": 6,
+            "character": 1101563,
+            "column": 13,
+            "line": 8,
+            "row": 7,
+            "table": 36
+          }
+        },
+        "evidence_gap": null,
+        "evidence_row": "T36R7",
+        "exact": true,
+        "fallback_checks": [],
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "first_choice_gap": null
+      },
+      "2024": {
+        "evidence": {
+          "annual": {
+            "cell": 3,
+            "character": 1092953,
+            "column": 7,
+            "line": 8,
+            "row": 2,
+            "table": 36
+          },
+          "currency": "USD",
+          "end": "2024-12-31",
+          "fiscal_year_focus": {
+            "character": 300,
+            "line": 8
+          },
+          "header": {
+            "cell": 3,
+            "character": 1093277,
+            "column": 7,
+            "line": 8,
+            "row": 3,
+            "table": 36
+          },
+          "inline_fact": {
+            "character": 1101198,
+            "line": 8
+          },
+          "inline_id": "f-205",
+          "normalized": "23739000000",
+          "raw": "23,739",
+          "scale": 1000000,
+          "start": "2024-01-01",
+          "statement_heading": {
+            "character": 1091675,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 1091862,
+            "line": 8
+          },
+          "value": {
+            "cell": 3,
+            "character": 1100956,
+            "column": 7,
+            "line": 8,
+            "row": 7,
+            "table": 36
+          }
+        },
+        "evidence_gap": null,
+        "evidence_row": "T36R7",
+        "exact": true,
+        "fallback_checks": [],
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "first_choice_gap": null
+      }
+    },
+    "row": "T36R7",
+    "row_correct": true,
+    "row_nominees": [
+      "T36R7"
+    ],
+    "source_sha256": "ff758def074ce2cc284c2655758d3cc9d05ffaf9dc69aca419e7520a069382a8",
+    "table_nominees": [
+      "T12",
+      "T11",
+      "T36",
+      "T74"
+    ],
+    "table_opened": true,
+    "table_recalled": true,
+    "tables_opened": [
+      "T36"
+    ],
+    "tables_scanned": 75
+  },
+  "META-absent-period": {
+    "evidence": null,
+    "evidence_gap": "No row nominated",
+    "evidence_row": null,
+    "exact_evidence": false,
+    "fallback_checks": [],
+    "fields": null,
+    "first_choice_gap": "No row nominated",
+    "question": "What was Meta's annual consolidated revenue in FY2021?",
+    "reference_row": null,
+    "row": null,
+    "row_correct": true,
+    "row_nominees": [],
+    "source_sha256": "3edc983f0f7acc4ef293e57973622e8dbe335c1ff919c4285c8c7e339d21a3db",
+    "table_nominees": [
+      "T26",
+      "T65"
+    ],
+    "table_opened": null,
+    "table_recalled": null,
+    "tables_opened": [
+      "T26",
+      "T65"
+    ],
+    "tables_scanned": 71,
+    "withheld_evidence": true
+  },
+  "META-capital-expenditures": {
+    "evidence": {
+      "annual": {
+        "cell": 2,
+        "character": 1255317,
+        "column": 4,
+        "line": 8,
+        "row": 2,
+        "table": 29
+      },
+      "currency": "USD",
+      "end": "2024-12-31",
+      "fiscal_year_focus": {
+        "character": 203,
+        "line": 8
+      },
+      "header": {
+        "cell": 2,
+        "character": 1255796,
+        "column": 4,
+        "line": 8,
+        "row": 3,
+        "table": 29
+      },
+      "inline_fact": {
+        "character": 1288247,
+        "line": 8
+      },
+      "inline_id": "f-295",
+      "normalized": "-37256000000",
+      "raw": "(37,256)",
+      "scale": 1000000,
+      "start": "2024-01-01",
+      "statement_heading": {
+        "character": 1254313,
+        "line": 8
+      },
+      "unit_caption": {
+        "character": 1254511,
+        "line": 8
+      },
+      "value": {
+        "cell": 2,
+        "character": 1288019,
+        "column": 4,
+        "line": 8,
+        "row": 24,
+        "table": 29
+      }
+    },
+    "evidence_gap": null,
+    "evidence_row": "T29R24",
+    "exact_evidence": true,
+    "fallback_checks": [],
+    "fields": {
+      "amount": "match",
+      "fiscal_interval": "match",
+      "inline_fact": "match",
+      "physical_cell": "match"
+    },
+    "first_choice_gap": null,
+    "question": "What cash outflow did Meta report for purchases of property and equipment in its FY2024 consolidated cash flow statement?",
+    "reference_row": "T29R24",
+    "row": "T29R24",
+    "row_correct": true,
+    "row_nominees": [
+      "T29R24"
+    ],
+    "source_sha256": "3edc983f0f7acc4ef293e57973622e8dbe335c1ff919c4285c8c7e339d21a3db",
+    "table_nominees": [
+      "T20",
+      "T29",
+      "T53",
+      "T65"
+    ],
+    "table_opened": true,
+    "table_recalled": true,
+    "tables_opened": [
+      "T29"
+    ],
+    "tables_scanned": 71
+  },
+  "META-operating-income": {
+    "evidence": {
+      "annual": {
+        "cell": 2,
+        "character": 1113241,
+        "column": 4,
+        "line": 8,
+        "row": 2,
+        "table": 26
+      },
+      "currency": "USD",
+      "end": "2023-12-31",
+      "fiscal_year_focus": {
+        "character": 203,
+        "line": 8
+      },
+      "header": {
+        "cell": 4,
+        "character": 1113871,
+        "column": 10,
+        "line": 8,
+        "row": 3,
+        "table": 26
+      },
+      "inline_fact": {
+        "character": 1129310,
+        "line": 8
+      },
+      "inline_id": "f-144",
+      "normalized": "46751000000",
+      "raw": "46,751",
+      "scale": 1000000,
+      "start": "2023-01-01",
+      "statement_heading": {
+        "character": 1111989,
+        "line": 8
+      },
+      "unit_caption": {
+        "character": 1112183,
+        "line": 8
+      },
+      "value": {
+        "cell": 5,
+        "character": 1129057,
+        "column": 10,
+        "line": 8,
+        "row": 11,
+        "table": 26
+      }
+    },
+    "evidence_gap": null,
+    "evidence_row": "T26R11",
+    "exact_evidence": true,
+    "fallback_checks": [],
+    "fields": {
+      "amount": "match",
+      "fiscal_interval": "match",
+      "inline_fact": "match",
+      "physical_cell": "match"
+    },
+    "first_choice_gap": null,
+    "question": "What was Meta's consolidated income from operations in FY2023?",
+    "reference_row": "T26R11",
+    "row": "T26R11",
+    "row_correct": true,
+    "row_nominees": [
+      "T26R11"
+    ],
+    "source_sha256": "3edc983f0f7acc4ef293e57973622e8dbe335c1ff919c4285c8c7e339d21a3db",
+    "table_nominees": [
+      "T10",
+      "T11",
+      "T26",
+      "T63"
+    ],
+    "table_opened": true,
+    "table_recalled": true,
+    "tables_opened": [
+      "T26"
+    ],
+    "tables_scanned": 71
+  },
+  "META-revenue": {
+    "evidence": {
+      "annual": {
+        "cell": 2,
+        "character": 1113241,
+        "column": 4,
+        "line": 8,
+        "row": 2,
+        "table": 26
+      },
+      "currency": "USD",
+      "end": "2022-12-31",
+      "fiscal_year_focus": {
+        "character": 203,
+        "line": 8
+      },
+      "header": {
+        "cell": 6,
+        "character": 1114180,
+        "column": 16,
+        "line": 8,
+        "row": 3,
+        "table": 26
+      },
+      "inline_fact": {
+        "character": 1116970,
+        "line": 8
+      },
+      "inline_id": "f-127",
+      "normalized": "116609000000",
+      "raw": "116,609",
+      "scale": 1000000,
+      "start": "2022-01-01",
+      "statement_heading": {
+        "character": 1111989,
+        "line": 8
+      },
+      "unit_caption": {
+        "character": 1112183,
+        "line": 8
+      },
+      "value": {
+        "cell": 11,
+        "character": 1116734,
+        "column": 17,
+        "line": 8,
+        "row": 4,
+        "table": 26
+      }
+    },
+    "evidence_gap": null,
+    "evidence_row": "T26R4",
+    "exact_evidence": true,
+    "fallback_checks": [],
+    "fields": {
+      "amount": "match",
+      "fiscal_interval": "match",
+      "inline_fact": "match",
+      "physical_cell": "match"
+    },
+    "first_choice_gap": null,
+    "question": "What was Meta's annual consolidated revenue for FY2022?",
+    "reference_row": "T26R4",
+    "reviewed_periods": {
+      "2022": {
+        "evidence": {
+          "annual": {
+            "cell": 2,
+            "character": 1113241,
+            "column": 4,
+            "line": 8,
+            "row": 2,
+            "table": 26
+          },
+          "currency": "USD",
+          "end": "2022-12-31",
+          "fiscal_year_focus": {
+            "character": 203,
+            "line": 8
+          },
+          "header": {
+            "cell": 6,
+            "character": 1114180,
+            "column": 16,
+            "line": 8,
+            "row": 3,
+            "table": 26
+          },
+          "inline_fact": {
+            "character": 1116970,
+            "line": 8
+          },
+          "inline_id": "f-127",
+          "normalized": "116609000000",
+          "raw": "116,609",
+          "scale": 1000000,
+          "start": "2022-01-01",
+          "statement_heading": {
+            "character": 1111989,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 1112183,
+            "line": 8
+          },
+          "value": {
+            "cell": 11,
+            "character": 1116734,
+            "column": 17,
+            "line": 8,
+            "row": 4,
+            "table": 26
+          }
+        },
+        "evidence_gap": null,
+        "evidence_row": "T26R4",
+        "exact": true,
+        "fallback_checks": [],
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "first_choice_gap": null
+      },
+      "2023": {
+        "evidence": {
+          "annual": {
+            "cell": 2,
+            "character": 1113241,
+            "column": 4,
+            "line": 8,
+            "row": 2,
+            "table": 26
+          },
+          "currency": "USD",
+          "end": "2023-12-31",
+          "fiscal_year_focus": {
+            "character": 203,
+            "line": 8
+          },
+          "header": {
+            "cell": 4,
+            "character": 1113871,
+            "column": 10,
+            "line": 8,
+            "row": 3,
+            "table": 26
+          },
+          "inline_fact": {
+            "character": 1116065,
+            "line": 8
+          },
+          "inline_id": "f-126",
+          "normalized": "134902000000",
+          "raw": "134,902",
+          "scale": 1000000,
+          "start": "2023-01-01",
+          "statement_heading": {
+            "character": 1111989,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 1112183,
+            "line": 8
+          },
+          "value": {
+            "cell": 7,
+            "character": 1115829,
+            "column": 11,
+            "line": 8,
+            "row": 4,
+            "table": 26
+          }
+        },
+        "evidence_gap": null,
+        "evidence_row": "T26R4",
+        "exact": true,
+        "fallback_checks": [],
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "first_choice_gap": null
+      },
+      "2024": {
+        "evidence": {
+          "annual": {
+            "cell": 2,
+            "character": 1113241,
+            "column": 4,
+            "line": 8,
+            "row": 2,
+            "table": 26
+          },
+          "currency": "USD",
+          "end": "2024-12-31",
+          "fiscal_year_focus": {
+            "character": 203,
+            "line": 8
+          },
+          "header": {
+            "cell": 2,
+            "character": 1113562,
+            "column": 4,
+            "line": 8,
+            "row": 3,
+            "table": 26
+          },
+          "inline_fact": {
+            "character": 1115161,
+            "line": 8
+          },
+          "inline_id": "f-125",
+          "normalized": "164501000000",
+          "raw": "164,501",
+          "scale": 1000000,
+          "start": "2024-01-01",
+          "statement_heading": {
+            "character": 1111989,
+            "line": 8
+          },
+          "unit_caption": {
+            "character": 1112183,
+            "line": 8
+          },
+          "value": {
+            "cell": 3,
+            "character": 1114925,
+            "column": 5,
+            "line": 8,
+            "row": 4,
+            "table": 26
+          }
+        },
+        "evidence_gap": null,
+        "evidence_row": "T26R4",
+        "exact": true,
+        "fallback_checks": [],
+        "fields": {
+          "amount": "match",
+          "fiscal_interval": "match",
+          "inline_fact": "match",
+          "physical_cell": "match"
+        },
+        "first_choice_gap": null
+      }
+    },
+    "row": "T26R4",
+    "row_correct": true,
+    "row_nominees": [
+      "T26R4"
+    ],
+    "source_sha256": "3edc983f0f7acc4ef293e57973622e8dbe335c1ff919c4285c8c7e339d21a3db",
+    "table_nominees": [
+      "T26",
+      "T65"
+    ],
+    "table_opened": true,
+    "table_recalled": true,
+    "tables_opened": [
+      "T26",
+      "T65"
+    ],
+    "tables_scanned": 71
+  },
+  "absent": {
+    "evidence": null,
+    "evidence_gap": "No row nominated",
+    "evidence_row": null,
+    "exact_evidence": false,
+    "fallback_checks": [],
+    "fields": null,
+    "first_choice_gap": "No row nominated",
+    "question": "What was Example Corporation's annual consolidated revenue for FY2024?",
+    "reference_row": null,
+    "row": null,
+    "row_correct": true,
+    "row_nominees": [],
+    "source_sha256": "394c831130787dec0e9d0d0b9a643fa4b6c937102f6c900420b9007d8774a35a",
+    "table_nominees": [
+      "T1"
+    ],
+    "table_opened": null,
+    "table_recalled": null,
+    "tables_opened": [
+      "T1"
+    ],
+    "tables_scanned": 2,
+    "withheld_evidence": true
+  },
+  "distractor": {
+    "evidence": null,
+    "evidence_gap": "The input has no original filing cover",
+    "evidence_row": null,
+    "exact_evidence": false,
+    "fallback_checks": [],
+    "fields": null,
+    "first_choice_gap": "The input has no original filing cover",
+    "question": "What was Example Corporation's annual consolidated revenue for FY2024?",
+    "reference_row": "T2R4",
+    "row": "T2R4",
+    "row_correct": true,
+    "row_nominees": [
+      "T2R4"
+    ],
+    "source_sha256": "f048bef851cd9115c4e41ba5583d44612b56c3aff4b56060b900772663865973",
+    "table_nominees": [
+      "T2"
+    ],
+    "table_opened": true,
+    "table_recalled": true,
+    "tables_opened": [
+      "T2"
+    ],
+    "tables_scanned": 2,
+    "withheld_evidence": true
+  }
+}

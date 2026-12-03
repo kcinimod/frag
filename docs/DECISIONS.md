@@ -729,3 +729,12 @@ same-issuer tagged durations. Use the filing's fiscal year focus to name
 consecutive annual intervals, including calendar-year rollovers. Keep
 the #95 baseline and the candidate's per-field results available offline.
 [Fiscal period results and replay](../artifacts/phase06/ORIGINAL_CELL_FISCAL_PERIODS.md)
+
+### Verify statement ownership of monetary captions (#99)
+
+Reopen the monetary declaration and statement heading in the original
+filing. Use a saved model caption ID as a locator when the original scan
+cannot reach the declaration. Require structural scope before comparing
+currency, scale, and signed amounts, and retain both locators on the
+provisional observation.
+[Caption ownership results and replay](../artifacts/phase06/ORIGINAL_CELL_CAPTION_SCOPE.md)
