@@ -6,7 +6,7 @@
       "seed": 0,
       "temperature": 0
     },
-    "revision": "c2430c196d9ef405a27b898f26ad584e937cc691",
+    "revision": "f8d183e1f84d998499af2ee3e5513c2b96106a7c",
     "runner": "artifacts/phase06/live_revenue_lookup.py",
     "runtime": {
       "alias": "frag-layout-guidance",
@@ -48,16 +48,16 @@
     }
   },
   "canonical_files": {
-    "all-run.json.gz": "5a6eef22c445751eff4ffaa49b9506821afa3139bbf4a344a26238f5acd8bc35",
-    "all-score.json.gz": "19d12381658bb58b9e999850a9a2558e8f815a312814c472f15670a16e52ba34",
-    "autodesk-run.json.gz": "527568cb5961e342f1322edb15d5defd04871cef7cba27c2548a50abbfc5b8ec",
-    "autodesk-score.json.gz": "e2a69e1a8c9ec3cdb83a9f63b2d329f17ac02d5fe933d0c04f424c3192aef64e",
+    "all-run.json.gz": "ef3b0f191a0ca789c45fdea42491574b7ba1e34fa8c50010d3c31b5777cf6b25",
+    "all-score.json.gz": "8e0f6d854ee77aaf6f4c6b644659ba54713950a528ab5cacade8b55611d38f7a",
+    "autodesk-run.json.gz": "4de3402b10310e0c65aa2916b46819e0be4a9ffe5e88d4446873a91287eed6b4",
+    "autodesk-score.json.gz": "b843fe8c48b53c685fc070348ed19f850b42b64c731579c39c433730818517df",
     "rules-run.json.gz": "11ae65cf7de27659c5851e9b028c4ae296560ce5b07f16485ad1679728d78afb",
     "rules-score.json.gz": "8bd59555f1248033e268467f879df40a1936ef26997f312d460eae7b3451acb9",
-    "verbatim-all-run.json.gz": "240c945cd182b2de26d1b836fb4726cb79d0a83f2c1f6c41e8629b87974af8b1",
-    "verbatim-all-score.json.gz": "6690f483d17de159da990aa12d3d7c7a40966549aba4b4fed088fbd49d5fbb47",
-    "verbatim-autodesk-run.json.gz": "1035406d4395f822be3497b4f0c5de1917601c23e03fd0caf2be5c478f7713ea",
-    "verbatim-autodesk-score.json.gz": "987bfaca58bde70bf5ae039ea2c4109018a988d262e41e489bc1bce8a98cbd03"
+    "verbatim-all-run.json.gz": "e05748d0f254060e6f738841e5f2a9d924d030e3fe145432c6c711fdf7d946dd",
+    "verbatim-all-score.json.gz": "3a52800e004ec360f7000aad25bce106635d3baea809624bab66d253a35c29fc",
+    "verbatim-autodesk-run.json.gz": "35e5febf778a39a0055c7c5de1c7468474dba9e04aac7c9d46c3ea401bdc0863",
+    "verbatim-autodesk-score.json.gz": "88c7158116e1ebd9ae9025c24f21a01920c884f81a93f43929d197ac82c45803"
   },
   "issue": 102,
   "opened_originals": {
@@ -81,10 +81,10 @@
         "cross-issuer-notes-trace.json.gz": "e8b23a526f457ad6bd567e76596ba9e29654a6280978d02d48dddd8a35410a55"
       },
       "issue100_sha256": "0b249a93fe1bd700fe51f5502aae1bd661cab160673082710d141112ddd5596c",
-      "run_sha256": "5a6eef22c445751eff4ffaa49b9506821afa3139bbf4a344a26238f5acd8bc35",
+      "run_sha256": "ef3b0f191a0ca789c45fdea42491574b7ba1e34fa8c50010d3c31b5777cf6b25",
       "scorer_sha256": "ba70f836953228e6fac722ec9f0a18bdbc03a0cf5b5dc9a9fca8a77b4138f0d0"
     },
-    "revision": "c2430c196d9ef405a27b898f26ad584e937cc691",
+    "revision": "f8d183e1f84d998499af2ee3e5513c2b96106a7c",
     "scorer": "artifacts/phase06/score_opened_live_lookup.py"
   },
   "qualification": {
@@ -109,7 +109,7 @@
   },
   "rules_only": {
     "mode": "--rules",
-    "revision": "c2430c196d9ef405a27b898f26ad584e937cc691",
+    "revision": "f8d183e1f84d998499af2ee3e5513c2b96106a7c",
     "runner": "artifacts/phase06/live_revenue_lookup.py"
   }
 }
