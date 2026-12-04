@@ -6,6 +6,11 @@ and grounded Nike FY2022's absence. Autodesk FY2025 mapped exactly but lost
 its verified answer at disclosure discovery and applicability. The ledgers
 and score reproduced offline, with zero incorrect or unsupported numeric
 answers.
+The whole-filing model scan changed how revenue rows were found. Python
+still built the chunks and verified the original cells, fiscal periods,
+currency, and scale. All nine mappings already matched in the #106 replay,
+so the opened run provides evidence of model-assisted row discovery and
+zero additional exact mappings on those nine cases.
 [Opened results and replay](../artifacts/phase06/whole-filing-lookup/README.md)
 
 Issue #106 recovered all nine Lyft, Uber, and Workday annual revenue mappings
