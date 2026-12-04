@@ -63,9 +63,9 @@ def score(
     original: bytes, digest: str,
 ) -> Record:
     fact, answer = lookup["fact"], lookup["answer"]
-    exact = (lookup["original_cell"] == expected["original_cell"]
+    exact = (fact is not None and lookup["original_cell"] == expected["original_cell"]
              and all(fact[field] == expected["fact"][field] for field in FIELDS))
-    verified = fact["status"] == "verified"
+    verified = fact is not None and fact["status"] == "verified"
     numeric = answer["status"] == "answered"
     decisions = [decision for decision in assessment["decisions"] if decision["status"] == "supported"]
     supported = covered_groups(decisions, targets)
@@ -76,7 +76,7 @@ def score(
     except (KeyError, SourceError, ValueError):
         pass
     expected_cell = expected["original_cell"]["citation"]["locator"]
-    expected_trace = [{"operation": "lookup", "fact_id": fact["fact_id"],
+    expected_trace = [{"operation": "lookup", "fact_id": fact["fact_id"] if fact else None,
                        "normalized_amount": expected["fact"]["normalized_amount"],
                        "currency": expected["fact"]["currency"]}]
     note_spans = [cite["locator"] for cite in citations if "start" in cite.get("locator", {})]

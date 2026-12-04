@@ -122,12 +122,14 @@ def standalone_lookups(original: bytes, source: Record, selection: Record, quest
             return lookup_plan(payload)
 
         answer = ask_revenue(source | evidence, question["question"], planner)
-        fact, = (item for item in evidence["facts"]
-                 if item["reporting_period"]["fiscal_year"] == question["fiscal_year"])
-        citation = revenue_cell_citation(fact, "revenue", include_inline_concept=True)
+        facts = [item for item in evidence["facts"]
+                 if item["reporting_period"]["fiscal_year"] == question["fiscal_year"]]
+        fact = facts[0] if len(facts) == 1 else None
+        citation = revenue_cell_citation(fact, "revenue", include_inline_concept=True) if fact else None
         outcomes[question["case_id"]] = {
             "question": question["question"], "fact": fact, "answer": answer, "planner_requests": requests,
-            "original_cell": {"citation": citation, "excerpt": citation_text(original, source["source_hash"], citation)},
+            "original_cell": {"citation": citation, "excerpt": citation_text(original, source["source_hash"], citation)}
+            if citation else None,
         }
     return outcomes
 
