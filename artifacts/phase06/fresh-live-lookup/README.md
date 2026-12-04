@@ -43,10 +43,10 @@ eligibility decisions, and Company Facts. The published receipt
 contains the seals and aggregate audit. The custody directory uses
 the same account-level procedural separation as #85.
 
-The opened #102 qualification is complete. The candidate can receive
-the runner archive after #104 pins the two arms, model configuration,
-scorer, and acceptance criteria and rechecks the final development
-inventory. The scorer archive stays in scorer custody.
+Issue #104 pinned both arms, model configuration, scorer, and acceptance
+criteria and rechecked the development inventory before releasing the
+runner archive. The scorer archive stayed in separate custody.
+[Paired measurement and replay](measurement/README.md)
 
 ## Offline verification
 

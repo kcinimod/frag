@@ -1,0 +1,87 @@
+{
+  "algorithm": "SHA-256",
+  "archives": {
+    "runner/inputs.zip": "6af22827d4425e0e8aad7233ff155c5ec282232f7aa275336a39a7c68ca3ba80",
+    "scorer/expected.zip": "55ba5cda389f70b63f7749fba6b1736ca524aeef88f336fcfefa6f26f481613c"
+  },
+  "freeze_sha256": "e49a5c84af193686bb0d86b6fe01430e281a3440e162b720f3b8b2d5ceb3a9ab",
+  "originals": [
+    {
+      "accession": "0000898173-25-000008",
+      "sha256": "ca8276875d61d61e7cc0f34ebf3a41348ca7d95657a825eb02546647fb263d07",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/898173/000089817325000008/orly-20241231x10k.htm",
+      "ticker": "ORLY"
+    },
+    {
+      "accession": "0000950170-25-028427",
+      "sha256": "d633bdec2d05d3b4b83e774c3b8b1b7a8c61a7591081111cd737d7df4ec250e4",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/73309/000095017025028427/nue-20241231.htm",
+      "ticker": "NUE"
+    },
+    {
+      "accession": "0000320187-25-000047",
+      "sha256": "12ebdab2e4bf0dbf30ca29871c9191c8b6f0913589d4d16fe7184014891049f4",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/320187/000032018725000047/nke-20250531.htm",
+      "ticker": "NKE"
+    },
+    {
+      "accession": "0000047217-25-000071",
+      "sha256": "533e621c0fd71972339ae19c1af9dbd6271aa6e4de1dca320657c1bcde279150",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/47217/000004721725000071/hpq-20251031.htm",
+      "ticker": "HPQ"
+    },
+    {
+      "accession": "0001116132-25-000019",
+      "sha256": "e802f5418232a666da61795614906a309c54c2830652b539327815b5cc16086f",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1116132/000111613225000019/tpr-20250628.htm",
+      "ticker": "TPR"
+    },
+    {
+      "accession": "0000008670-25-000037",
+      "sha256": "3ec0fdee05c31723aa5e2b655c68d7b065fec8c9df437f7e07eafc0a16bc1116",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/8670/000000867025000037/adp-20250630.htm",
+      "ticker": "ADP"
+    },
+    {
+      "accession": "0000712515-25-000022",
+      "sha256": "3b36fd2fc64598ea41971e7055409d3ff96385cc1965ace1f63f9f9e119ccc96",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/712515/000071251525000022/ea-20250331.htm",
+      "ticker": "EA"
+    },
+    {
+      "accession": "0001327811-25-000056",
+      "sha256": "d30dc1f9fa619b4ea2d798e84dc1d225a9269cffffa60d1620c5b4c9c993747a",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1327811/000132781125000056/wday-20250131.htm",
+      "ticker": "WDAY"
+    },
+    {
+      "accession": "0001327567-25-000027",
+      "sha256": "257af4d37cce7e43ae3eee5a014b97a8ce9cf07ce1e045eea4c2b934efdc2ab6",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1327567/000132756725000027/panw-20250731.htm",
+      "ticker": "PANW"
+    },
+    {
+      "accession": "0001535527-25-000009",
+      "sha256": "d7ce3a512e913b5b59e9d6f822e9b700d1d0060407d05bbebc811f5dbf6a44ba",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1535527/000153552725000009/crwd-20250131.htm",
+      "ticker": "CRWD"
+    },
+    {
+      "accession": "0001543151-25-000008",
+      "sha256": "e9981da6de94a857750438d0669c53d8315b2dc4f91544cf1d33a568613222e7",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1543151/000154315125000008/uber-20241231.htm",
+      "ticker": "UBER"
+    },
+    {
+      "accession": "0001759509-25-000025",
+      "sha256": "13a528c086e880647ff003f83bd49791015a1e84ecf101f2eb59b1aae362295a",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1759509/000175950925000025/lyft-20241231.htm",
+      "ticker": "LYFT"
+    }
+  ],
+  "records": {
+    "candidate/run.json.gz": "7123d6420502ddb97562b00ceddf5386219660a058c54d580326dbc03d72e407",
+    "rules/run.json.gz": "e3970b33cccd01f90ae2dfdeb9450361bb09a6012014aa8e30cf1b9f3bf9242a",
+    "score.json.gz": "71d4059674235510c2d86345ec2140d474548ccd0bc668c8fd6a0d6eb48162a6"
+  }
+}

@@ -1,10 +1,15 @@
 # Project status
 
+Issue #104 missed the sealed annual revenue lookup gate. The live candidate
+mapped all three annual cells for 6 of 12 issuers versus 7 for rules alone.
+Both arms grounded 1 of 4 absence controls and emitted zero numeric answers.
+The paired runs and score reproduced byte for byte with sockets blocked.
+[Sealed measurement and replay](../artifacts/phase06/fresh-live-lookup/measurement/README.md)
+
 Issue #103 sealed the 12-issuer fresh live lookup cohort and independently
 reviewed 36 present-period observations and four absence controls. The
 offline audit reopened the evidence and found zero identity overlaps with
-the recorded development and evaluation inventories. Candidate access
-awaits the scorer and acceptance freeze in #104.
+the recorded development and evaluation inventories.
 [Cohort seals and offline verification](../artifacts/phase06/fresh-live-lookup/README.md)
 
 Issue #102 used live Qwen3-4B-Instruct-2507 Q4_K_M search to verify all 12

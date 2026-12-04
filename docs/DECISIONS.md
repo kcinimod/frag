@@ -1,5 +1,14 @@
 # Decision log
 
+## Keep live annual revenue lookup experimental after the sealed evaluation (#104)
+
+The live candidate missed the independently scored mapping, fully cited answer,
+and grounded absence thresholds on the 12-issuer cohort. The original-filing
+evidence checks withheld every numeric answer. Preserve the scored runs and
+the separate #85 historical outcome. Use new issuer families for any future
+acceptance measurement after development on these filings.
+[Paired results and replay](../artifacts/phase06/fresh-live-lookup/measurement/README.md)
+
 ## Keep the fresh live lookup reference in scorer custody (#103)
 
 Freeze issuer order, eligibility, and the question rule before retrieval.
