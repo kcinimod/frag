@@ -148,8 +148,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("custody", type=Path, nargs="?")
     parser.add_argument("output", type=Path, nargs="?")
+    parser.add_argument("--freeze-revision", help="Commit that pins the evaluation freeze before cohort release.")
     modes = parser.add_mutually_exclusive_group()
-    modes.add_argument("--replay", type=Path, help="Directory containing the retained candidate run and score.")
+    modes.add_argument("--replay", type=Path, help="Directory containing both retained arm runs and their score.")
     modes.add_argument("--preflight", action="store_true", help="Verify without releasing the runner archive.")
     modes.add_argument("--score", action="store_true", help=argparse.SUPPRESS)
     modes.add_argument("--check-config", action="store_true", help=argparse.SUPPRESS)
@@ -160,12 +161,19 @@ def main() -> None:
         return
     if args.custody is None or args.output is None:
         parser.error("custody and output are required")
+    if args.freeze_revision is None:
+        parser.error("--freeze-revision is required")
+    frozen = git("show", f"{args.freeze_revision}:{FREEZE.relative_to(ROOT).as_posix()}")
+    require(FREEZE.read_bytes() == frozen, "The evaluation freeze differs from its committed revision.")
     custody, output = args.custody.resolve(), args.output.resolve()
     if args.score:
         score_worker(custody, output)
         return
 
     freeze = read_json(FREEZE)
+    if args.replay:
+        for name in ("rules/run.json.gz", "candidate/run.json.gz", "score.json.gz"):
+            require((args.replay / name).is_file(), f"Missing retained replay record: {name}")
     output.mkdir(parents=True, exist_ok=False)
     env = source_environment(freeze["package_revision"], output / "pinned")
     preflight(custody, env, freeze, live=args.replay is None)
@@ -176,7 +184,7 @@ def main() -> None:
     worker([runner, str(output / "rules"), *intake, "--rules"], env)
     replay_args = ["--replay", str((args.replay / "candidate/run.json.gz").resolve())] if args.replay else []
     worker([runner, str(output / "candidate"), *intake, *replay_args], env)
-    worker([str(Path(__file__)), str(custody), str(output), "--score"], env)
+    worker([str(Path(__file__)), str(custody), str(output), "--score", "--freeze-revision", args.freeze_revision], env)
     if args.replay:
         for name in ("rules/run.json.gz", "candidate/run.json.gz", "score.json.gz"):
             check_hash(output / name, digest(args.replay / name))

@@ -15,10 +15,15 @@ fiscal interval, required disclosure discovery and applicability, verified facts
 supported cited answers, grounded absence, and incorrect or unsupported numeric
 answers. A required disclosure group-year earns discovery credit when the
 discovered passages for its topic cover the visible text of the reviewed
-disclosure and linked continuations. Support also requires a supported
-applicability decision for the observation's period and consolidated scope whose
-original spans cover the reviewed heading and disclosure. Answer credit
+disclosure and linked continuations. Support also requires applicability
+decisions for the observation's period, issuer, and consolidated scope whose
+combined original spans cover the reviewed heading and disclosure. Answer credit
 requires those spans to appear in the answer citations.
+
+Both arms can also show discovery and applicability through original disclosure
+locators attached by the standalone lookup to a verified fact for that period.
+The rules arm reports those retained locators and has no separate discovery
+trace for notes that never reached a verified fact.
 
 Pass requires all three exact annual mappings for at least 11 of 12 issuers,
 all three verified and fully cited answers for at least 11 of 12 issuers,

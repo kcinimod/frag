@@ -4,9 +4,9 @@
     "scorer/expected.zip": "55ba5cda389f70b63f7749fba6b1736ca524aeef88f336fcfefa6f26f481613c"
   },
   "evaluation_files": {
-    "artifacts/phase06/FRESH_LIVE_LOOKUP_EVALUATION.md": "aaeefb69e7e46fce60b27954fe34abf7fe4219d7ccb870d2d10e99ba73253ad7",
-    "artifacts/phase06/fresh_live_lookup_evaluation.py": "a99fe011af2a6501ff1f7fdd3265fb92af4a11f42269304d062c23be786d6604",
-    "artifacts/phase06/score_fresh_live_lookup.py": "8bde4eeb0a77ea264ec6b04dc8fd499b610979ef8e8bf002e0c0cce886590cbc"
+    "artifacts/phase06/FRESH_LIVE_LOOKUP_EVALUATION.md": "5389a2d13247afe6782ac8a5cc24657685e76834d98dc9e1f5107ccad82b7dab",
+    "artifacts/phase06/fresh_live_lookup_evaluation.py": "493a4f94c1bc3a1dc60b19f5be6bd2a086493cfb1a577be42c2b693b672525bf",
+    "artifacts/phase06/score_fresh_live_lookup.py": "64695670058ba0ace8c6453efc8f155c8910b059548ddf6458843581e9899121"
   },
   "final_development_inventory_sha256": "47a1cf2fc0aa930e55e0bc815cb197a10cd3821f619c1312a398266a0691c60d",
   "gate": {

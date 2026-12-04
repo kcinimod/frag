@@ -52,19 +52,23 @@ def disclosure_checks(original: bytes, case: Record, reference: Record, fact: Re
     year = case["fiscal_year"]
     answer = case["lookup"]["answer"]
     cited = [cite["locator"] for cite in answer.get("citations", []) if "start" in cite["locator"]]
+    fact_notes = [note["locator"] for note in fact["applicable_notes"]
+                  if "start" in note["locator"]] if fact and fact["status"] == "verified" else []
     result = {}
     for note in reference["disclosures"]:
         if note["judgment"] != "required" or year not in note["years"]:
             continue
         topics = TOPICS[note["category"]]
-        found = [entry["locator"] for entry in case["discovered"] if entry["topic"] in topics]
+        found = [entry["locator"] for entry in case["discovered"] if entry["topic"] in topics] + fact_notes
         decisions = [
             decision for decision in case["assessment"]["decisions"]
             if decision["status"] == "supported" and decision["topic"] in topics and fact
             and decision["reporting_period"] == fact["reporting_period"]
             and decision["scope"] == fact["scope"] == "consolidated"
+            and decision["issuer"] == fact["company"]
         ]
-        supported = [locator for decision in decisions for locator in [decision["locator"], *decision["context"]]]
+        supported = fact_notes + [locator for decision in decisions
+                                  for locator in [decision["locator"], *decision["context"]]]
 
         def covers(locators: list[Record], spans: list[Record]) -> bool:
             ranges = [(value_byte(original, loc["start"]), value_byte(original, loc["end_exclusive"]))
@@ -166,6 +170,10 @@ def score_case(original: bytes, digest: str, case: Record, question: Record, ref
         first_gap = "annual_value_and_period_mapping"
     elif not verified:
         first_gap = next(iter(fact.get("unresolved_requirements", [])), "original_evidence_verification")
+    elif not all(note["discovered"] for note in notes.values()):
+        first_gap = "applicable_disclosure_discovery"
+    elif not all(note["supported"] for note in notes.values()):
+        first_gap = "applicable_disclosure_support"
     else:
         first_gap = "answer_and_original_citations"
     return {
@@ -174,6 +182,7 @@ def score_case(original: bytes, digest: str, case: Record, question: Record, ref
         "table_nominated": f"T{table}" in search["table_nominees"] if search else None,
         "table_opened": f"T{table}" in search["tables_opened"] if search else None,
         "row_selected": row_selected, "exact_mapping": exact, "verified_fact": verified,
+        "exact_verified_fact": exact and verified,
         "disclosures": notes, "outcome": outcome, "first_gap": first_gap,
         "selection_stop": case["selection_stop"], "diagnostics": case["diagnostics"],
         "unresolved_requirements": fact.get("unresolved_requirements", []) if fact else [],
@@ -203,6 +212,7 @@ def summarize(cases: Record) -> Record:
         "exact_annual_mappings": sum(case.get("exact_mapping", False) for case in values),
         "complete_mapping_issuers": complete_mapping, "complete_answer_issuers": complete_answer,
         "verified_facts": sum(case["verified_fact"] for case in values),
+        "exact_verified_facts": sum(case.get("exact_verified_fact", False) for case in values),
         "required_disclosure_group_years": len(disclosures),
         "discovered_group_years": sum(note["discovered"] for note in disclosures),
         "supported_group_years": sum(note["supported"] for note in disclosures),
