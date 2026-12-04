@@ -1,5 +1,14 @@
 # Decision log
 
+## Verify monetary declarations with share exceptions at the revenue cell (#106)
+
+Use the monetary clause that governs the selected table and physical revenue
+column. Treat share-count and per-share exceptions according to their own
+quantities. Require the displayed scale and currency to agree with the
+physical cell's Inline XBRL unit, scale, and amount before retaining a mapping.
+Keep the fiscal-calendar and applicable-disclosure checks in force.
+[Case records and replay](../artifacts/phase06/monetary-caption-mapping/README.md)
+
 ## Keep live annual revenue lookup experimental after the sealed evaluation (#104)
 
 The live candidate missed the independently scored mapping, fully cited answer,

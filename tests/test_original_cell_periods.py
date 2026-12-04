@@ -7,6 +7,10 @@ import sys
 from typing import Any
 
 import pytest
+from frag.citations import citation_text, revenue_cell_citation
+from frag.revenue_selection import Selection, extract_selection, filing_inventory, run_rules
+
+from test_revenue_selection import SYNTHETIC_SOURCE
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = """
@@ -65,6 +69,67 @@ def check_statement(original: str, locator: dict[str, int] | None = None, row: i
     )
     result: dict[str, Any] = json.loads(process.stdout)
     return result
+
+
+MIXED_CAPTION = "(Dollars in millions, except share amounts which are reflected in thousands, and per share amounts)"
+
+
+def standalone_statement(caption: str) -> str:
+    return synthetic_statement().replace(
+        "<table>", f"{caption}\n<table>", 1,
+    ).replace("<td>(In millions)</td>", "<td></td>").replace(
+        '<ix:nonNumeric name="dei:EntityRegistrantName">', '<ix:nonNumeric name="dei:DocumentType">10-K</ix:nonNumeric>\n'
+        '<ix:nonNumeric name="dei:EntityRegistrantName">',
+    )
+
+
+@pytest.mark.parametrize("placement", ["preamble", "caption", "stub"])
+def test_standalone_lookup_maps_money_independently_of_share_scale(placement: str) -> None:
+    original = standalone_statement(f"<div>{MIXED_CAPTION}</div>" if placement == "preamble" else "")
+    if placement == "caption":
+        original = original.replace("<table>", f"<table><caption>{MIXED_CAPTION}</caption>", 1)
+    elif placement == "stub":
+        original = original.replace("<tr><td></td><td></td><td></td></tr>", f"<tr><td>{MIXED_CAPTION}</td></tr>")
+    inventory = filing_inventory(original.encode())
+    result = run_rules(inventory, SYNTHETIC_SOURCE)
+    assert result["observations"] == extract_selection(
+        inventory, SYNTHETIC_SOURCE, Selection(**result["selected"]),
+    )["observations"]
+    assert [(fact["raw_amount"], fact["normalized_amount"], fact["scale"], fact["currency"], fact["status"])
+            for fact in result["observations"]] == [
+        ("9", "9000000", 1_000_000, "USD", "provisional"), ("12", "12000000", 1_000_000, "USD", "provisional"),
+    ]
+    fact = result["observations"][-1]
+    citation = revenue_cell_citation(fact, "revenue", include_inline_concept=True)
+    excerpt = citation_text(original.encode(), inventory.original_sha256, citation)
+    assert MIXED_CAPTION in excerpt
+    assert "iso4217:USD" in excerpt
+
+
+@pytest.mark.parametrize(("caption", "before", "after", "gap"), [
+    ("<div>(Shares in millions)</div>", "", "", "scale only for shares"),
+    (f"<div>{MIXED_CAPTION}</div>", "<table>", "<table><caption>(In thousands)</caption>",
+     "Conflicting monetary declarations"),
+    (f"<div>{MIXED_CAPTION}</div>", "<table>", "<table><tr><td>Other table</td></tr></table>\n"
+     "<h2>Consolidated Statements of Income</h2>\n<table>", "monetary scale"),
+    ("", "<tr><td></td><td></td><td></td></tr>",
+     f'<tr><th scope="col">{MIXED_CAPTION}</th><td></td><td></td></tr>', "table and column"),
+    ("<div>(In millions, except for per share data)</div>", "", "", "visible statement currency"),
+    (f"<div>{MIXED_CAPTION}</div>", "iso4217:USD", "iso4217:CAD", "USD inline XBRL unit"),
+    (f"<div>{MIXED_CAPTION}</div>", 'scale="6">12', 'scale="3">12', "Inline XBRL scale"),
+    (f"<div>{MIXED_CAPTION}</div>", 'scale="6">12', 'scale="6" sign="-">12', "amount or sign"),
+    (f"<div>{MIXED_CAPTION}</div>", 'scale="6">12</ix:nonFraction>', 'scale="6">1</ix:nonFraction>2', "amount or sign"),
+])
+def test_standalone_lookup_withholds_amounts_for_invalid_monetary_evidence(
+    caption: str, before: str, after: str, gap: str,
+) -> None:
+    original = standalone_statement(caption)
+    assert before in original
+    result = run_rules(filing_inventory(original.replace(before, after, 1).encode()), SYNTHETIC_SOURCE)
+    expected_years = [2022] if before.startswith('scale="6">12') else []
+    assert [fact["reporting_period"]["fiscal_year"] for fact in result["observations"]] == expected_years
+    assert any(gap in diagnostic["message"] and diagnostic.get("fiscal_year", 2023) == 2023
+               for diagnostic in result["diagnostics"])
 
 
 @pytest.mark.parametrize(("header", "prefix_row"), [

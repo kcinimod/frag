@@ -36,7 +36,7 @@ SHARED_YEAR_EVIDENCE_VERSION = "original-revenue-evidence-v1"
 ADJACENT_STATEMENT_PERIODS = "adjacent_statement_periods"
 REFERENCE = json.loads(files("frag").joinpath("apple-revenue-reference.json").read_text(encoding="utf-8"))
 EVIDENCE_VERSION: str = REFERENCE["evidence_version"]
-EXTRACTION_CACHE_REVISION = "statement-periods-v13"
+EXTRACTION_CACHE_REVISION = "statement-periods-v14"
 OPERATIONS_HEADING = re.compile(r"consolidated statements? of operations", re.I)
 DATE_HEADER = re.compile(r"([A-Za-z]+) ([0-9]{1,2}), ([0-9]{4})")
 MONTH_DAY = re.compile(r"[A-Za-z]+ [0-9]{1,2},?")
@@ -92,6 +92,24 @@ DISPLAYED_MONEY = re.compile(
 PER_SHARE_SUFFIX = re.compile(
     r"\s*,?\s+except per[- ]share(?: and percentage)? (?:data|amounts)(?:,)?$", re.I,
 )
+SHARE_SCALE = r"(?:thousands|millions|billions)"
+SHARE_COUNT = rf"(?:number of )?shares?(?: (?:counts?|amounts))?(?: (?:which are reflected )?in {SHARE_SCALE})?"
+PER_SHARE = r"per[- ]share (?:data|amounts)"
+SHARE_EXCEPTIONS = re.compile(
+    rf",? except (?:for )?(?:{SHARE_COUNT}(?:,? and {PER_SHARE})?|{PER_SHARE})$",
+    re.I,
+)
+SHARES_ONLY = re.compile(rf"{SHARE_COUNT} in {SHARE_SCALE}|{PER_SHARE} in (?:dollars|{SHARE_SCALE})", re.I)
+MONETARY_BASE = re.compile(
+    rf"(?:(?:[a-z.]+ ){{0,3}}dollars|[a-z]{{1,3}}?\$|[A-Z]{{3}}) in {SHARE_SCALE}"
+    rf"|(?:in )?{SHARE_SCALE} of (?:(?:[a-z.]+ ){{0,3}}dollars|[A-Z]{{3}})", re.I,
+)
+USD_WORDS = re.compile(
+    r"(?:(?:U\.?S\.?|United States) )?dollars|USD|US\$|\$", re.I,
+)
+CAPTION_SECTION = re.compile(
+    r"^(?:notes? (?:to\b|\d+\b)|(?:operating |reportable )?segments?\b|consolidated statements?\b)", re.I,
+)
 
 
 def displayed_money_scale(text: str) -> int | None:
@@ -103,6 +121,27 @@ def displayed_money_scale(text: str) -> int | None:
     if match[3]:
         return {"000": 1000, "000000": 1000000}.get(match[3])
     return SCALES[(match[1] or match[2]).casefold()]
+
+
+def _share_exception_base(text: str) -> str | None:
+    declaration = text.removeprefix("(").removesuffix(")").strip()
+    exception = SHARE_EXCEPTIONS.search(declaration)
+    if exception is None:
+        return None
+    base = declaration[:exception.start()]
+    return base if displayed_money_scale(base) is not None or MONETARY_BASE.fullmatch(base) else None
+
+
+def scoped_money_caption(text: str) -> bool:
+    return bool(
+        (_share_exception_base(text) is not None and displayed_money_scale(text) is None)
+        or SHARES_ONLY.fullmatch(text.removeprefix("(").removesuffix(")"))
+    )
+
+
+def _needs_scoped_money(table: Table, headers: list[list[GridCell]]) -> bool:
+    entries = [table.caption, table.preamble, *table.nearby, *(cell.cell for row in headers for cell in row)]
+    return any(entry is not None and scoped_money_caption(entry.text) for entry in entries)
 
 
 @dataclass(frozen=True)
@@ -588,6 +627,7 @@ def inspect_original_revenue(
     parser_version = SHARED_YEAR_PARSER_VERSION
     comparison = legacy_comparison()
     coverage = None
+    scoped_money = False
     try:
         table = _one(tables, "Expected one visible consolidated income statement.")
         if selected_label is None and len(document.tables) != 1:
@@ -599,6 +639,21 @@ def inspect_original_revenue(
             row_number, cell_number = selected_label
             label = rows[row_number - 1][cell_number - 1]
         headers = rows[:label.row - 1]
+        scoped_money = selected_label is not None and repair is None and _needs_scoped_money(table, headers)
+        if scoped_money and selected_label is not None:
+            # Use the original-cell path, which requires monetary corroboration before retaining a fact.
+            facts = _expanded_annual_facts(
+                document, table, selected_label, source, lines, verify_lettered_notes=verify_lettered_notes,
+                monetary_gaps=diagnostics,
+            )
+            return {
+                "parser_version": DATED_COLUMNS_PARSER_VERSION, "evidence_version": SHARED_YEAR_EVIDENCE_VERSION,
+                "facts": facts, "diagnostics": diagnostics, "comparison": comparison,
+                "unresolved_requirements": list(dict.fromkeys(
+                    requirement for fact in facts for requirement in fact["unresolved_requirements"]
+                )) + (["extraction"] if diagnostics else []) + comparison["unresolved_requirements"],
+                "verification_reference": None, "real_source_acceptance": False,
+            }
         date_prefixes: dict[date, GridCell] = {}
         fiscal_labels: dict[date, int] = {}
         fiscal_header = any(cell.cell.text.casefold() == "fiscal" for row in headers for cell in row)
@@ -836,7 +891,7 @@ def inspect_original_revenue(
             comparison["scope_caveats"].extend(caveats)
     except UnsupportedLayout as exc:
         diagnostics.append({"code": "unsupported_layout", "message": str(exc)})
-        if selected_label is not None and repair is None and len(tables) == 1:
+        if selected_label is not None and repair is None and len(tables) == 1 and not scoped_money:
             try:
                 facts = _expanded_annual_facts(
                     document, tables[0], selected_label, source, lines, verify_lettered_notes=verify_lettered_notes,
@@ -1102,6 +1157,74 @@ def _expanded_scale(
     return _one(list(scales.values()), "Expected one original monetary scale for the displayed columns.")
 
 
+def _scoped_statement_scale(
+    table: Table, headers: list[list[GridCell]], label: GridCell, value: GridCell,
+) -> tuple[int, dict[str, int], bool]:
+    assert table.heading is not None
+    entries: dict[tuple[int, int], tuple[EvidenceText, dict[str, int]]] = {}
+    if table.preamble is not None and table.heading.position < table.preamble.position < table.position:
+        entries[table.preamble.position] = (table.preamble, table.preamble.locator())
+    for block in table.nearby:
+        if block.position <= table.heading.position:
+            continue
+        if (COMPANY_CAPTION.fullmatch(block.text) or STATEMENT_DATE_CAPTION.fullmatch(block.text)
+                or MONTH_DAY_CAPTION.fullmatch(block.text) or EXTERNAL_YEAR_ENDS.fullmatch(block.text)):
+            continue
+        if (_share_exception_base(block.text) is None and displayed_money_scale(block.text) is None
+                and MONETARY_BASE.fullmatch(block.text.strip("()")) is None
+                and not SHARES_ONLY.fullmatch(block.text.strip("()"))):
+            entries.clear()
+            break
+        entries[block.position] = (block, block.locator())
+    if table.caption is not None:
+        entries[table.caption.position] = (table.caption, table.caption.locator())
+    amounts_started = False
+    for row in headers:
+        for cell in row:
+            if cell.cell is not table.heading and CAPTION_SECTION.match(cell.cell.text):
+                raise UnsupportedLayout("The monetary declaration belongs to a different statement section.")
+        amounts_started |= any(cell.cell.inline_facts for cell in row)
+        if amounts_started:
+            continue
+        for cell in row:
+            scope = (cell.cell.attrs.get("scope") or "").casefold()
+            stub = cell.columns.start == label.columns.start and cell.columns.stop <= label.columns.stop
+            covers_value = value.columns.start >= cell.columns.start and value.columns.stop <= cell.columns.stop
+            if (stub and not scope) or (covers_value and scope not in {"row", "rowgroup"}):
+                entries[cell.cell.position] = (cell.cell, cell.locator(table, original_position=True))
+
+    declarations = []
+    shares_only = False
+    for entry, locator in entries.values():
+        text = entry.text.strip("()")
+        shares_only |= SHARES_ONLY.fullmatch(text) is not None
+        base = _share_exception_base(entry.text) or text
+        if match := MONTH_DAY_CAPTION.search(base):
+            base = base[:match.start()].rstrip(" ,;")
+        currency = False
+        if MONETARY_BASE.fullmatch(base):
+            if " of " in base.casefold():
+                amount_scale, _, unit = base.casefold().partition(" of ")
+            else:
+                unit, _, amount_scale = base.casefold().partition(" in ")
+            if not USD_WORDS.fullmatch(unit):
+                raise UnsupportedLayout("The visible monetary declaration conflicts with USD currency.")
+            currency = True
+            scale = displayed_money_scale(amount_scale)
+        else:
+            scale = displayed_money_scale(base)
+            currency = bool(re.search(r"\$|\bdollars\b", base, re.I))
+        if scale is not None:
+            declarations.append((scale, locator, currency))
+    if not declarations:
+        if shares_only:
+            raise UnsupportedLayout("The visible declaration gives a scale only for shares or per-share data.")
+        raise UnsupportedLayout("No visible monetary declaration governs the revenue cell's table and column.")
+    if len({scale for scale, _, _ in declarations}) != 1:
+        raise UnsupportedLayout("Conflicting monetary declarations govern the revenue cell.")
+    return max(declarations, key=lambda declaration: declaration[2])
+
+
 def _expanded_revenue_row(
     headers: list[list[GridCell]], periods: dict[date, GridCell], row: list[GridCell],
 ) -> list[GridCell]:
@@ -1143,7 +1266,7 @@ def _expanded_context(
 
 def _expanded_annual_facts(
     document: StatementHTML, table: Table, selection: tuple[int, int], source: dict[str, Any], lines: list[str],
-    *, verify_lettered_notes: bool,
+    *, verify_lettered_notes: bool, monetary_gaps: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Reconcile unfamiliar layouts as provisional facts using the original evidence."""
     rows = [row.cells for row in table_grid(table)]
@@ -1228,7 +1351,7 @@ def _expanded_annual_facts(
     current_context, _ = _expanded_context(document, _value_cell(row, label, periods[cover_end]))
     if current_context != focus.attrs.get("contextref"):
         raise UnsupportedLayout("The fiscal year focus does not identify the current revenue period.")
-    scale, unit, declares_dollars = _expanded_scale(table, headers)
+    scale, unit, declares_dollars = (1, {}, False) if monetary_gaps is not None else _expanded_scale(table, headers)
     statement = DatedStatement(
         table, rows, label, annual, scale, unit, date_prefixes=prefixes, original_dated_columns=True,
         fiscal_labels=fiscal_labels, accepts_aggregate_revenues_tag=True, fiscal_year_focus=focus,
@@ -1268,9 +1391,24 @@ def _expanded_annual_facts(
             policies = lettered_revenue_policies(document, lines, after=table.position, company=company)
     cover = document.cover_facts["dei:entityregistrantname"][0].locator() if company else None
     facts = []
-    prior = None
-    for end in ends:
-        fact, value = _visible_fact(statement, periods[end], end, base)
+    for index, end in enumerate(ends):
+        prior = ends[index - 1] if index else None
+        try:
+            if monetary_gaps is not None:
+                physical_value = _value_cell(row, label, periods[end])
+                if physical_value is None:
+                    raise UnsupportedLayout("The revenue cell is missing from the displayed fiscal year column.")
+                scale, unit, declares_dollars = _scoped_statement_scale(table, headers, label, physical_value)
+                statement = replace(statement, scale=scale, unit_header=unit,
+                                    currency_declaration=unit if declares_dollars else None)
+            fact, value = _visible_fact(statement, periods[end], end, base)
+        except UnsupportedLayout as exc:
+            if monetary_gaps is None:
+                raise
+            monetary_gaps.append({
+                "code": "unsupported_observation", "fiscal_year": fiscal_labels[end], "message": str(exc),
+            })
+            continue
         if cover:
             fact["locators"]["cover_registrant"] = cover
         week_cell = week_cells.get(end)
@@ -1279,6 +1417,11 @@ def _expanded_annual_facts(
         try:
             _verify_inline(document, statement, value, end, prior, cik, fact, displayed_weeks)
         except UnsupportedLayout as exc:
+            if monetary_gaps is not None:
+                monetary_gaps.append({
+                    "code": "unsupported_observation", "fiscal_year": fiscal_labels[end], "message": str(exc),
+                })
+                continue
             if calendar is None:
                 raise
             fact["unresolved_requirements"] = [*requirements, "inline_xbrl_verification"]
@@ -1347,7 +1490,6 @@ def _expanded_annual_facts(
                 if not fact["unresolved_requirements"]:
                     fact["status"] = "verified"
         facts.append(fact | {"comparative": end < cover_end})
-        prior = end
     return facts
 
 

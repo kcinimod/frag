@@ -12,6 +12,7 @@ from typing import Any
 from frag.dated_revenue import (
     ADJACENT_STATEMENT_PERIODS, COMPANY_CAPTION, CONTRACT_REVENUE_CONCEPTS, SHARED_REVENUE_LABELS, TOTAL_REVENUE_NOTE,
     compare_original_revenue, displayed_money_scale, inspect_original_revenue, original_statement_periods,
+    scoped_money_caption,
 )
 from frag.income_html import (
     Cell, EvidenceText, GridCell, GridRow, StatementHTML, Table, UnsupportedLayout,
@@ -261,7 +262,7 @@ def _selection(table: Table, row: int) -> Selection:
 
 def _statement_heading(table: Table) -> EvidenceText | None:
     if (table.caption and table.caption.text and not STATEMENT_CONTEXT.search(table.caption.text)
-            and not COMPANY_CAPTION.fullmatch(table.caption.text)):
+            and not (COMPANY_CAPTION.fullmatch(table.caption.text) or scoped_money_caption(table.caption.text))):
         return table.caption if _consolidated_heading(table.caption.text) else None
     if table.embedded_heading:
         return table.heading
@@ -276,7 +277,8 @@ def _statement_heading(table: Table) -> EvidenceText | None:
     for block in reversed(table.nearby):
         if _consolidated_heading(block.text):
             return block
-        if not STATEMENT_CONTEXT.search(block.text) and displayed_money_scale(block.text) is None:
+        if (not STATEMENT_CONTEXT.search(block.text) and displayed_money_scale(block.text) is None
+                and not scoped_money_caption(block.text)):
             break
     return table.preceding_title
 

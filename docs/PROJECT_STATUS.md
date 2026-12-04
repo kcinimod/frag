@@ -1,5 +1,11 @@
 # Project status
 
+Issue #106 recovered all nine Lyft, Uber, and Workday annual revenue mappings
+in both offline arms. The rules arm mapped 30 of 36 annual observations and
+the saved-reply candidate mapped 27. The recovered observations remain
+provisional. Both arms grounded one absence and emitted zero numeric answers.
+[Case records and replay](../artifacts/phase06/monetary-caption-mapping/README.md)
+
 Issue #104 missed the sealed annual revenue lookup gate. The live candidate
 mapped all three annual cells for 6 of 12 issuers versus 7 for rules alone.
 Both arms grounded 1 of 4 absence controls and emitted zero numeric answers.
