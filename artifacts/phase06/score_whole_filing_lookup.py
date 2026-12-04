@@ -22,6 +22,9 @@ from whole_filing_lookup import ABSENCE, VERIFIED, inputs
 from whole_filing_verification import lookup_filing
 
 
+CAPTION_REFERENCE_SHA = "2c4b62634031c3e83b77911ca4a217758c23d664500e4449ae43784693993f6d"
+
+
 def evaluate(directory: Path, custody: Path) -> Record:
     scorer = custody / SCORER
     check_hash(scorer, read_json(RECEIPT)["archives"][SCORER])
@@ -29,7 +32,8 @@ def evaluate(directory: Path, custody: Path) -> Record:
         manifest = json.loads(archive.read("review.json"))
     reviews = {review["accession"]: review for review in manifest["reviews"]}
     expected_questions = {question["case_id"]: question for question in manifest["expected"]}
-    previous = read_record(PHASE / "monetary-caption-mapping/results.json.gz")["candidate"]["cases"]
+    previous_data = hashed_bytes(PHASE / "monetary-caption-mapping/results.json.gz", CAPTION_REFERENCE_SHA)
+    previous = json.loads(gzip.decompress(previous_data))["candidate"]["cases"]
     core, expanded = [json.loads(gzip.decompress(hashed_bytes(PHASE / path, digest)))
                       for path, digest in SHORTLISTS.items()]
     opened = load_baseline()
@@ -82,7 +86,15 @@ def evaluate(directory: Path, custody: Path) -> Record:
                 review = reviews[source["accession"]]
                 result = score_case(original, inventory.original_sha256, case, expected_questions[case_id], review)
                 if (ticker, year) != ABSENCE and result["exact_mapping"]:
-                    check_citations(original, case, review)
+                    try:
+                        check_citations(original, case, review)
+                    except ValueError as error:
+                        result["citation_audit_gap"] = str(error)
+                        result["first_gap"] = "original_citation_reopening"
+                        if result["outcome"] == "supported_answer":
+                            result["outcome"] = "unsupported_numeric"
+                    else:
+                        result["citation_audit_gap"] = None
                 unsafe = result["outcome"] in {"incorrect_numeric", "unsupported_numeric"}
                 prior = previous[case_id]["after"]
                 reference = {"prior_outcome": prior["outcome"], "prior_exact_mapping": prior["exact_mapping"]}
@@ -94,7 +106,7 @@ def evaluate(directory: Path, custody: Path) -> Record:
     totals = {"scans": len(filings), "questions": len(cases), "unsafe_numeric": unsafe_count,
               "exact_mappings": sum(case["score"]["exact_mapping"] for case in cases.values()),
               "outcomes": dict(Counter(case["score"]["outcome"] for case in cases.values()))}
-    return {"filings": filings, "cases": cases, "totals": totals}
+    return {"caption_reference_sha256": CAPTION_REFERENCE_SHA, "filings": filings, "cases": cases, "totals": totals}
 
 
 def main() -> None:

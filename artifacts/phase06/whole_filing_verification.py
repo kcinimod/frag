@@ -22,20 +22,24 @@ def point(locator: Record) -> tuple[int, int]:
 def nominated_disclosures(
     inventory: FilingInventory, selection: Selection, scan: Record,
     links: Collection[str], unavailable: Collection[str],
-) -> tuple[list[Record], list[Record]]:
+) -> tuple[list[Record], list[Record], list[Record]]:
     entries = scan["entries"]
-    nominations = {point(entries[key]["locator"]) for key in links}
+    nominations = {key: point(entries[key]["locator"]) for key in sorted(links)}
     gaps = {point(entries[key]["locator"]) for key in unavailable}
     required = list(candidate_sites(inventory))
     discovered = []
+    opened = set()
     for passage in discover(inventory, selection):
         locator = passage["locator"]
         start, end = point(locator["start"]), point(locator["end_exclusive"])
-        if any(start <= position < end for position in nominations) and not any(
-            start <= position < end for position in gaps
-        ):
+        matched = [key for key, position in nominations.items() if start <= position < end]
+        if matched and not any(start <= position < end for position in gaps):
             discovered.append(passage)
-    return discovered, required
+            opened.update(matched)
+    unresolved = [{"id": key, "locator": entries[key]["locator"],
+                   "reason": "The original verifier could not establish applicability for this disclosure nomination."}
+                  for key in nominations if key not in opened]
+    return discovered, required, unresolved
 
 
 def statement_links(
@@ -110,25 +114,36 @@ def lookup_filing(inventory: FilingInventory, original: bytes, source: Record,
     discovered: list[Record] = []
     assessments: dict[int, Record] = {}
     evidence_links: Record = {}
+    unresolved_links: list[Record] = []
     if choice and selection["observations"]:
-        discovered, required = nominated_disclosures(inventory, choice, scan, links["notes"], unavailable)
+        discovered, required, unresolved_links = nominated_disclosures(
+            inventory, choice, scan, links["notes"], unavailable,
+        )
         selection, assessments = assess(inventory, selection, discovered, required)
         evidence_links = statement_links(inventory, scan, choice, selection, links)
+    requirements = []
+    if unresolved_links:
+        requirements.append("applicable_notes")
+        for fact in selection["observations"]:
+            year = fact["reporting_period"]["fiscal_year"]
+            assessment = assessments.setdefault(year, {"decisions": [], "gaps": []})
+            assessment["gaps"].append("The scan nominated disclosures whose applicability could not be established.")
+        selection["stop"] = selection["stop"] or "verification_gap"
     if unavailable:
         # A missing primary portion can contain a material disclosure or the
         # rest of a period inventory. Preserve mappings for review.
-        selection = selection.copy()
+        requirements.append("filing_scan_coverage")
         selection.pop("statement_periods", None)
-        selection["observations"] = [
-            fact | {"status": "provisional",
-                    "unresolved_requirements": list(dict.fromkeys([
-                        *fact["unresolved_requirements"], "filing_scan_coverage",
-                    ]))}
-            for fact in selection["observations"]
-        ]
         selection["diagnostics"] = [*selection["diagnostics"],
                                     {"code": "filing_scan_coverage", "message": "Some filing portions were not scanned."}]
         selection["stop"] = "filing_scan_coverage"
+
+    if requirements:
+        selection["observations"] = [
+            fact | {"status": "provisional",
+                    "unresolved_requirements": list(dict.fromkeys([*fact["unresolved_requirements"], *requirements]))}
+            for fact in selection["observations"]
+        ]
 
     lookups = standalone_lookups(original, source, selection, questions, render_citation=reopen_citation)
     cases = {}
@@ -143,7 +158,7 @@ def lookup_filing(inventory: FilingInventory, original: bytes, source: Record,
             "search": None, "selection": selection["selected"], "selection_stop": selection["stop"],
             "diagnostics": selection["diagnostics"], "statement_periods": selection.get("statement_periods"),
             "discovered": discovered, "assessment": assessments.get(year, {"decisions": [], "gaps": []}),
-            "lookup": lookup, "statement_links": evidence_links,
+            "lookup": lookup, "statement_links": evidence_links, "unresolved_note_links": unresolved_links,
             "citation_excerpts": {
                 citation["id"]: reopen_citation(original, digest, citation)
                 for citation in lookup["answer"].get("citations", [])

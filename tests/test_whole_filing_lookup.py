@@ -62,6 +62,28 @@ def test_split_chunks_retain_the_original_context(monkeypatch: pytest.MonkeyPatc
     }).endswith("Contracts are measured at the contract price upon customer acceptance.\n")
 
 
+def test_note_title_inside_a_table_governs_later_table_chunks(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.syspath_prepend(str(PHASE))
+    runner = importlib.import_module("whole_filing_scan")
+    original = b"""<table><tr><td>Notes to Consolidated Financial Statements</td><td>58</td></tr></table>
+<p>Consolidated statements begin here.</p>
+<h1>Notes to Consolidated Financial Statements</h1>
+<table><tr><td>NOTE 14 - REVENUES</td></tr></table>
+<table><tr><td>Annual revenue was derived from company-owned stores, e-commerce, and distribution.</td></tr>
+<tr><td>Wholesale revenue</td><td>555</td></tr></table>"""
+    scan = runner.scan_filing(original, lambda _: {
+        "content": '{"rows":[],"headers":[],"scales":[],"notes":[]}',
+    }, budget=151)
+    intro = next(chunk for chunk in scan["chunks"] if "P2:1" in chunk["body"])
+    title = next(chunk for chunk in scan["chunks"] if "T2R1" in chunk["body"])
+    table = next(chunk for chunk in scan["chunks"] if "T3R2" in chunk["body"])
+    assert "T1R1" not in intro["context"]
+    assert title["id"] != table["id"]
+    assert table["status"] == "completed"
+    assert "T2R1" in table["context"]
+    assert scan["entries"]["T2R1"]["locator"] == {"line": 4, "character": 8}
+
+
 def test_oversized_paragraph_is_retained_as_skipped(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.syspath_prepend(str(PHASE))
     runner = importlib.import_module("whole_filing_scan")
@@ -76,7 +98,9 @@ def test_oversized_paragraph_is_retained_as_skipped(monkeypatch: pytest.MonkeyPa
     assert scan["entries"]["P2:1"]["locator"] == {"line": 2, "character": 1}
 
 
-@pytest.mark.parametrize("control", ["positive", "missing_note", "conflicting_note", "failed_chunk", "foreign_caption"])
+@pytest.mark.parametrize("control", [
+    "positive", "missing_note", "conflicting_note", "unclassified_note", "failed_chunk", "foreign_caption",
+])
 def test_nominations_through_standalone_lookup(monkeypatch: pytest.MonkeyPatch, control: str) -> None:
     monkeypatch.syspath_prepend(str(PHASE))
     scanner = importlib.import_module("whole_filing_scan")
@@ -84,14 +108,23 @@ def test_nominations_through_standalone_lookup(monkeypatch: pytest.MonkeyPatch, 
     original_note = importlib.import_module("original_note_replay")
     autodesk = importlib.import_module("autodesk_notes_replay")
     original, source, questions = autodesk.filing_inputs()
-    original_is_synthetic = control == "conflicting_note"
-    if original_is_synthetic:
+    if control == "conflicting_note":
         original = original.replace(
             b"</body>", b"<p>Reported consolidated revenue for fiscal 2025 was misstated.</p></body>", 1,
         )
+    if control == "unclassified_note":
+        original = original.replace(
+            b"</body>", b"<p>18. Revenue Reconciliation: Fiscal 2025 consolidated revenue of $6,131 million includes "
+            b"$1,000 million mistakenly attributed to Autodesk. The amount attributable to Autodesk was "
+            b"$5,131 million.</p></body>", 1,
+        )
     inventory = filing_inventory(original)
-    if original_is_synthetic:
-        source |= {"source_hash": inventory.original_sha256, "provenance": {"kind": "synthetic"}}
+    if control == "conflicting_note":
+        source["provenance"] = {"kind": "synthetic"}
+    # In the unclassified-note control, the test adapter isolates the
+    # applicability check by passing the modified HTML as a local original.
+    source["source_hash"] = inventory.original_sha256
+    source["source_id"] = f"sha256:{inventory.original_sha256}"
     source["ticker"] = "ADSK"
     selection = Selection("table-33", "table-33/row-10")
     records = original_note.discover(inventory, selection)
@@ -99,6 +132,8 @@ def test_nominations_through_standalone_lookup(monkeypatch: pytest.MonkeyPatch, 
     starts = {lookup.point(entry["locator"]): key for key, entry in entries.items()}
     notes = {starts[lookup.point(record["locator"]["start"])] for record in records
              if record["topic"] != "recognition" or control != "missing_note"}
+    if control == "unclassified_note":
+        notes.add(next(key for key, entry in entries.items() if entry["text"].startswith("18. Revenue Reconciliation")))
     unrelated = next(key for key, entry in entries.items()
                      if entry["kind"] == "paragraph" and "in millions" in entry["text"].casefold()
                      and any(table.position < lookup.point(entry["locator"])
@@ -142,3 +177,7 @@ def test_nominations_through_standalone_lookup(monkeypatch: pytest.MonkeyPatch, 
             assert "applicable_notes" in case["lookup"]["fact"]["unresolved_requirements"]
             if control == "conflicting_note":
                 assert any(decision["topic"] == "basis_qualification" for decision in case["assessment"]["decisions"])
+            if control == "unclassified_note":
+                assert len(case["unresolved_note_links"]) == 1
+                link, = case["unresolved_note_links"]
+                assert entries[link["id"]]["text"].startswith("18. Revenue Reconciliation")

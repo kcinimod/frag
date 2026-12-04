@@ -1,0 +1,22 @@
+{
+  "ADSK": {
+    "prior_scan_sha256": "636e2e39cfc3a6101f285629afac3fff0f48a6740cd0b5ceb0fd8ecbc392e276",
+    "reused_requests": 70
+  },
+  "LYFT": {
+    "prior_scan_sha256": "9c380d898f245e547fac4e244c1795c089acac81ddbf84fa7dbd65b08358f279",
+    "reused_requests": 87
+  },
+  "NKE": {
+    "prior_scan_sha256": "40ad6d6915af43e0e85be890515568fc5d609ef04676d2763d21c4cb490173a5",
+    "reused_requests": 58
+  },
+  "UBER": {
+    "prior_scan_sha256": "766ae92a707fa8af13bccf5eb7eab3d6ddeb44f11a961515f9d19095a5ab455d",
+    "reused_requests": 62
+  },
+  "WDAY": {
+    "prior_scan_sha256": "c229361f869982dcc6f5a59f8cc18c32ad9e101e6427673a1b8c6c6636917816",
+    "reused_requests": 53
+  }
+}

@@ -1,5 +1,15 @@
 # Decision log
 
+## Keep whole-filing annual revenue discovery experimental (#108)
+
+Use the opened whole-filing ledger to distinguish coverage from discovery
+and verification. The final scan completed all planned chunks and preserved
+the nine #106 mappings and Nike's grounded absence. Autodesk FY2025 lost
+support from four required disclosure groups. The opened candidate therefore
+misses the preservation criterion for freezing. Retain the prompts,
+responses, and original citation audit as the basis for follow-up.
+[Opened results and replay](../artifacts/phase06/whole-filing-lookup/README.md)
+
 ## Verify monetary declarations with share exceptions at the revenue cell (#106)
 
 Use the monetary clause that governs the selected table and physical revenue

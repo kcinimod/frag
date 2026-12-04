@@ -21,7 +21,7 @@ from monetary_caption_replay import TARGETS
 from revenue_extraction_fresh_replay import block_sockets, hashed_bytes
 from revenue_selection_model import LocalSelector, RUNTIME_FINGERPRINT, digest
 from reviewed_extraction_pilot import ROOT, RUNNER, RUNNER_SHA, Record, metadata
-from whole_filing_scan import MODEL_ALIAS, Model, scan_filing
+from whole_filing_scan import MAX_REPLY, MODEL_ALIAS, Model, scan_filing
 from frag.revenue_model_selection import InvalidModelResponse, ModelUnavailable
 
 ABSENCE = ("NKE", 2022)
@@ -52,18 +52,46 @@ def inputs(custody: Path) -> Iterator[tuple[Record, bytes, list[Record]]]:
                 raise ValueError("The input archive is missing requested opened cases.")
 
 
-def capture(directory: Path, custody: Path, model: Model) -> None:
+def capture(directory: Path, custody: Path, model: Model, prior: Path | None) -> None:
+    elapsed = {}
+    reused = {}
     for source, original, questions in inputs(custody):
         ticker = source["ticker"]
         started = perf_counter()
+        prior_path = prior / f"{ticker}.json.gz" if prior else None
+        replies: dict[bytes, Record] = {}
+        reuse_count = 0
+        if prior_path and prior_path.is_file():
+            prior_scan = json.loads(gzip.decompress(prior_path.read_bytes()))
+            if prior_scan["original_sha256"] != source["source_hash"]:
+                raise ValueError(f"The earlier scan differs from the opened original for {ticker}.")
+            replies = {json_bytes(attempt["request"]): attempt["reply"]
+                       for chunk in prior_scan["chunks"] if chunk["status"] == "completed"
+                       for attempt in chunk["attempts"]}
 
-        scan = scan_filing(original, model)
+        def ask(request: Record) -> Record:
+            nonlocal reuse_count
+            reply = replies.get(json_bytes(request))
+            if reply is None:
+                return model(request)
+            reuse_count += 1
+            return reply
+
+        scan = scan_filing(original, ask)
         write_new(directory / f"{ticker}.json.gz", gzip.compress(json_bytes(scan), mtime=0))
-        print(ticker, len(questions), len(scan["chunks"]), scan["coverage"],
-              f"{perf_counter() - started:.1f}s", flush=True)
+        elapsed[ticker] = round(perf_counter() - started, 1)
+        if prior_path and prior_path.is_file():
+            reused[ticker] = {"prior_scan_sha256": digest(prior_path), "reused_requests": reuse_count}
+        print(ticker, len(questions), len(scan["chunks"]), scan["coverage"], f"{elapsed[ticker]}s",
+              f"reused={reuse_count}", flush=True)
+    write_new(directory / "wall-seconds.json", json_bytes(elapsed))
+    if reused:
+        write_new(directory / "reused-requests.json", json_bytes(reused))
 
 
-def live(directory: Path, custody: Path, settings: Record) -> None:
+def live(directory: Path, custody: Path, settings: Record, prior: Path | None) -> None:
+    if prior and json.loads((prior / "settings.json").read_bytes()) != settings:
+        raise ValueError("The prior scan must use the same local model and context.")
     runtime = ROOT / "build/llama-b6500-vulkan/llama-server.exe"
     weights = ROOT / ".frag-model/challengers" / settings["weights"]["filename"]
     if digest(weights) != settings["weights"]["sha256"] or runtime_hashes(runtime) != settings["runtime_file_sha256"]:
@@ -87,13 +115,15 @@ def live(directory: Path, custody: Path, settings: Record) -> None:
                     response = selector.request("/v1/chat/completions", request)
                     if response["system_fingerprint"] != RUNTIME_FINGERPRINT or response["model"] != MODEL_ALIAS:
                         return {"error": "Local server identity mismatch.", "response": response}
+                    if response["usage"]["prompt_tokens"] + MAX_REPLY > settings["context_tokens"]:
+                        return {"error": "The chat prompt exceeded the reserved context budget.", "response": response}
                     choice = response["choices"][0]
                     return {"content": choice["message"]["content"], "finish_reason": choice["finish_reason"],
                             "response": response}
                 except (ModelUnavailable, InvalidModelResponse, KeyError, TypeError, IndexError) as error:
                     return {"error": str(error)}
 
-            capture(directory, custody, model)
+            capture(directory, custody, model, prior)
         finally:
             process.terminate()
             process.wait(timeout=15)
@@ -128,7 +158,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--custody", type=Path, default=PUBLIC / "custody")
-    parser.add_argument("--replay", type=Path)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--replay", type=Path)
+    modes.add_argument("--reuse", type=Path, help="Reuse exact completed requests from an opened live run.")
     args = parser.parse_args()
     settings = json.loads(gzip.decompress(hashed_bytes(SETTINGS_PATH, SETTINGS_SHA)))["settings"]
     args.output.mkdir(parents=True, exist_ok=False)
@@ -136,7 +168,7 @@ def main() -> None:
         sys.addaudithook(block_sockets)
         replay(args.output, args.custody, settings, args.replay)
     else:
-        live(args.output, args.custody, settings)
+        live(args.output, args.custody, settings, args.reuse)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,13 @@
 # Project status
 
+Issue #108 completed the opened whole-filing revenue lookup qualification.
+All 383 model chunks completed. The scan preserved all nine #106 mappings
+and grounded Nike FY2022's absence. Autodesk FY2025 mapped exactly but lost
+its verified answer at disclosure discovery and applicability. The ledgers
+and score reproduced offline, with zero incorrect or unsupported numeric
+answers.
+[Opened results and replay](../artifacts/phase06/whole-filing-lookup/README.md)
+
 Issue #106 recovered all nine Lyft, Uber, and Workday annual revenue mappings
 in both offline arms. The rules arm mapped 30 of 36 annual observations and
 the saved-reply candidate mapped 27. The recovered observations remain
