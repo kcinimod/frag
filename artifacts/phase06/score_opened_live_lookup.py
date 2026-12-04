@@ -14,7 +14,7 @@ from expanded_extraction_holdout import json_bytes, write_new
 from frag.citations import citation_text
 from frag.lookup import lookup_citation
 from fresh_lookup_holdout import score_lookup_absence
-from live_revenue_lookup import OPENED_ABSENCE, opened_periods
+from live_revenue_lookup import OPENED_ABSENCE, deterministic_lookup_record, opened_periods
 from opened_note_replay import SHORTLISTS, covered_groups, reviewed_targets, score
 from revenue_extraction_fresh_replay import block_sockets, hashed_bytes
 from reviewed_extraction_pilot import PHASE, RUNNER_SHA, SCORER, SCORER_SHA, Record, sources
@@ -87,7 +87,8 @@ def evaluate(run: Record) -> Record:
                 raise ValueError(f"The citations do not reopen to the retained excerpts for {case_id}.")
             search = case["search"]
             historical_row = historical["filings"][ticker]["search_row"]
-            prior_result = historical["cases"][case_id]["candidate"]
+            prior = historical["cases"][case_id]["candidate"]
+            prior_result = prior | {"lookup": deterministic_lookup_record(prior["lookup"])}
             table = historical_row.split("R")[0]
             cases[case_id] = {
                 "reviewed_groups": sorted(targets),

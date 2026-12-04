@@ -69,7 +69,8 @@ temperature 0, seed 0, a JSON grammar, and a maximum of 80 reply tokens.
 The stored requests are the search payloads sent to the local chat endpoint
 with model alias `frag-layout-guidance`. Replies are the exact returned
 message contents. The case records include unverified evidence, applicable
-notes, and reopened citations.
+notes, and reopened citations. The standalone lookup uses a deterministic
+plan and its replay record omits the configurable local planner alias.
 
 ```powershell
 $python = '.venv/Scripts/python.exe'

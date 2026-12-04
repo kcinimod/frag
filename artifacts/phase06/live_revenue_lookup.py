@@ -39,6 +39,14 @@ def opened_periods(slice_name: str) -> list[tuple[str, int]]:
     return periods
 
 
+def deterministic_lookup_record(lookup: Record) -> Record:
+    """Keep the plan inputs used by the rules-based lookup planner."""
+    return lookup | {"planner_requests": [
+        {key: value for key, value in request.items() if key != "model"}
+        for request in lookup["planner_requests"]
+    ]}
+
+
 def run(
     archive_bytes: bytes, model: Model | None, *, opened: str | None = None, verbatim: bool = False,
 ) -> Record:
@@ -97,7 +105,7 @@ def run(
                     assessment = decisions.get(year, assessment)
                 else:
                     lookups = standalone_lookups(original, source, selection, [question])
-            lookup = lookups[case_id]
+            lookup = deterministic_lookup_record(lookups[case_id])
             cases[case_id] = {
                 "ticker": filing["ticker"], "original_sha256": inventory.original_sha256, "fiscal_year": year,
                 "search": nomination, "selection": selection["selected"], "selection_stop": selection["stop"],
