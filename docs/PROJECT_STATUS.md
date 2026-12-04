@@ -481,3 +481,9 @@ Phase 2 calculator and its offline results.
   62 reviewed disclosure group-years and returns zero incorrect or unsupported
   numeric answers across the cases and controls.
   [Applicability results and replay](../artifacts/phase06/OPENED_NOTE_APPLICABILITY.md)
+
+- Issue #100 discovers applicable notes directly from the four pinned original
+  filings with the saved Qwen3 4B Q4_K_M rows. It finds and supports all 62
+  reviewed disclosure group-years and reproduces all 12 cited standalone
+  revenue lookups byte for byte with sockets blocked.
+  [Original-note replay](../artifacts/phase06/ORIGINAL_NOTE_REPLAY.md)

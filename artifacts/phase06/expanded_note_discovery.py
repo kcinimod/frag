@@ -1,6 +1,7 @@
 """Measure retrieval of ancillary disclosures on the four opened #90 filings."""
 
 import argparse
+from collections.abc import Iterator
 import gzip
 from pathlib import Path
 import re
@@ -59,36 +60,45 @@ def table_topic(context: str, labels: list[str]) -> str | None:
     return None
 
 
-def reopen(inventory: FilingInventory, start: tuple[int, int], end: tuple[int, int], topic: str, kind: str) -> Record:
-    locator = {"start": EvidenceText(start).locator(), "end_exclusive": EvidenceText(end).locator()}
-    excerpt = original_span(inventory.lines, locator["start"], locator["end_exclusive"])
-    return {"topic": topic, "kind": kind, "locator": locator, "excerpt": excerpt}
-
-
-def retrieve(inventory: FilingInventory) -> list[Record]:
-    candidates = [
-        reopen(inventory, block.position, block.end, topic, "paragraph")
-        for block in inventory.document.blocks if block.end is not None
-        for topic, pattern in PROSE.items() if pattern.search(block.text)
-    ]
+def candidate_sites(inventory: FilingInventory) -> Iterator[Record]:
+    """Identify evidence that needs an applicability decision before opening its HTML."""
+    for block in inventory.document.blocks:
+        if block.end is not None:
+            for topic, pattern in PROSE.items():
+                if pattern.search(block.text):
+                    yield {"topic": topic, "kind": "paragraph", "locator": {
+                        "start": block.locator(), "end_exclusive": EvidenceText(block.end).locator(),
+                    }}
     for table in inventory.document.visible_tables:
         if table.nested or not table.complete:
             continue
         context = " ".join(block.text.casefold() for block in table.nearby)
         labels = [next((cell.text.casefold() for cell in row if cell.text), "") for row in table.rows]
-        topic = table_topic(context, labels)
-        if topic is None:
+        table_disclosure = table_topic(context, labels)
+        if table_disclosure is None:
             continue
         line, column = table.position
         for line_index in range(line - 1, len(inventory.lines)):
             end = TABLE_END.search(inventory.lines[line_index], column if line_index == line - 1 else 0)
             if end:
-                candidates.append(reopen(inventory, table.position, (line_index + 1, end.end()), topic, "table"))
+                yield {"topic": table_disclosure, "kind": "table", "locator": {
+                    "start": EvidenceText(table.position).locator(),
+                    "end_exclusive": EvidenceText((line_index + 1, end.end())).locator(),
+                }}
                 break
         else:
             raise ValueError("The visible table cannot be reopened from the original.")
-    return sorted(candidates, key=lambda candidate: (candidate["locator"]["start"]["line"],
-                                                     candidate["locator"]["start"]["character"], candidate["topic"]))
+
+
+def retrieve(inventory: FilingInventory) -> list[Record]:
+    candidates = sorted(candidate_sites(inventory), key=location_sort_key)
+    return [site | {"excerpt": original_span(inventory.lines, site["locator"]["start"], site["locator"]["end_exclusive"])}
+            for site in candidates]
+
+
+def location_sort_key(record: Record) -> tuple[int, int, str]:
+    start = record["locator"]["start"]
+    return start["line"], start["character"], record["topic"]
 
 
 # Positions identify the reviewed passage or table within the pinned original.

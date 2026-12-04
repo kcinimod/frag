@@ -1,11 +1,11 @@
 """Assess the original disclosure spans supplied to the offline lookup."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 import re
 
 from frag.citations import _visible_text
-from frag.income_html import Cell, InlineContext, Table, TextBlock, original_span
+from frag.income_html import Cell, EvidenceText, InlineContext, Table, TextBlock, original_span
 from frag.revenue_notes import CONSOLIDATED_ACCOUNTS, _revenue_basis_gaps
 from frag.revenue_selection import FilingInventory
 
@@ -21,6 +21,10 @@ TOTAL = re.compile(r"total (?:net )?(?:revenues?|sales)", re.I)
 NUMBER = re.compile(r"\d[\d,]*")
 ELIMINATIONS = re.compile(r"eliminate intercompany|intercompany (?:accounts|transactions|balances)[^.]+eliminated", re.I)
 RECOGNITION = re.compile(r"recogniz\w* (?:\w+ ){0,3}revenue|revenues? (?:\w+ ){0,3}recogniz\w*", re.I)
+FUTURE_PERFORMANCE_WARNING = re.compile(
+    r"\bpast results should not be relied on as an indication of (?:our )?future performance\b", re.I,
+)
+HEDGE_RECLASSIFICATION = "us-gaap:OtherComprehensiveIncomeLossCashFlowHedgeGainLossReclassificationBeforeTax"
 CONTEXT_END = re.compile(r"</xbrli:context\s*>", re.I)
 EXPLICIT_MEMBER = re.compile(
     r"""<xbrldi:explicitmember\s+dimension\s*=\s*["']([^"']+)["']\s*>\s*([^<]+?)\s*</xbrldi:explicitmember\s*>""",
@@ -154,7 +158,8 @@ def table_judgment(
     for row in passage.table.rows:
         nonempty = [cell for cell in row if cell.text]
         if nonempty and label.fullmatch(nonempty[0].text):
-            amounts = [cell for cell in nonempty[1:] if NUMBER.fullmatch(cell.text)]
+            amounts = [cell for cell, following in zip(nonempty, [*nonempty[1:], None], strict=True)
+                       if NUMBER.fullmatch(cell.text) and (following is None or following.text != "%")]
             if len(years) == 1 and any(header and header[-1].lower() == "total" for header in passage.rows[:4]):
                 amounts = amounts[-1:]
             if len(amounts) != len(years):
@@ -307,23 +312,39 @@ def judgment(passage: Passage, fact: Record, inventory: FilingInventory, passage
     return "unresolved", "The passage needs evidence tying its scope and effect to the as-filed revenue interval.", []
 
 
+def hedge_table_indicators(inventory: FilingInventory) -> list[Table]:
+    """Identify net revenue hedge reclassifications independently of text-based discovery."""
+    return [table for table in inventory.document.visible_tables if table.complete and not table.nested
+            and any(next((cell.text.casefold() for cell in row if cell.text), "") == "net revenue"
+                    and any(item.attrs.get("name") == HEDGE_RECLASSIFICATION for cell in row for item in cell.inline_facts)
+                    for row in table.rows)]
+
+
 def assess(
     inventory: FilingInventory, selection: Record, records: list[Record], required: list[Record],
-) -> tuple[Record, Record]:
+) -> tuple[Record, dict[int, Record]]:
     passages = [open_passage(inventory, record) for record in records]
     # The discovery manifest contains no review labels. Without a received span,
     # the candidate cannot establish whether that part of the shortlist is material.
-    missing = [record for record in required if record not in records]
+    missing = [record for record in required if not any(
+        passage.topic == record["topic"] and passage.locator == record["locator"] for passage in passages
+    )]
     qualifications = [(block, years) for block in inventory.document.blocks
-                      if (years := _revenue_basis_gaps([block])) is None or years]
+                      if (years := _revenue_basis_gaps([
+                          replace(block, parts=[FUTURE_PERFORMANCE_WARNING.sub("", block.text)])
+                      ])) is None or years]
+    unopened_hedges = [table for table in hedge_table_indicators(inventory)
+                       if not any(passage.topic == "hedge" and passage.table is table for passage in passages)
+                       and not any(record["topic"] == "hedge" and record["locator"]["start"] == EvidenceText(table.position).locator()
+                                   for record in missing)]
     observations, outcomes = [], {}
     for fact in selection["observations"]:
-        if fact["status"] == "verified" and not passages and not required:
+        if fact["status"] == "verified" and not passages and not required and not unopened_hedges and not qualifications:
             observations.append(fact)
             continue
         period = fact["reporting_period"]
         decisions: list[Record] = []
-        notes: list[Record] = []
+        notes: list[Record] = list(fact["applicable_notes"]) if fact["status"] == "verified" else []
         gaps: list[str] = []
         supported: set[str] = set()
         identity = {"issuer": fact["company"], "scope": fact["scope"], "reporting_period": period}
@@ -332,6 +353,11 @@ def assess(
             gaps.append(reason)
             decisions.append({"topic": record["topic"], "status": "unresolved", "reason": reason,
                               "locator": record["locator"], "context": [], **identity})
+        for table in unopened_hedges:
+            reason = "Open the original hedge table and establish how its net revenue row applies to this interval."
+            gaps.append(reason)
+            decisions.append({"topic": "hedge", "status": "unresolved", "reason": reason,
+                              "locator": EvidenceText(table.position).locator(), "context": [], **identity})
         if period["start"] and fact["scope"] == "consolidated":
             for position, passage in enumerate(passages, 1):
                 status, reason, context = judgment(passage, fact, inventory, passages)

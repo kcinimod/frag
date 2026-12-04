@@ -1,6 +1,7 @@
 """Replay applicability and standalone as-filed lookups on the opened #90 shortlist."""
 
 import argparse
+from collections.abc import Callable
 import gzip
 from hashlib import sha256
 from io import BytesIO
@@ -16,7 +17,7 @@ from autodesk_notes_replay import standalone_lookups
 from expanded_extraction_holdout import json_bytes, write_new
 from frag.citations import citation_text
 from frag.income_html import original_span
-from frag.revenue_selection import FilingInventory, filing_inventory, run_rules
+from frag.revenue_selection import FilingInventory, Selection, extract_selection, filing_inventory, run_rules
 from frag.store import SourceError
 from opened_note_applicability import assess, block_span
 from revenue_extraction_fresh_replay import block_sockets, hashed_bytes
@@ -34,12 +35,27 @@ REVIEW_TOPICS = {
     "booking_rate_adjustments": "estimate_change", "ces_divestiture": "divestiture", "terran_orbital": "acquisition",
     "acquisitions_and_divestitures": "acquisition",
 }
+Discover = Callable[[FilingInventory, Selection], list[Record]]
 
 
 def shortlist(core: Record, ancillary: Record) -> list[Record]:
     # Review annotations travel with the historical archives. Strip them at the input boundary.
     return [{key: record[key] for key in ("topic", "locator", "excerpt")}
             for record in [*core["candidate_passages"], *ancillary["ancillary_candidates"]]]
+
+
+def reviewed_targets(core: Record, discovery: Record) -> Record:
+    core_locators: Record = core["reviewed_core_locators"]
+    return core_locators | {
+        group: [{"line": line, "character": character + 1} for _, line, character in locations]
+        for group, locations in discovery["reviewed_ancillary_locations"].items()
+    }
+
+
+def covered_groups(records: list[Record], targets: Record) -> list[str]:
+    return sorted(group for group, points in targets.items()
+                  if all(any(record["topic"] == REVIEW_TOPICS[group] and span_contains(record["locator"], point)
+                             for record in records) for point in points))
 
 
 def score(
@@ -52,10 +68,7 @@ def score(
     verified = fact["status"] == "verified"
     numeric = answer["status"] == "answered"
     decisions = [decision for decision in assessment["decisions"] if decision["status"] == "supported"]
-    supported = sorted(group for group, points in targets.items()
-                       if all(any(decision["topic"] == REVIEW_TOPICS[group]
-                                  and span_contains(decision["locator"], point) for decision in decisions)
-                              for point in points))
+    supported = covered_groups(decisions, targets)
     citations = answer.get("citations", [])
     excerpts = {}
     try:
@@ -85,12 +98,12 @@ def score(
 def evaluate(
     inventory: FilingInventory, original: bytes, source: Record, selection: Record,
     questions: list[Record], records: list[Record], *, available: list[Record] | None = None,
-) -> tuple[Record, Record]:
+) -> tuple[Record, dict[int, Record]]:
     assessed, decisions = assess(inventory, selection, records if available is None else available, records)
     return standalone_lookups(original, source, assessed, questions), decisions
 
 
-def supported_controls() -> Record:
+def supported_controls(discover: Discover | None = None) -> Record:
     archive_path = PHASE / "expanded-extraction/development-inputs.zip"
     expected = {
         "TJX": (2025, "56360000000", "267a195a79d63c6dbe3763ef245baf6d0d5f0bbf825281ef4bd00dbe99c020eb"),
@@ -118,13 +131,23 @@ def supported_controls() -> Record:
                       "question": f"What was reported consolidated revenue in FY{year}?"}]
         selection = run_rules(inventory, source, include_statement_periods=True)
         ordinary = standalone_lookups(original, source, selection, questions)[ticker]
-        evaluated, _ = evaluate(inventory, original, source, selection, questions, [])
+        records = discover(inventory, Selection(**selection["selected"])) if discover else []
+        evaluated, assessments = evaluate(inventory, original, source, selection, questions, records)
         lookup = evaluated[ticker]
-        if lookup != ordinary or lookup["answer"].get("fact", {}).get("normalized_amount") != amount:
+        answer = lookup["answer"]
+        original_answer = ordinary["answer"]
+        unchanged = (answer["status"] == original_answer["status"] == "answered"
+                     and answer["trace"] == original_answer["trace"]
+                     and all(answer["fact"][field] == original_answer["fact"][field] for field in FIELDS)
+                     and lookup["original_cell"] == ordinary["original_cell"]
+                     and all(citation in answer["citations"] for citation in original_answer["citations"]))
+        if not unchanged or answer["fact"]["normalized_amount"] != amount:
             raise ValueError(f"The {ticker} positive control changed or withheld its verified answer.")
-        excerpts = [citation_text(original, digest, citation) for citation in lookup["answer"]["citations"]]
+        excerpts = [citation_text(original, digest, citation) for citation in answer["citations"]]
         output[ticker] = {"original_sha256": digest, "lookup": lookup, "candidate_matches_baseline": True,
                           "citation_excerpts": excerpts}
+        if discover:
+            output[ticker].update(discovered=records, **assessments.get(year, {"decisions": [], "gaps": []}))
     if output.keys() != expected.keys():
         raise ValueError("A supported control is missing.")
     return output
@@ -152,6 +175,7 @@ def inapplicable_control(
 
 def negative_controls(
     inventory: FilingInventory, original: bytes, source: Record, selection: Record, question: Record, records: list[Record],
+    *, discover: Discover | None = None,
 ) -> Record:
     case, year = question["case_id"], question["fiscal_year"]
     missing, missing_checks = evaluate(inventory, original, source, selection, [question], records,
@@ -174,9 +198,15 @@ def negative_controls(
     digest = sha256(changed).hexdigest()
     synthetic_source = source | {"source_id": f"sha256:{digest}", "source_hash": digest, "provenance": {"kind": "synthetic"}}
     synthetic_inventory = filing_inventory(changed)
-    synthetic_selection = run_rules(synthetic_inventory, synthetic_source, include_statement_periods=True)
+    if discover:
+        chosen = Selection(**selection["selected"])
+        synthetic_selection = extract_selection(synthetic_inventory, synthetic_source, chosen, include_statement_periods=True)
+        conflict_records = discover(synthetic_inventory, chosen)
+    else:
+        synthetic_selection = run_rules(synthetic_inventory, synthetic_source, include_statement_periods=True)
+        conflict_records = records
     conflicting, conflict_checks = evaluate(synthetic_inventory, changed, synthetic_source, synthetic_selection,
-                                            [question], records)
+                                            [question], conflict_records)
     result = {}
     for name, lookup, report, original_sha, synthetic in (
         ("missing", missing[case], missing_checks[year], source["source_hash"], False),
@@ -224,14 +254,8 @@ def run(*, autodesk: bool = False) -> Record:
         for question in questions:
             case = question["case_id"]
             discovery = expanded["cases"][case]
-            targets = core_filing["reviewed_core_locators"] | {
-                group: [{"line": line, "character": character + 1} for _, line, character in locations]
-                for group, locations in discovery["reviewed_ancillary_locations"].items()
-            }
-            covered = sorted(group for group, points in targets.items()
-                             if all(any(record["topic"] == REVIEW_TOPICS[group]
-                                        and span_contains(record["locator"], point) for record in records)
-                                    for point in points))
+            targets = reviewed_targets(core_filing, discovery)
+            covered = covered_groups(records, targets)
             if covered != discovery["expanded"] or set(targets) != set(discovery["applicable_groups"]):
                 raise ValueError(f"The retained shortlist and reviewed targets disagree for {case}.")
             cases[case] = {

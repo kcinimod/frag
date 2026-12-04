@@ -630,6 +630,28 @@ if ((Get-FileHash $expanded).Hash -ne (Get-FileHash artifacts/phase06/expanded-n
 
 [Expanded coverage and control results](artifacts/phase06/EXPANDED_NOTE_DISCOVERY.md)
 
+### Applicable notes from the original filings
+
+Run the Autodesk slice first, then verify the four-issuer replay against the
+retained output using the same locked Python 3.12.14 environment.
+
+```powershell
+New-Item -ItemType Directory -Force build | Out-Null
+$script = 'artifacts/phase06/original_note_replay.py'
+$autodesk = "build/issue100-autodesk-$([guid]::NewGuid()).json.gz"
+$cohort = "build/issue100-cohort-$([guid]::NewGuid()).json.gz"
+.venv/Scripts/python.exe $script $autodesk --autodesk
+if ($LASTEXITCODE -ne 0) { throw 'Autodesk original-note replay failed.' }
+.venv/Scripts/python.exe $script $cohort
+if ($LASTEXITCODE -ne 0) { throw 'Opened cohort original-note replay failed.' }
+$retained = 'artifacts/phase06/original-note-replay.json.gz'
+if ((Get-FileHash $cohort).Hash -ne (Get-FileHash $retained).Hash) {
+    throw 'Original-note replay differs from the retained record.'
+}
+```
+
+[Reviewed group-years, control results, and pinned inputs](artifacts/phase06/ORIGINAL_NOTE_REPLAY.md)
+
 ## Phase 6 fresh revenue lookup replay
 
 Run from the repository root in Windows PowerShell with the locked project
