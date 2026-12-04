@@ -1,0 +1,97 @@
+{
+  "archives": {
+    "runner/inputs.zip": "6af22827d4425e0e8aad7233ff155c5ec282232f7aa275336a39a7c68ca3ba80",
+    "scorer/expected.zip": "baa31076abfb215822a20258d90339dbad09af78e1d914e20f9bc775619cb943"
+  },
+  "audit": {
+    "absent_period_questions": 4,
+    "calendars": {
+      "52/53-week year": 2,
+      "calendar year": 4,
+      "fixed noncalendar year": 6
+    },
+    "disjointness": {
+      "earlier": {
+        "accession": 0,
+        "cik": 0,
+        "issuer_family": 0,
+        "original_sha256": 0,
+        "prior_originals": 44
+      },
+      "issue102_opened": {
+        "inventory_sha256": "814c19952fa508e77de0c91e7e9c4aa015f3f25050049e00ef29732df000c7c8",
+        "original_sha256": 0,
+        "prior_originals": 4,
+        "ticker": 0
+      },
+      "issue65_development": {
+        "accession": 0,
+        "cik": 0,
+        "issuer_family": 0,
+        "original_sha256": 0,
+        "prior_originals": 12
+      },
+      "issue65_holdout": {
+        "accession": 0,
+        "cik": 0,
+        "issuer_family": 0,
+        "original_sha256": 0,
+        "prior_originals": 12
+      },
+      "issue77": {
+        "accession": 0,
+        "cik": 0,
+        "issuer_family": 0,
+        "original_sha256": 0,
+        "prior_originals": 12
+      },
+      "issue85": {
+        "accession": 0,
+        "cik": 0,
+        "issuer_family": 0,
+        "original_sha256": 0,
+        "prior_originals": 12
+      },
+      "later_development": {
+        "accession": 0,
+        "cik": 0,
+        "issuer_family": 0,
+        "original_sha256": 0,
+        "prior_originals": 35
+      },
+      "within_cohort": {
+        "accession": 0,
+        "cik": 0,
+        "issuer_family": 0,
+        "original_sha256": 0,
+        "prior_originals": 0
+      }
+    },
+    "exclusions": {},
+    "issuer_families": 12,
+    "present_period_questions": 36,
+    "required_disclosure_group_years": 115,
+    "required_disclosure_groups": {
+      "acquisition": 4,
+      "disaggregation": 11,
+      "gross_vs_net": 1,
+      "held_for_sale": 1,
+      "recognition": 12,
+      "scope": 12
+    },
+    "unresolved_judgments": 1
+  },
+  "issue": 103,
+  "order_sha256": "3a4d9cc655fd83b79244ecc9ae9503bc38e153340e01980575c8ee507a4fa24d",
+  "prior_inventory_sha256": {
+    "expanded-extraction/prior-inventory.json": "2c3073bf42b9d1d210635a5c7c0f711678c2a5cc09501646e12bda56fd20b4c2",
+    "fresh-lookup/freeze.json": "e1dade6e7486b34e73b38167a7c41f922fd25616c9dca0fffe4b3964ba78f070",
+    "fresh-verification/freeze.json": "3a9eae5b87b096a6bfde3265768b367b05e4088b732ee493b359fa9f2837c848",
+    "fresh-verification/prior-inventory.json": "4595031105dfe63ebfc380af97bbb3d496fc5148ddc416f1a98074c16d93c60d",
+    "revenue-selection-acceptance/final-development-inventory.json": "47a1cf2fc0aa930e55e0bc815cb197a10cd3821f619c1312a398266a0691c60d"
+  },
+  "protocol_sha256": "2556235633525b7bc0026478a68ec69bbba0f64f85db954d37585f27761d7318",
+  "qualification": "issue102",
+  "release": "held pending the #104 scorer and acceptance freeze",
+  "selection_revision": "55c4f6d73562a572a57277b816056b27eea57083"
+}

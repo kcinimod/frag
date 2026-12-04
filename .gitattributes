@@ -45,3 +45,7 @@ artifacts/phase06/monetary-captions/*.json -text diff
 artifacts/phase06/original-cell-transfer/*.json -text diff
 artifacts/phase06/statement-caption-scope/*.json -text diff
 artifacts/phase06/unfamiliar-filing-search/cases.json -text diff
+# Preserve the independent fresh live lookup freeze and qualification hashes.
+artifacts/phase06/FRESH_LIVE_LOOKUP_PROTOCOL.md -text diff
+artifacts/phase06/fresh-live-lookup/*.json -text diff
+artifacts/phase06/opened-live-lookup/freeze.json -text diff

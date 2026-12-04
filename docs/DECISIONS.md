@@ -1,5 +1,15 @@
 # Decision log
 
+## Keep the fresh live lookup reference in scorer custody (#103)
+
+Freeze issuer order, eligibility, and the question rule before retrieval.
+Seal the original filings and questions separately from the manually
+reviewed reference. Keep the archives in local custody and commit the
+seals and aggregate audit. Release runner access after the #104
+evaluation freeze and reuse the #102 opened qualification.
+[Cohort protocol](../artifacts/phase06/FRESH_LIVE_LOOKUP_PROTOCOL.md) ·
+[Custody receipt](../artifacts/phase06/fresh-live-lookup/receipt.json)
+
 ## Issue #88 Autodesk applicable-note trace
 
 Use a frozen original-filing review to evaluate note discovery before

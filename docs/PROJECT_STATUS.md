@@ -1,5 +1,12 @@
 # Project status
 
+Issue #103 sealed the 12-issuer fresh live lookup cohort and independently
+reviewed 36 present-period observations and four absence controls. The
+offline audit reopened the evidence and found zero identity overlaps with
+the recorded development and evaluation inventories. Candidate access
+awaits the scorer and acceptance freeze in #104.
+[Cohort seals and offline verification](../artifacts/phase06/fresh-live-lookup/README.md)
+
 Issue #102 used live Qwen3-4B-Instruct-2507 Q4_K_M search to verify all 12
 opened annual lookups and support all 62 reviewed disclosure group-years.
 The run and score replayed byte for byte with sockets blocked. Lockheed
