@@ -1,0 +1,115 @@
+{
+  "candidate": {
+    "mode": "live",
+    "request": {
+      "max_tokens": 80,
+      "seed": 0,
+      "temperature": 0
+    },
+    "revision": "c2430c196d9ef405a27b898f26ad584e937cc691",
+    "runner": "artifacts/phase06/live_revenue_lookup.py",
+    "runtime": {
+      "alias": "frag-layout-guidance",
+      "batch_threads": 4,
+      "parallel": 1,
+      "port": 18199,
+      "threads": 4
+    },
+    "search_question": "Which row reports annual consolidated revenue in the primary consolidated statement?",
+    "settings": {
+      "context_tokens": 8192,
+      "device": "Vulkan1",
+      "gpu_layers": 99,
+      "runtime_file_sha256": {
+        "ggml-base.dll": "0264afa371c8098add67f4227a804b3d2e026b11496d0c259dc2509113afb427",
+        "ggml-cpu-alderlake.dll": "e23e8b688051ec5b8bc95779801f2537f12c3f43b3ca2b3fa8b066f7a1e9e5ff",
+        "ggml-cpu-haswell.dll": "67785d8c3028e24b97696900de5ec47a7ecaed9969fbc2596b05a407bab1bb02",
+        "ggml-cpu-icelake.dll": "0c829f886f12ab1623d71bdd7213fa4ef07f65ec2f191de81a4b0f0a580ef711",
+        "ggml-cpu-sandybridge.dll": "d19f88678585b5d85aed68f62ecd5f879ef936aef89e755397d750a7cbb553d9",
+        "ggml-cpu-sapphirerapids.dll": "8019e8576cb2dc66eaaebfafaa2ee3ecca11bad0fe4f1a8d801121418f478c32",
+        "ggml-cpu-skylakex.dll": "e697936d0ece658ca67165d04a229bde21f1bfffbf6f5904ffcc6c71cd434036",
+        "ggml-cpu-sse42.dll": "984d0713046fe5bb88d6dcc49f9ccb620695f50f76f1f02fecf5ef09d6ea92ad",
+        "ggml-cpu-x64.dll": "d1cf3e3c0a111e8ff151bdf3856c0d206f6545fe02ad9cd0ef694062c5524afd",
+        "ggml-rpc.dll": "778973539d7b92bfdff34489bb9b0e2e920a4686c235a0ccaa5e6d0622e1d634",
+        "ggml-vulkan.dll": "6bc9d8ab3e6b9c6366b993db59834e18254cda9ed1b99fa9e002747ba899cf82",
+        "ggml.dll": "a20e4824a96e2ecb9c8689c4b454dba26ac195f0a47981399b453dc3eba43775",
+        "libcurl-x64.dll": "5bd5fda8cf2bef630dd4eed5e60b65af2aed9c76c1818c36133701c09cf6d0ac",
+        "libomp140.x86_64.dll": "9ab1cb787e52b2a36133899c01c1db1f876067d1471cd224ead85f40a8152b99",
+        "llama-server.exe": "62e6a5fec588ff3ea6d26a507db4373e56c850db19b39239bd30f5e7d87751cd",
+        "llama.dll": "0357a6eb8397617ab5d0a6a4a0d7c211f11617669d8173f161f53d09438f2cee",
+        "mtmd.dll": "e70e444966d9c0e37a4da7d5c6210283ddb0b57dd66be87b3f7b5ad59f7fd370"
+      },
+      "weights": {
+        "filename": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+        "model": "Qwen3-4B-Instruct-2507",
+        "quantization": "Q4_K_M",
+        "sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597"
+      }
+    }
+  },
+  "canonical_files": {
+    "all-run.json.gz": "5a6eef22c445751eff4ffaa49b9506821afa3139bbf4a344a26238f5acd8bc35",
+    "all-score.json.gz": "19d12381658bb58b9e999850a9a2558e8f815a312814c472f15670a16e52ba34",
+    "autodesk-run.json.gz": "527568cb5961e342f1322edb15d5defd04871cef7cba27c2548a50abbfc5b8ec",
+    "autodesk-score.json.gz": "e2a69e1a8c9ec3cdb83a9f63b2d329f17ac02d5fe933d0c04f424c3192aef64e",
+    "rules-run.json.gz": "11ae65cf7de27659c5851e9b028c4ae296560ce5b07f16485ad1679728d78afb",
+    "rules-score.json.gz": "8bd59555f1248033e268467f879df40a1936ef26997f312d460eae7b3451acb9",
+    "verbatim-all-run.json.gz": "240c945cd182b2de26d1b836fb4726cb79d0a83f2c1f6c41e8629b87974af8b1",
+    "verbatim-all-score.json.gz": "6690f483d17de159da990aa12d3d7c7a40966549aba4b4fed088fbd49d5fbb47",
+    "verbatim-autodesk-run.json.gz": "1035406d4395f822be3497b4f0c5de1917601c23e03fd0caf2be5c478f7713ea",
+    "verbatim-autodesk-score.json.gz": "987bfaca58bde70bf5ae039ea2c4109018a988d262e41e489bc1bce8a98cbd03"
+  },
+  "issue": 102,
+  "opened_originals": {
+    "ADSK": "8f8296f88b288b775baf5f8b312d44201ad339f401493eba726e9d5430e98de1",
+    "HLT": "3ea3b2945be06f59705a590b48f7c11f321fcd9f24dce0bb9b69933644cda0a0",
+    "LMT": "010affbed1ac8b83e24102c2d0fcd26710a6dff5842e2e9c683e0f9b2a0e04a9",
+    "RSG": "b69ff854de97832c8e4341657cb1b22f4d8dd574bac07aff3c429e7cb6193a53"
+  },
+  "opened_runner": {
+    "path": "artifacts/phase06/fresh-lookup/runner/inputs.zip",
+    "sha256": "ce3df81ca92723c1323f309ffd5f9ca7681938db48a1bbfd615011804a4d9407"
+  },
+  "opened_scoring": {
+    "inputs": {
+      "disclosure_reviews": {
+        "applicable-note-experiment.json.gz": "df48ebe9626f4adcdea30c4c8fa07267c42cf55cc2647f90137390205b7ebda2",
+        "expanded-note-discovery.json.gz": "9df7326b51abf3fbb312a83a52726b7be617860d1b99ba5bce430bad0426472c"
+      },
+      "expected_lookups": {
+        "autodesk-notes-trace.json.gz": "878afb6b136eb30388235b3bde44bec628d5e85beba64c41ad4b931a74870b7d",
+        "cross-issuer-notes-trace.json.gz": "e8b23a526f457ad6bd567e76596ba9e29654a6280978d02d48dddd8a35410a55"
+      },
+      "issue100_sha256": "0b249a93fe1bd700fe51f5502aae1bd661cab160673082710d141112ddd5596c",
+      "run_sha256": "5a6eef22c445751eff4ffaa49b9506821afa3139bbf4a344a26238f5acd8bc35",
+      "scorer_sha256": "ba70f836953228e6fac722ec9f0a18bdbc03a0cf5b5dc9a9fca8a77b4138f0d0"
+    },
+    "revision": "c2430c196d9ef405a27b898f26ad584e937cc691",
+    "scorer": "artifacts/phase06/score_opened_live_lookup.py"
+  },
+  "qualification": {
+    "absent_periods": {
+      "LMT-2021": "unsupported_absence"
+    },
+    "annual_lookups": {
+      "discovered_group_years": 62,
+      "exact_observations": 12,
+      "incorrect_or_unsupported_numeric": 0,
+      "lookups": 12,
+      "reviewed_group_years": 62,
+      "reviewed_rows": 12,
+      "supported_group_years": 62,
+      "verified_answers": 12
+    }
+  },
+  "replay_environment": {
+    "python": "3.12.14",
+    "uv_lock_sha256": "1f4c0fcf046eb9732f41eea5cd1d09561f2cad528ac355f2393005fa5c8a406c",
+    "zlib": "1.3.2"
+  },
+  "rules_only": {
+    "mode": "--rules",
+    "revision": "c2430c196d9ef405a27b898f26ad584e937cc691",
+    "runner": "artifacts/phase06/live_revenue_lookup.py"
+  }
+}

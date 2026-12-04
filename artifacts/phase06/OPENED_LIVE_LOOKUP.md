@@ -105,6 +105,9 @@ run record with sockets blocked. Use the same scorer for its paired result.
 
 ## Sealed intake
 
+The [freeze manifest](opened-live-lookup/freeze.json) pins both runner modes,
+the opened scorer, the real model and runtime, and the retained records.
+
 Supply a separately pinned runner ZIP with the #85 runner manifest schema.
 Pack the manifest, source metadata, original filings, and questions. Keep
 reviews and expected answers in the separate scorer archive. The runner
