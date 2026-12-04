@@ -110,10 +110,14 @@ def test_standalone_lookup_maps_money_independently_of_share_scale(placement: st
     ("<div>(Shares in millions)</div>", "", "", "scale only for shares"),
     (f"<div>{MIXED_CAPTION}</div>", "<table>", "<table><caption>(In thousands)</caption>",
      "Conflicting monetary declarations"),
+    (f"<div>{MIXED_CAPTION}</div>", "<table>", "<table><caption>euros in millions</caption>",
+     "conflicts with USD currency"),
     (f"<div>{MIXED_CAPTION}</div>", "<table>", "<table><tr><td>Other table</td></tr></table>\n"
      "<h2>Consolidated Statements of Income</h2>\n<table>", "monetary scale"),
     ("", "<tr><td></td><td></td><td></td></tr>",
      f'<tr><th scope="col">{MIXED_CAPTION}</th><td></td><td></td></tr>', "table and column"),
+    ("", "<tr><td></td><td></td><td></td></tr>",
+     f"<tr><th>{MIXED_CAPTION}</th><td>45</td><td>37</td></tr>", "table and column"),
     ("<div>(In millions, except for per share data)</div>", "", "", "visible statement currency"),
     (f"<div>{MIXED_CAPTION}</div>", "iso4217:USD", "iso4217:CAD", "USD inline XBRL unit"),
     (f"<div>{MIXED_CAPTION}</div>", 'scale="6">12', 'scale="3">12', "Inline XBRL scale"),
@@ -130,6 +134,17 @@ def test_standalone_lookup_withholds_amounts_for_invalid_monetary_evidence(
     assert [fact["reporting_period"]["fiscal_year"] for fact in result["observations"]] == expected_years
     assert any(gap in diagnostic["message"] and diagnostic.get("fiscal_year", 2023) == 2023
                for diagnostic in result["diagnostics"])
+
+
+def test_standalone_lookup_does_not_inherit_another_fiscal_columns_caption() -> None:
+    original = standalone_statement("").replace(
+        "<tr><td></td><td></td><td></td></tr>",
+        '<tr><td></td><th scope="col">(Dollars in millions, except per share data)</th><td></td></tr>',
+    )
+    result = run_rules(filing_inventory(original.encode()), SYNTHETIC_SOURCE)
+    assert [fact["reporting_period"]["fiscal_year"] for fact in result["observations"]] == [2023]
+    assert "table and column" in result["diagnostics"][0]["message"]
+    assert result["diagnostics"][0]["fiscal_year"] == 2022
 
 
 @pytest.mark.parametrize(("header", "prefix_row"), [

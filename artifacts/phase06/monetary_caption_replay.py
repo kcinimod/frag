@@ -7,13 +7,28 @@ from pathlib import Path
 import sys
 from zipfile import ZipFile
 
-from expanded_extraction_holdout import json_bytes, write_new
+from expanded_extraction_holdout import json_bytes, value_byte, write_new
 from fresh_live_lookup_evaluation import PUBLIC, RECEIPT, RUNNER, SCORER, check_hash, read_json, read_record, require
 from live_revenue_lookup import run
 from revenue_extraction_fresh_replay import block_sockets
-from score_fresh_live_lookup import evaluate
+from score_fresh_live_lookup import clean, evaluate
 
 TARGETS = {"LYFT": {2022, 2023, 2024}, "UBER": {2022, 2023, 2024}, "WDAY": {2023, 2024, 2025}}
+
+
+def check_citations(original: bytes, case: dict, review: dict) -> None:
+    original_cell = case["lookup"]["original_cell"]
+    locators = original_cell["citation"]["context_locators"]
+    excerpt = original_cell["excerpt"]
+    observation = next(item for item in review["observations"] if item["fiscal_year"] == case["fiscal_year"])
+    required = ("annual_header", "year_header", "unit_header", "currency_symbol", "currency_measure", "inline_fact")
+    require(isinstance(excerpt, str) and all(locators.get(key) for key in required),
+            "The original monetary evidence could not be reopened.")
+    headers = {value_byte(original, locators[key]) for key in ("annual_header", "year_header")}
+    require({header["byte"] for header in observation["header_cells"]} <= headers,
+            "The citation does not reopen the independently reviewed fiscal headers.")
+    require(clean(review["monetary_caption"]) in clean(excerpt) and "iso4217:usd" in excerpt.casefold(),
+            "The citation does not reopen the reviewed caption and USD unit.")
 
 
 def main() -> None:
@@ -46,6 +61,12 @@ def main() -> None:
         cases = run(originals, model)
         with ZipFile(args.custody / RUNNER) as runner, ZipFile(args.custody / SCORER) as scorer:
             after = evaluate(runner, scorer, {"cases": cases})
+            reviews = {review["accession"]: review for review in json.loads(scorer.read("review.json"))["reviews"]}
+            sources = {source["accession"]: source["path"] for source in json.loads(runner.read("manifest.json"))["sources"]}
+            for case_id, result in after["cases"].items():
+                if result["fiscal_year"] in TARGETS.get(result["ticker"], set()) and result["exact_mapping"]:
+                    accession = result["accession"]
+                    check_citations(runner.read(sources[accession]), cases[case_id], reviews[accession])
         historical = before["arms"][arm]
         recovered = set()
         for case_id, result in after["cases"].items():
@@ -57,11 +78,6 @@ def main() -> None:
                         f"{arm}/{case_id} did not recover the independently reviewed mapping.")
                 require(fact["status"] == "provisional" and result["outcome"] == "evidence_gap",
                         f"{arm}/{case_id} promoted a provisional observation.")
-                citation = cases[case_id]["lookup"]["original_cell"]
-                require(isinstance(citation["excerpt"], str)
-                        and all(citation["citation"]["context_locators"].get(key) for key in (
-                            "year_header", "unit_header", "currency_symbol", "currency_measure", "inline_fact",
-                        )), f"{arm}/{case_id} did not reopen the original monetary evidence.")
                 recovered.add((ticker, year))
             if previous["exact_mapping"]:
                 require(result["exact_mapping"], f"{arm}/{case_id} regressed an exact mapping.")

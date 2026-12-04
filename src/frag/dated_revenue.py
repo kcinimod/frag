@@ -100,9 +100,10 @@ SHARE_EXCEPTIONS = re.compile(
     re.I,
 )
 SHARES_ONLY = re.compile(rf"{SHARE_COUNT} in {SHARE_SCALE}|{PER_SHARE} in (?:dollars|{SHARE_SCALE})", re.I)
+NAMED_CURRENCY = r"(?:[a-z.]+ ){0,3}(?:dollars|euros|pounds(?: sterling)?|yen|yuan|francs|rupees|pesos|won|rand)"
+DECLARED_CURRENCY = rf"(?:{NAMED_CURRENCY}|[a-z]{{1,3}}?\$|[€£¥]|[A-Z]{{3}})"
 MONETARY_BASE = re.compile(
-    rf"(?:(?:[a-z.]+ ){{0,3}}dollars|[a-z]{{1,3}}?\$|[A-Z]{{3}}) in {SHARE_SCALE}"
-    rf"|(?:in )?{SHARE_SCALE} of (?:(?:[a-z.]+ ){{0,3}}dollars|[A-Z]{{3}})", re.I,
+    rf"{DECLARED_CURRENCY} in {SHARE_SCALE}|(?:in )?{SHARE_SCALE} of {DECLARED_CURRENCY}", re.I,
 )
 USD_WORDS = re.compile(
     r"(?:(?:U\.?S\.?|United States) )?dollars|USD|US\$|\$", re.I,
@@ -132,16 +133,51 @@ def _share_exception_base(text: str) -> str | None:
     return base if displayed_money_scale(base) is not None or MONETARY_BASE.fullmatch(base) else None
 
 
-def scoped_money_caption(text: str) -> bool:
+def _share_exception_caption(text: str) -> bool:
     return bool(
-        (_share_exception_base(text) is not None and displayed_money_scale(text) is None)
+        _share_exception_base(text) is not None
         or SHARES_ONLY.fullmatch(text.removeprefix("(").removesuffix(")"))
     )
 
 
-def _needs_scoped_money(table: Table, headers: list[list[GridCell]]) -> bool:
-    entries = [table.caption, table.preamble, *table.nearby, *(cell.cell for row in headers for cell in row)]
-    return any(entry is not None and scoped_money_caption(entry.text) for entry in entries)
+def is_monetary_caption(text: str) -> bool:
+    return (_share_exception_caption(text) or displayed_money_scale(text) is not None
+            or MONETARY_BASE.fullmatch(text.strip("()")) is not None)
+
+
+def _amount_row(row: list[GridCell]) -> bool:
+    return any(cell.cell.inline_facts or (
+        not FISCAL_YEAR.fullmatch(cell.cell.text) and _normalize(cell.cell.text, 1) is not None
+    ) for cell in row)
+
+
+def _caption_covers_value(cell: GridCell, label: GridCell, value: GridCell) -> bool:
+    scope = (cell.cell.attrs.get("scope") or "").casefold()
+    stub = cell.columns.start == label.columns.start and cell.columns.stop <= label.columns.stop
+    covers_value = value.columns.start >= cell.columns.start and value.columns.stop <= cell.columns.stop
+    return (stub and not scope) or (covers_value and scope not in {"row", "rowgroup"})
+
+
+def _needs_scoped_money(
+    table: Table, headers: list[list[GridCell]], label: GridCell, revenue_row: list[GridCell],
+) -> bool:
+    external = {entry.position: entry.text for entry in (table.caption, table.preamble, *table.nearby)
+                if entry is not None and is_monetary_caption(entry.text)}
+    in_table = [cell for row in headers for cell in row if is_monetary_caption(cell.cell.text)]
+    captions = [*external.values(), *(cell.cell.text for cell in in_table)]
+    exception = next((text for text in captions if _share_exception_caption(text)), None)
+    if exception is None:
+        return False
+    if (len(captions) > 1 or table.caption is not None
+            or (displayed_money_scale(exception) is None and not SHARE_AND_PER_SHARE_UNITS.fullmatch(exception))):
+        return True
+    if not in_table:
+        return False
+    # Established statement-wide declarations can keep their original period and note verification path.
+    cell = in_table[0]
+    return (any(_amount_row(row) for row in headers[:cell.row])
+            or not all(_caption_covers_value(cell, label, value) for value in revenue_row
+                       if value is not label and _normalize(value.cell.text, 1) is not None))
 
 
 @dataclass(frozen=True)
@@ -639,12 +675,13 @@ def inspect_original_revenue(
             row_number, cell_number = selected_label
             label = rows[row_number - 1][cell_number - 1]
         headers = rows[:label.row - 1]
-        scoped_money = selected_label is not None and repair is None and _needs_scoped_money(table, headers)
+        scoped_money = (selected_label is not None and repair is None
+                        and _needs_scoped_money(table, headers, label, rows[label.row - 1]))
         if scoped_money and selected_label is not None:
             # Use the original-cell path, which requires monetary corroboration before retaining a fact.
             facts = _expanded_annual_facts(
                 document, table, selected_label, source, lines, verify_lettered_notes=verify_lettered_notes,
-                monetary_gaps=diagnostics,
+                scoped_diagnostics=diagnostics,
             )
             return {
                 "parser_version": DATED_COLUMNS_PARSER_VERSION, "evidence_version": SHARED_YEAR_EVIDENCE_VERSION,
@@ -1170,9 +1207,7 @@ def _scoped_statement_scale(
         if (COMPANY_CAPTION.fullmatch(block.text) or STATEMENT_DATE_CAPTION.fullmatch(block.text)
                 or MONTH_DAY_CAPTION.fullmatch(block.text) or EXTERNAL_YEAR_ENDS.fullmatch(block.text)):
             continue
-        if (_share_exception_base(block.text) is None and displayed_money_scale(block.text) is None
-                and MONETARY_BASE.fullmatch(block.text.strip("()")) is None
-                and not SHARES_ONLY.fullmatch(block.text.strip("()"))):
+        if not is_monetary_caption(block.text):
             entries.clear()
             break
         entries[block.position] = (block, block.locator())
@@ -1183,14 +1218,11 @@ def _scoped_statement_scale(
         for cell in row:
             if cell.cell is not table.heading and CAPTION_SECTION.match(cell.cell.text):
                 raise UnsupportedLayout("The monetary declaration belongs to a different statement section.")
-        amounts_started |= any(cell.cell.inline_facts for cell in row)
+        amounts_started |= _amount_row(row)
         if amounts_started:
             continue
         for cell in row:
-            scope = (cell.cell.attrs.get("scope") or "").casefold()
-            stub = cell.columns.start == label.columns.start and cell.columns.stop <= label.columns.stop
-            covers_value = value.columns.start >= cell.columns.start and value.columns.stop <= cell.columns.stop
-            if (stub and not scope) or (covers_value and scope not in {"row", "rowgroup"}):
+            if _caption_covers_value(cell, label, value):
                 entries[cell.cell.position] = (cell.cell, cell.locator(table, original_position=True))
 
     declarations = []
@@ -1266,7 +1298,7 @@ def _expanded_context(
 
 def _expanded_annual_facts(
     document: StatementHTML, table: Table, selection: tuple[int, int], source: dict[str, Any], lines: list[str],
-    *, verify_lettered_notes: bool, monetary_gaps: list[dict[str, Any]] | None = None,
+    *, verify_lettered_notes: bool, scoped_diagnostics: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Reconcile unfamiliar layouts as provisional facts using the original evidence."""
     rows = [row.cells for row in table_grid(table)]
@@ -1351,7 +1383,9 @@ def _expanded_annual_facts(
     current_context, _ = _expanded_context(document, _value_cell(row, label, periods[cover_end]))
     if current_context != focus.attrs.get("contextref"):
         raise UnsupportedLayout("The fiscal year focus does not identify the current revenue period.")
-    scale, unit, declares_dollars = (1, {}, False) if monetary_gaps is not None else _expanded_scale(table, headers)
+    scale, unit, declares_dollars = (
+        (1, {}, False) if scoped_diagnostics is not None else _expanded_scale(table, headers)
+    )
     statement = DatedStatement(
         table, rows, label, annual, scale, unit, date_prefixes=prefixes, original_dated_columns=True,
         fiscal_labels=fiscal_labels, accepts_aggregate_revenues_tag=True, fiscal_year_focus=focus,
@@ -1393,8 +1427,12 @@ def _expanded_annual_facts(
     facts = []
     for index, end in enumerate(ends):
         prior = ends[index - 1] if index else None
+        week_cell = week_cells.get(end)
+        count = DISPLAYED_WEEKS.fullmatch(week_cell.cell.text) if week_cell else None
+        displayed_weeks = int(count[1]) if count else None
+        fact = None
         try:
-            if monetary_gaps is not None:
+            if scoped_diagnostics is not None:
                 physical_value = _value_cell(row, label, periods[end])
                 if physical_value is None:
                     raise UnsupportedLayout("The revenue cell is missing from the displayed fiscal year column.")
@@ -1402,27 +1440,14 @@ def _expanded_annual_facts(
                 statement = replace(statement, scale=scale, unit_header=unit,
                                     currency_declaration=unit if declares_dollars else None)
             fact, value = _visible_fact(statement, periods[end], end, base)
-        except UnsupportedLayout as exc:
-            if monetary_gaps is None:
-                raise
-            monetary_gaps.append({
-                "code": "unsupported_observation", "fiscal_year": fiscal_labels[end], "message": str(exc),
-            })
-            continue
-        if cover:
-            fact["locators"]["cover_registrant"] = cover
-        week_cell = week_cells.get(end)
-        count = DISPLAYED_WEEKS.fullmatch(week_cell.cell.text) if week_cell else None
-        displayed_weeks = int(count[1]) if count else None
-        try:
             _verify_inline(document, statement, value, end, prior, cik, fact, displayed_weeks)
         except UnsupportedLayout as exc:
-            if monetary_gaps is not None:
-                monetary_gaps.append({
+            if scoped_diagnostics is not None:
+                scoped_diagnostics.append({
                     "code": "unsupported_observation", "fiscal_year": fiscal_labels[end], "message": str(exc),
                 })
                 continue
-            if calendar is None:
+            if fact is None or calendar is None:
                 raise
             fact["unresolved_requirements"] = [*requirements, "inline_xbrl_verification"]
             if split_fiscal_dates or explicit_labels:
@@ -1437,6 +1462,8 @@ def _expanded_annual_facts(
             else:
                 fact["reporting_period"]["start"] = start_date.isoformat()
                 fact["locators"]["inline_context"] = context
+        if cover:
+            fact["locators"]["cover_registrant"] = cover
         if issuer is not None and (explicit_labels or "inline_context" in fact["locators"]):
             fact["locators"]["statement_issuer"] = issuer.locator()
             if incorporation:
