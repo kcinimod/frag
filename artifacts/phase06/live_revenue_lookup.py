@@ -31,6 +31,14 @@ REVENUE_ROW_QUESTION = "Which row reports annual consolidated revenue in the pri
 Model = Callable[[str, str, Record], str]
 
 
+def opened_periods(slice_name: str) -> list[tuple[str, int]]:
+    tickers = ("ADSK",) if slice_name == "autodesk" else tuple(CASE_YEARS)
+    periods = [(ticker, year) for ticker in tickers for year in CASE_YEARS[ticker]]
+    if slice_name == "all":
+        periods.append(OPENED_ABSENCE)
+    return periods
+
+
 def run(
     archive_bytes: bytes, model: Model | None, *, opened: str | None = None, verbatim: bool = False,
 ) -> Record:
@@ -40,15 +48,11 @@ def run(
         sources = {source["accession"]: source for source in manifest["sources"]}
         questions = manifest["questions"]
         if opened:
-            tickers = ("ADSK",) if opened == "autodesk" else tuple(CASE_YEARS)
             by_ticker_year = {
                 (sources[question["accession"]]["ticker"], question["fiscal_year"]): question
                 for question in questions
             }
-            periods = [(ticker, year) for ticker in tickers for year in CASE_YEARS[ticker]]
-            if opened == "all":
-                periods.append(OPENED_ABSENCE)
-            questions = [by_ticker_year[period] for period in periods]
+            questions = [by_ticker_year[period] for period in opened_periods(opened)]
         for question in questions:
             filing = sources[question["accession"]]
             original = archive.read(filing["path"])

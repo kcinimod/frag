@@ -12,10 +12,10 @@ from zipfile import ZipFile
 from applicable_note_experiment import BASELINE, load_baseline
 from expanded_extraction_holdout import json_bytes, write_new
 from frag.citations import citation_text
+from frag.lookup import lookup_citation
 from fresh_lookup_holdout import score_lookup_absence
-from live_revenue_lookup import OPENED_ABSENCE
+from live_revenue_lookup import OPENED_ABSENCE, opened_periods
 from opened_note_replay import SHORTLISTS, covered_groups, reviewed_targets, score
-from original_note_replay import CASE_YEARS
 from revenue_extraction_fresh_replay import block_sockets, hashed_bytes
 from reviewed_extraction_pilot import PHASE, RUNNER_SHA, SCORER, SCORER_SHA, Record, sources
 
@@ -31,7 +31,7 @@ def evaluate(run: Record) -> Record:
     slice_name = run["inputs"]["opened"]
     if run["inputs"]["runner_sha256"] != RUNNER_SHA or slice_name not in {"autodesk", "all"}:
         raise ValueError("The score requires the pinned opened inputs.")
-    tickers = ("ADSK",) if slice_name == "autodesk" else tuple(CASE_YEARS)
+    periods = set(opened_periods(slice_name))
     with ZipFile(BytesIO(hashed_bytes(SCORER, SCORER_SHA))) as archive:
         absence_review = json.loads(archive.read("review.json"))
     core, expanded = [decode(hashed_bytes(PHASE / path, digest)) for path, digest in SHORTLISTS.items()]
@@ -41,7 +41,7 @@ def evaluate(run: Record) -> Record:
     cases, absences = {}, {}
     for filing, original, questions in sources():
         ticker = filing["ticker"]
-        if ticker not in tickers:
+        if not any(company == ticker for company, _ in periods):
             continue
         digest = sha256(original).hexdigest()
         if any(entry["original_sha256"] != digest for entry in (
@@ -50,8 +50,7 @@ def evaluate(run: Record) -> Record:
             raise ValueError(f"The frozen reviews reference a different {ticker} original.")
         for question in questions:
             case_id, year = question["case_id"], question["fiscal_year"]
-            absence = slice_name == "all" and (ticker, year) == OPENED_ABSENCE
-            if year not in CASE_YEARS[ticker] and not absence:
+            if (ticker, year) not in periods:
                 continue
             case = run["cases"][case_id]
             lookup = case["lookup"]
@@ -59,7 +58,7 @@ def evaluate(run: Record) -> Record:
                 ticker, year, digest, question["question"],
             ):
                 raise ValueError(f"Run inputs differ for {case_id}.")
-            if absence:
+            if (ticker, year) == OPENED_ABSENCE:
                 reference, = (item for item in absence_review["expected"] if item["case_id"] == case_id)
                 review, = (item for item in absence_review["reviews"] if item["accession"] == filing["accession"])
                 citations = lookup["answer"].get("citations", [])
@@ -75,8 +74,17 @@ def evaluate(run: Record) -> Record:
             if targets.keys() != set(review["applicable_groups"]):
                 raise ValueError(f"The frozen review is incomplete for {case_id}.")
             covered = covered_groups(case["discovered"], targets)
+            fact = lookup["fact"]
+            if fact and lookup["answer"]["status"] == "answered":
+                # The run JSON sorts object keys. Restore the lookup's original
+                # context order before rendering the same locator map.
+                revenue = lookup_citation({"source_id": fact["source_id"], "facts": [fact]}, year, "revenue")
+                citations = [revenue if cite == revenue else cite for cite in lookup["answer"]["citations"]]
+                lookup = lookup | {"answer": lookup["answer"] | {"citations": citations}}
             result = score(lookup, expected[ticker]["lookups"][case_id], targets, covered,
                            case["assessment"], original, digest)
+            if result["citation_excerpts"] != case["citation_excerpts"]:
+                raise ValueError(f"The citations do not reopen to the retained excerpts for {case_id}.")
             search = case["search"]
             historical_row = historical["filings"][ticker]["search_row"]
             prior_result = historical["cases"][case_id]["candidate"]
@@ -88,9 +96,7 @@ def evaluate(run: Record) -> Record:
                 "reviewed_table_opened": table in search["tables_opened"] if search else None,
                 "reviewed_row_selected": search["row"] == historical_row if search else
                 case["selection"] == historical["filings"][ticker]["selection"],
-                "matches_issue100": (all(result[key] == prior_result[key] for key in result
-                                         if key != "citation_excerpts")
-                                     and case["citation_excerpts"] == prior_result["citation_excerpts"]),
+                "matches_issue100": result == prior_result,
                 "selection_stop": case["selection_stop"], **result,
             }
     if run["cases"].keys() != cases.keys() | absences.keys():

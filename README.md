@@ -673,3 +673,24 @@ foreach ($name in 'run.json.gz', 'score.json') {
 ```
 
 [Checkpoint decision and per-case results](artifacts/phase06/FRESH_LOOKUP_HOLDOUT.md)
+
+## Phase 6 live search on opened filings
+
+Run from the repository root in Windows PowerShell with the locked Python
+environment. The live command uses the cached Qwen3 4B Q4_K_M weights and
+Vulkan runtime. The replay reads recorded replies and blocks sockets.
+
+```powershell
+$runner = 'artifacts/phase06/live_revenue_lookup.py'
+$scorer = 'artifacts/phase06/score_opened_live_lookup.py'
+$out = Join-Path build ('opened-live-' + [guid]::NewGuid())
+$retained = 'artifacts/phase06/opened-live-lookup'
+.venv/Scripts/python.exe $runner "$out/live" --opened all
+if ($LASTEXITCODE -ne 0) { throw 'Opened live lookup failed.' }
+.venv/Scripts/python.exe $runner "$out/replay" --opened all --replay "$retained/all-run.json.gz"
+if ($LASTEXITCODE -ne 0) { throw 'Opened live lookup replay failed.' }
+.venv/Scripts/python.exe $scorer "$out/replay/run.json.gz" "$out/replay/score.json.gz"
+if ($LASTEXITCODE -ne 0) { throw 'Opened lookup scoring failed.' }
+```
+
+[Autodesk slice, paired baseline, and qualification results](artifacts/phase06/OPENED_LIVE_LOOKUP.md)

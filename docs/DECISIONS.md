@@ -749,3 +749,14 @@ Inline XBRL amount, and applicable notes. Keep the observation provisional
 until those checks pass, and report the first evidence gap when a check fails.
 [Search results and replay](../artifacts/phase06/UNFAMILIAR_FILING_SEARCH.md) ·
 [Original-cell replay](../artifacts/phase06/ORIGINAL_CELL_CAPTION_SCOPE.md)
+
+### Qualify live annual row search on opened filings (#102)
+
+Resolve the annual lookup before asking Qwen3 4B Q4_K_M to find the
+consolidated revenue row. The original question determines the fiscal
+observation after the row is selected. Require original statement and
+disclosure verification before allowing the standalone answer. The opened
+qualification supports carrying this configuration and the current rules-only
+baseline into a separately scored holdout. Lockheed Martin FY2021 remained
+an evidence gap in both paths.
+[Opened gate, limits, and replay](../artifacts/phase06/OPENED_LIVE_LOOKUP.md)

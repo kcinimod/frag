@@ -1,9 +1,12 @@
 # Project status
 
-Qwen3-4B-Instruct-2507 is the search model for unfamiliar filings. Next,
-hold its table and row nominations fixed and improve verification against
-the original filing, including applicable notes.
-[Decision log](DECISIONS.md#use-qwen3-4b-to-search-unfamiliar-filings)
+Issue #102 used live Qwen3-4B-Instruct-2507 Q4_K_M search to verify all 12
+opened annual lookups and support all 62 reviewed disclosure group-years.
+The run and score replayed byte for byte with sockets blocked. Lockheed
+Martin FY2021 still lacks a complete statement-period inventory. The next
+evaluation needs a separately frozen issuer-disjoint cohort.
+[Opened qualification](../artifacts/phase06/OPENED_LIVE_LOOKUP.md) ·
+[Decision log](DECISIONS.md#qualify-live-annual-row-search-on-opened-filings-102)
 
 On 13 opened filings outside the earlier question-driven search trials,
 Q4_K_M found 9 reviewed rows first and Q8_0 found 8. Both traces replayed

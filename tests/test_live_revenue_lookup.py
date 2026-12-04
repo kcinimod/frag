@@ -48,3 +48,9 @@ def test_opened_cohort_retains_all_issue100_answers_and_disclosures(tmp_path: Pa
         "verified_answers": 12, "incorrect_or_unsupported_numeric": 0,
     }
     assert all(case["matches_issue100"] for case in result["cases"].values())
+    assert result["absent_periods"] == {"LMT-2021": "unsupported_absence"}
+    run = json.loads(gzip.decompress((tmp_path / "all/run.json.gz").read_bytes()))
+    absence = run["cases"]["LMT-2021"]["lookup"]["answer"]
+    assert absence["status"] == "evidence_unavailable"
+    assert absence["reason"] == "unverified"
+    assert "fact" not in absence

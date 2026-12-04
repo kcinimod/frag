@@ -53,6 +53,10 @@ disclosures.
 
 The opened lookup gate passed. A sealed evaluation still needs to measure
 grounded absences on the independently reviewed controls in its own cohort.
+An intake smoke test used the opened Republic Services 10-K and a synthetic
+FY2021 question. The live candidate withheld the number, reopened the
+statement-period citation, and replayed byte for byte through the external
+archive entry point. This question is outside the scored cohort.
 
 ## Run and replay
 
