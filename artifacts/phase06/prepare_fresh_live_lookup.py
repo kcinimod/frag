@@ -7,6 +7,7 @@ from html import unescape
 from pathlib import Path
 import re
 import sys
+from urllib.parse import quote
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from expanded_extraction_holdout import json_bytes
@@ -25,6 +26,8 @@ HISTORY = {
 }
 TAG = re.compile(rb"<(/?)([\w:-]+)\b[^>]*>")
 ATTRIBUTE = re.compile(rb"""([\w:-]+)=["']([^"']*)["']""")
+YEAR_HEADER = re.compile(r"(?:[A-Za-z]+\s+\d{1,2},\s*)?(20\d{2})")
+AMOUNT_CELL = re.compile(r"\(?\s*[+-]?\s*\$?\s*\d[\d,]*(?:\.\d+)?\s*\)?")
 DOMESTIC = frozenset(
     "AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT "
     "NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC".split()
@@ -45,10 +48,6 @@ def visible(payload: bytes) -> str:
     return " ".join(unescape(TAG.sub(b"", payload).decode("utf-8")).replace("\u200b", "").split())
 
 
-def comparable(text: str) -> str:
-    return issuer_key(text)
-
-
 def marker(payload: bytes, start: int, end: int) -> Record:
     require(0 <= start < end <= len(payload), (start, end))
     return {"byte_start": start, "byte_end": end, "sha256": digest(payload[start:end])}
@@ -59,6 +58,10 @@ def cover_date(text: str) -> str:
         return date.fromisoformat(text).isoformat()
     except ValueError:
         return datetime.strptime(text, "%B %d, %Y").date().isoformat()
+
+
+def filing_url(cik: int, accession: str, document: str) -> str:
+    return f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession.replace('-', '')}/{quote(document, safe='')}"
 
 
 class OriginalEvidence(OriginalTables):
@@ -130,6 +133,49 @@ def history() -> tuple[dict[str, list[Record]], dict[str, str]]:
     return inventories, hashes
 
 
+def column_range(row: list[Record], cell: int) -> tuple[int, int]:
+    start = sum(entry["span"] for entry in row[:cell - 1])
+    return start, start + row[cell - 1]["span"]
+
+
+def verify_fiscal_inventory(original: OriginalEvidence, review: Record) -> list[int]:
+    rows = original.tables[review["dom_table"] - 1]["rows"]
+    leading, revenue = rows[:review["dom_row"] - 1], rows[review["dom_row"] - 1]
+    header_rows: list[list[tuple[int, int, int]]] = []
+    for row_index, row in enumerate(leading, 1):
+        labels = [(int(label[1]), row_index, cell_index) for cell_index, cell in enumerate(row, 1)
+                  if (label := YEAR_HEADER.fullmatch(cell_text(cell)))]
+        if len(labels) >= 2:
+            header_rows.append(labels)
+    require(len(header_rows) == 1, "unique original fiscal-year heading row")
+    headers = {year: (r, c) for year, r, c in header_rows[0]}
+    observations = review["observations"]
+    years = [obs["fiscal_year"] for obs in observations]
+    require(len(header_rows[0]) == len(headers) == len(years) == 3 and set(headers) == set(years),
+            "complete original fiscal-year heading inventory")
+    require({obs["dom_cell"] for obs in observations} == {
+        index for index, cell in enumerate(revenue, 1) if AMOUNT_CELL.fullmatch(cell_text(cell))
+    }, "complete original revenue amount inventory")
+    for obs in observations:
+        year = obs["fiscal_year"]
+        row, cell = headers[year]
+        require((row, cell) in {(header["row"], header["cell"]) for header in obs["header_cells"]},
+                (year, "reviewed fiscal header"))
+        amount_start, amount_end = column_range(revenue, obs["dom_cell"])
+        header_start, header_end = column_range(rows[row - 1], cell)
+        require(header_start <= amount_start < amount_end <= header_end,
+                (year, "fiscal header and value column alignment"))
+    return years
+
+
+def verify_monetary_scale(caption: str, scales: list[int]) -> int:
+    matches = [scale for word, scale in (("thousands", 1000), ("millions", 1000000))
+               if re.search(rf"\bin {word}\b|^{word}\b", caption, re.I)]
+    require(len(matches) == 1 and bool(scales) and all(scale == matches[0] for scale in scales),
+            (caption, "statement monetary scale"))
+    return matches[0]
+
+
 def add_statement_evidence(original: OriginalEvidence, choice: Record, review: Record) -> None:
     table = original.tables[choice["table"] - 1]
     rows = table["rows"]
@@ -142,16 +188,12 @@ def add_statement_evidence(original: OriginalEvidence, choice: Record, review: R
     # Align the left edge to a tag so the excerpt always decodes as UTF-8.
     start = original.payload.find(b"<", max(0, first - 5500), first)
     context = marker(original.payload, start, end)
-    context_text = comparable(original.text_at(context))
-    require(comparable(choice["title"]) in context_text, (review["accession"], "statement title"))
+    context_text = issuer_key(original.text_at(context))
+    require(issuer_key(choice["title"]) in context_text, (review["accession"], "statement title"))
     issuer_spans = [context] if "issuer_note_byte" not in choice else original.tagged(choice["issuer_note_byte"])
-    require(any(comparable(choice["statement_issuer"]) in comparable(original.text_at(span))
+    require(any(issuer_key(choice["statement_issuer"]) in issuer_key(original.text_at(span))
                 for span in issuer_spans), (review["accession"], "statement issuer"))
-    require(comparable(choice["monetary_caption"]) in context_text, (review["accession"], "monetary caption"))
-    currency_scales = {"thousands": 1000, "millions": 1000000}
-    caption_scale = next(scale for word, scale in currency_scales.items()
-                         if word in choice["monetary_caption"].lower())
-
+    require(issuer_key(choice["monetary_caption"]) in context_text, (review["accession"], "monetary caption"))
     review["statement_context"] = context
     review["statement_issuer"] = choice["statement_issuer"]
     review["statement_issuer_spans"] = issuer_spans
@@ -168,24 +210,20 @@ def add_statement_evidence(original: OriginalEvidence, choice: Record, review: R
     if "calendar_note" in choice:
         note = choice["calendar_note"]
         spans = original.tagged(note["byte"])
-        require(any(comparable(note["anchor"]) in comparable(original.text_at(span)) for span in spans),
+        require(any(issuer_key(note["anchor"]) in issuer_key(original.text_at(span)) for span in spans),
                 (review["accession"], "fiscal calendar disclosure"))
         review["fiscal_calendar_disclosure"] = {"spans": spans, "reason": note["reason"]}
     review["unresolved_judgments"] = choice.get("unresolved_judgments", [])
     review["fiscal_focus_review"] = choice.get("fiscal_focus_review")
     focus = int(original.text_at(review["fiscal_focus"]))
     observations = review["observations"]
-    years = [obs["fiscal_year"] for obs in observations]
+    verify_monetary_scale(choice["monetary_caption"], [obs["scale"] for obs in observations])
+    years = verify_fiscal_inventory(original, review)
+    review["statement_period_inventory"] = years
     require(years == list(range(years[0], years[0] - 3, -1)), (review["accession"], "year order"))
     require(years[0] == focus or bool(review["fiscal_focus_review"]), (review["accession"], "fiscal focus"))
     require(cover_date(original.text_at(review["period_end"])) == observations[0]["end"],
             (review["accession"], "report end"))
-    observed_cells = {obs["dom_cell"] for obs in observations}
-    concepts = {obs["inline_concept"] for obs in observations}
-    require(observed_cells == {
-        index for index, cell in enumerate(row, 1)
-        if any(attrs.get("name") in concepts for _, attrs in cell["inline"])
-    }, (review["accession"], "complete revenue row"))
     for obs, expected in zip(observations, choice["checked_amounts"], strict=True):
         value_cell = row[obs["dom_cell"] - 1]
         (_, attrs), = value_cell["inline"]
@@ -196,12 +234,9 @@ def add_statement_evidence(original: OriginalEvidence, choice: Record, review: R
         require(b"<xbrldi:" not in original.payload[
             obs["original_reporting_interval"]["byte_start"]:obs["original_reporting_interval"]["byte_end"]
         ].lower(), (review["accession"], "unsegmented context"))
-        require((obs["raw_amount"], obs["scale"]) == (expected, caption_scale),
-                (review["accession"], obs["fiscal_year"], "visible amount and scale"))
+        require(obs["raw_amount"] == expected, (review["accession"], obs["fiscal_year"], "visible amount"))
         for header in obs["header_cells"]:
             header["span"] = original.cell_span(rows[header["row"] - 1][header["cell"] - 1])
-        require(any(str(obs["fiscal_year"]) in header["text"] for header in obs["header_cells"]),
-                (review["accession"], obs["fiscal_year"], "visible fiscal header"))
         if "actual_week_ends" in choice:
             obs["actual_week_end"] = choice["actual_week_ends"][str(obs["fiscal_year"])]
 
@@ -212,14 +247,15 @@ def disclosures(original: OriginalEvidence, choice: Record, years: list[int]) ->
         scope = note.get("years", years)
         require(bool(scope) and set(scope) <= set(years), (note["id"], "disclosure years"))
         spans = original.tagged(note["byte"])
-        for start in note.get("context_bytes", []):
-            spans.extend(original.tagged(start))
-        require(any(comparable(note["anchor"]) in comparable(original.text_at(span)) for span in spans),
+        heading, _ = original.element(note["heading_byte"])
+        require(bool(note["heading"]) and issuer_key(note["heading"]) in issuer_key(original.text_at(heading)[:230]),
+                (note["id"], "disclosure context heading"))
+        require(any(issuer_key(note["anchor"]) in issuer_key(original.text_at(span)) for span in spans),
                 (note["id"], "disclosure text"))
         results.append({
             "id": note["id"], "category": note["category"], "years": scope,
             "judgment": note["judgment"], "reason": note["reason"], "anchor": note["anchor"],
-            "spans": spans,
+            "spans": spans, "heading": note["heading"], "heading_span": heading,
         })
     require(len({entry["id"] for entry in results}) == len(results), "unique disclosure IDs")
     require(any(note["category"] == "recognition" and note["judgment"] == "required"
@@ -235,6 +271,11 @@ def write_member(archive: ZipFile, name: str, data: bytes) -> None:
 
 def archive_hash(path: Path) -> str:
     return digest(path.read_bytes())
+
+
+def verify_entry_allowlist(archive: ZipFile, expected: set[str]) -> None:
+    entries = archive.namelist()
+    require(len(entries) == len(expected) and set(entries) == expected, "archive entry allowlist")
 
 
 def verify_archives(root: Path, receipt: Path) -> Record:
@@ -262,6 +303,16 @@ def validate_members(runner: ZipFile, scorer: ZipFile, prior: dict[str, list[Rec
     require(reference["cohort"] == "held_out", "scorer cohort")
     require(len(sources) == len(reference["reviews"]) == 12, "12 accepted issuers")
     require(len(manifest["questions"]) == len(reference["expected"]) == 40, "40 questions")
+    order = load((PUBLIC / "order.json").read_bytes())
+    planned = [(ticker, f"{cik:010}") for ticker, cik in order["primary"] + order["reserves"]]
+    exclusions = choices["excluded"]
+    require(set(exclusions) <= {ticker for ticker, _ in planned}
+            and all(isinstance(reason, str) and reason.strip() for reason in exclusions.values()),
+            "documented eligibility exclusions")
+    accepted = [(source["ticker"], source["cik"]) for source in sources]
+    require(accepted == [entry for entry in planned if entry[0] not in exclusions][:12]
+            and set(choices["reviewed"]) == {ticker for ticker, _ in accepted},
+            "frozen registrant and decision order")
     expected_runner, expected_scorer = {"manifest.json"}, {"review.json", "selection.json"}
     audited_sources = []
     questions = []
@@ -286,13 +337,7 @@ def validate_members(runner: ZipFile, scorer: ZipFile, prior: dict[str, list[Rec
     require(questions == manifest["questions"] and outcomes == reference["expected"],
             "frozen questions and period inventory")
     for archive, expected in ((runner, expected_runner), (scorer, expected_scorer)):
-        require(len(archive.namelist()) == len(expected) and set(archive.namelist()) == expected,
-                "archive entry allowlist")
-    order = load((PUBLIC / "order.json").read_bytes())
-    planned = [ticker for ticker, _ in order["primary"] + order["reserves"]]
-    accepted = [source["ticker"] for source in sources]
-    require(accepted == [ticker for ticker in planned if ticker not in choices["excluded"]][:12],
-            "frozen decision order")
+        verify_entry_allowlist(archive, expected)
     report = audit_sources(prior, audited_sources)
     qualification_path = PHASE / "opened-live-lookup/freeze.json"
     qualification = load(qualification_path.read_bytes())
@@ -356,7 +401,7 @@ def make_source(ticker: str, cik: int, payload: bytes, submissions: bytes) -> Re
     return {
         "ticker": ticker, "cik": cik_text, "issuer": metadata["name"], "accession": accession,
         "form": "10-K", "filing_date": filed, "report_end": end,
-        "source_url": f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession.replace('-', '')}/{document}",
+        "source_url": filing_url(cik, accession, document),
         "path": f"{accession}/original.htm",
         "file_sha256": {"original.htm": digest(payload), "submissions.json": digest(submissions)},
     }
@@ -375,8 +420,8 @@ def make_review(source: Record, payload: bytes, facts: bytes, choice: Record) ->
     original = OriginalEvidence(payload)
     review = review_filing(original, choice | {"layout": [choice["calendar"]]}, load(facts), source["accession"])
     add_statement_evidence(original, choice, review)
-    require(comparable(original.text_at(review["registrant"])) in {
-        comparable(source["issuer"]), *(comparable(name) for name in choice["family_names"]),
+    require(issuer_key(original.text_at(review["registrant"])) in {
+        issuer_key(source["issuer"]), *(issuer_key(name) for name in choice["family_names"]),
     },
             (source["accession"], "original cover registrant"))
     require(original.text_at(review["document_type"]) == "10-K"
@@ -390,7 +435,7 @@ def make_review(source: Record, payload: bytes, facts: bytes, choice: Record) ->
 
 
 def cases(source: Record, review: Record, absence: bool) -> tuple[list[Record], list[Record]]:
-    inventory = [obs["fiscal_year"] for obs in review["observations"]]
+    inventory = review["statement_period_inventory"]
     questions, expected = [], []
     for year in inventory + ([min(inventory) - 1] if absence else []):
         case = {"case_id": f"{source['ticker']}-{year}", "accession": source["accession"], "fiscal_year": year}

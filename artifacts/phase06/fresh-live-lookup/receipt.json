@@ -1,7 +1,7 @@
 {
   "archives": {
     "runner/inputs.zip": "6af22827d4425e0e8aad7233ff155c5ec282232f7aa275336a39a7c68ca3ba80",
-    "scorer/expected.zip": "baa31076abfb215822a20258d90339dbad09af78e1d914e20f9bc775619cb943"
+    "scorer/expected.zip": "55ba5cda389f70b63f7749fba6b1736ca524aeef88f336fcfefa6f26f481613c"
   },
   "audit": {
     "absent_period_questions": 4,
@@ -79,7 +79,7 @@
       "recognition": 12,
       "scope": 12
     },
-    "unresolved_judgments": 1
+    "unresolved_judgments": 2
   },
   "issue": 103,
   "order_sha256": "3a4d9cc655fd83b79244ecc9ae9503bc38e153340e01980575c8ee507a4fa24d",

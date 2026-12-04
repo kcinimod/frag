@@ -18,10 +18,10 @@ comparison found zero ticker or source-hash overlaps with the four
 The cohort spans four calendar-year, six fixed noncalendar, and two
 52/53-week reporters. The reference requires 115 disclosure group-years
 across revenue recognition, consolidation, disaggregation, acquisitions,
-held-for-sale treatment, and gross-versus-net presentation. It records
-one unresolved judgment about the line items affected by a comparative
-reclassification. The reference uses the displayed consolidated totals
-and records the earlier corroborating rounded values.
+held-for-sale treatment, and gross-versus-net presentation. The
+review records two unresolved judgments about the line items affected
+by comparative reclassifications. The reference uses the displayed
+consolidated totals for those periods.
 
 ## Review and custody
 
@@ -63,3 +63,30 @@ The command blocks sockets, checks both ZIP hashes against the
 committed receipt, enforces the runner entry allowlist, reopens the
 reference from the preserved originals and Company Facts, and
 recomputes the disjointness and coverage audit.
+
+## Custodian rebuild
+
+The original collection command uses the frozen issuer order and caches
+the SEC responses. Set `$env:FRAG_SEC_USER_AGENT` to the custodian's
+organization and monitored email address before downloading. The
+independent review decisions are available as `selection.json` in
+the scorer archive. Keep a local copy under scorer custody when
+rebuilding. It records the accepted registrants, original table, row
+and cell positions, checked amounts, the disclosure and heading
+anchors, and the exclusion log.
+
+```powershell
+$downloads = 'build/issue103-custody/downloads'
+$selection = 'build/issue103-custody/selection.json'
+$rebuilt = "build/issue103-custody/reseal-$([guid]::NewGuid().ToString('N'))"
+$receipt = Get-Content artifacts/phase06/fresh-live-lookup/receipt.json -Raw | ConvertFrom-Json
+.venv/Scripts/python.exe artifacts/phase06/fetch_fresh_live_lookup.py $downloads --user-agent $env:FRAG_SEC_USER_AGENT --include-reserves
+if ($LASTEXITCODE -ne 0) { throw 'SEC collection failed.' }
+.venv/Scripts/python.exe artifacts/phase06/prepare_fresh_live_lookup.py seal $downloads $selection $rebuilt --selection-revision $receipt.selection_revision
+if ($LASTEXITCODE -ne 0) { throw 'Cohort sealing failed.' }
+.venv/Scripts/python.exe artifacts/phase06/prepare_fresh_live_lookup.py verify $rebuilt
+if ($LASTEXITCODE -ne 0) { throw 'The rebuilt cohort differs from the published seals.' }
+```
+
+Use the preserved downloads for a byte-for-byte rebuild. SEC
+submissions and Company Facts are live records and may gain new entries.

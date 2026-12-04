@@ -4,8 +4,8 @@ import argparse
 from pathlib import Path
 import subprocess
 import time
-from urllib.parse import quote
 
+from prepare_fresh_live_lookup import filing_url
 from prepare_fresh_verification import first_filing
 from verify_expanded_extraction import PHASE, load
 
@@ -41,7 +41,7 @@ def collect(destination: Path, agent: str, include_reserves: bool) -> None:
             fetch(f"https://data.sec.gov/submissions/CIK{cik:010}.json",
                   folder / "submissions.json", agent)
             _, accession, document, end = first_filing(load((folder / "submissions.json").read_bytes()))
-            fetch(f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession.replace('-', '')}/{quote(document)}",
+            fetch(filing_url(cik, accession, document),
                   folder / "original.htm", agent)
             fetch(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010}.json",
                   folder / "companyfacts.json", agent)
@@ -57,7 +57,10 @@ def collect(destination: Path, agent: str, include_reserves: bool) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
-    parser.add_argument("--user-agent", required=True)
+    parser.add_argument("--user-agent", required=True, help="Organization and monitored email contact for SEC requests.")
     parser.add_argument("--include-reserves", action="store_true")
     args = parser.parse_args()
+    words = args.user_agent.split()
+    if len(words) < 2 or "@" not in words[-1].strip("@"):
+        parser.error("--user-agent must include an organization and monitored email contact")
     collect(args.destination, args.user_agent, args.include_reserves)
