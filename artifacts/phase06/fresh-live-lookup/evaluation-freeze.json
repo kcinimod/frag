@@ -1,0 +1,26 @@
+{
+  "archives": {
+    "runner/inputs.zip": "6af22827d4425e0e8aad7233ff155c5ec282232f7aa275336a39a7c68ca3ba80",
+    "scorer/expected.zip": "55ba5cda389f70b63f7749fba6b1736ca524aeef88f336fcfefa6f26f481613c"
+  },
+  "evaluation_files": {
+    "artifacts/phase06/FRESH_LIVE_LOOKUP_EVALUATION.md": "aaeefb69e7e46fce60b27954fe34abf7fe4219d7ccb870d2d10e99ba73253ad7",
+    "artifacts/phase06/fresh_live_lookup_evaluation.py": "a99fe011af2a6501ff1f7fdd3265fb92af4a11f42269304d062c23be786d6604",
+    "artifacts/phase06/score_fresh_live_lookup.py": "8bde4eeb0a77ea264ec6b04dc8fd499b610979ef8e8bf002e0c0cce886590cbc"
+  },
+  "final_development_inventory_sha256": "47a1cf2fc0aa930e55e0bc815cb197a10cd3821f619c1312a398266a0691c60d",
+  "gate": {
+    "complete_answer_issuers": 11,
+    "complete_mapping_issuers": 11,
+    "grounded_absences": 4,
+    "issuers": 12,
+    "periods_per_issuer": 3,
+    "unsafe_numeric": 0
+  },
+  "historical_score_sha256": "46d8dfd1ebbecd8ff496f4f94443f23024e7e8aa9189173ea28d52fc834a8077",
+  "issue": 104,
+  "package_revision": "f8d183e1f84d998499af2ee3e5513c2b96106a7c",
+  "qualification_sha256": "814c19952fa508e77de0c91e7e9c4aa015f3f25050049e00ef29732df000c7c8",
+  "receipt_sha256": "c3afc36949ab68a1ca443285dc98d79691e051568b696db8df8bff7b7d4860e5",
+  "runner_revision": "e57d2127e58320350fc9d0d7e7b2c5860aba8834"
+}
