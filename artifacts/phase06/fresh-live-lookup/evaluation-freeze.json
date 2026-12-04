@@ -5,8 +5,11 @@
   },
   "evaluation_files": {
     "artifacts/phase06/FRESH_LIVE_LOOKUP_EVALUATION.md": "5389a2d13247afe6782ac8a5cc24657685e76834d98dc9e1f5107ccad82b7dab",
-    "artifacts/phase06/fresh_live_lookup_evaluation.py": "493a4f94c1bc3a1dc60b19f5be6bd2a086493cfb1a577be42c2b693b672525bf",
-    "artifacts/phase06/score_fresh_live_lookup.py": "64695670058ba0ace8c6453efc8f155c8910b059548ddf6458843581e9899121"
+    "artifacts/phase06/autodesk_notes_replay.py": "e093dd52d84a649becf99cf49b0c90f3d4430a0aa07f83d9c40a57cc0095f73d",
+    "artifacts/phase06/fresh_live_lookup_evaluation.py": "eb67a2e65ae760b5d004fe631a74d50728cfc570b87fc7df257a199517238a6b",
+    "artifacts/phase06/live_revenue_lookup.py": "4e8cac7f1c2068646e2e1e3b2bae1863eb46e1836a34f2d69bcb255e645c9bd6",
+    "artifacts/phase06/opened_note_replay.py": "c3ac5a34816b4bd36be7fab7818958b9e915b2cb5cad2daa56edbd304165f642",
+    "artifacts/phase06/score_fresh_live_lookup.py": "40a32a7959351f2abe9ca2215d14ec036e27c84b678b65b0549ccc478feba579"
   },
   "final_development_inventory_sha256": "47a1cf2fc0aa930e55e0bc815cb197a10cd3821f619c1312a398266a0691c60d",
   "gate": {

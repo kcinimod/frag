@@ -6,9 +6,10 @@ import json
 from zipfile import ZipFile
 
 from expanded_extraction_holdout import exact_match, numeric_match, value_byte
-from frag.citations import citation_text, statement_period_citation
+from frag.citations import statement_period_citation
 from frag.lookup import lookup_citation
 from fresh_lookup_holdout import score_lookup_absence
+from live_revenue_lookup import reopen_citation
 from prepare_fresh_live_lookup import visible
 from reviewed_extraction_pilot import Record
 
@@ -99,7 +100,7 @@ def reopen(original: bytes, digest: str, case: Record, fact: Record | None) -> t
         require(key not in citations, f"Duplicate citation {key}")
         # JSON serialization sorts context keys. Restore rendering order from the lookup.
         citations[key] = generated[key] if generated.get(key) == citation else citation
-    excerpts = {key: citation_text(original, digest, cite) for key, cite in citations.items()}
+    excerpts = {key: reopen_citation(original, digest, cite) for key, cite in citations.items()}
     require(excerpts == case["citation_excerpts"], "Retained citations differ from the original")
     return citations, excerpts
 
@@ -129,7 +130,8 @@ def score_case(original: bytes, digest: str, case: Record, question: Record, ref
         revenue = citations.get("revenue", {})
         trace = [{"operation": "lookup", "fact_id": fact["fact_id"],
                   "currency": fact["currency"], "normalized_amount": fact["normalized_amount"]}] if fact else []
-        excerpt = clean(excerpts.get("revenue", ""))
+        revenue_excerpt = excerpts.get("revenue", "")
+        excerpt = clean(revenue_excerpt) if isinstance(revenue_excerpt, str) else ""
         context = revenue.get("context_locators", {})
         cited_headers = {value_byte(original, context[key]) for key in ("annual_header", "date_prefix", "year_header")
                          if context.get(key)}
@@ -144,7 +146,8 @@ def score_case(original: bytes, digest: str, case: Record, question: Record, ref
         if not expected or not numeric_match(answer["fact"], expected):
             outcome = "incorrect_numeric"
         elif (exact and verified and answer["fact"] == fact and answer["trace"] == trace
-              and complete_revenue and all(note["supported"] and note["cited"] for note in notes.values())
+              and complete_revenue and all(isinstance(text, str) for text in excerpts.values())
+              and all(note["supported"] and note["cited"] for note in notes.values())
               and all(note["locator"] in [cite["locator"] for cite in citations.values()]
                       for note in fact["applicable_notes"])):
             outcome = "supported_answer"
@@ -152,7 +155,9 @@ def score_case(original: bytes, digest: str, case: Record, question: Record, ref
             outcome = "unsupported_numeric"
     elif answer.get("reason") == "absent":
         outcome = score_lookup_absence(
-            original, {"answer": answer, "excerpts": {key: {"text": text} for key, text in excerpts.items()}},
+            original, {"answer": answer, "excerpts": {
+                key: {"text": text} for key, text in excerpts.items() if isinstance(text, str)
+            }},
             question, {"statement_periods": case["statement_periods"] or {}}, reference,
         )
     else:

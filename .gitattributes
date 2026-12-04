@@ -52,3 +52,6 @@ artifacts/phase06/opened-live-lookup/freeze.json -text diff
 artifacts/phase06/fresh_live_lookup_evaluation.py -text diff
 artifacts/phase06/score_fresh_live_lookup.py -text diff
 artifacts/phase06/FRESH_LIVE_LOOKUP_EVALUATION.md -text diff
+artifacts/phase06/autodesk_notes_replay.py -text diff
+artifacts/phase06/live_revenue_lookup.py -text diff
+artifacts/phase06/opened_note_replay.py -text diff

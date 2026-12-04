@@ -18,6 +18,7 @@ from frag.lookup import resolve_request
 from frag.revenue_selection import (
     Selection, extract_selection, filing_inventory, run_rules, selection_stop,
 )
+from frag.store import SourceError
 from opened_note_replay import evaluate
 from original_note_replay import CASE_YEARS, discover
 from question_driven_search import NUMBERED_ROW, live_run, search
@@ -47,10 +48,19 @@ def deterministic_lookup_record(lookup: Record) -> Record:
     ]}
 
 
+def reopen_citation(original: bytes, digest: str, citation: Record) -> str | Record:
+    """Retain an original-evidence failure as part of a sealed lookup record."""
+    try:
+        return citation_text(original, digest, citation)
+    except SourceError as error:
+        return {"source_error": str(error)}
+
+
 def run(
     archive_bytes: bytes, model: Model | None, *, opened: str | None = None, verbatim: bool = False,
 ) -> Record:
     cases: Record = {}
+    render_citation = citation_text if opened else reopen_citation
     with ZipFile(BytesIO(archive_bytes)) as archive:
         manifest = json.loads(archive.read("manifest.json"))
         sources = {source["accession"]: source for source in manifest["sources"]}
@@ -78,7 +88,7 @@ def run(
             nomination, disclosures, assessment = None, [], {"decisions": [], "gaps": []}
             if model is None:
                 selection = run_rules(inventory, source, include_statement_periods=True)
-                lookups = standalone_lookups(original, source, selection, [question])
+                lookups = standalone_lookups(original, source, selection, [question], render_citation=render_citation)
             else:
                 nomination = search(
                     inventory, question["question"] if verbatim else REVENUE_ROW_QUESTION,
@@ -100,11 +110,12 @@ def run(
                 if selection["observations"]:
                     lookups, decisions = evaluate(
                         inventory, original, source, selection, [question],
-                        list(candidate_sites(inventory)), available=disclosures,
+                        list(candidate_sites(inventory)), available=disclosures, render_citation=render_citation,
                     )
                     assessment = decisions.get(year, assessment)
                 else:
-                    lookups = standalone_lookups(original, source, selection, [question])
+                    lookups = standalone_lookups(original, source, selection, [question],
+                                                 render_citation=render_citation)
             lookup = deterministic_lookup_record(lookups[case_id])
             cases[case_id] = {
                 "ticker": filing["ticker"], "original_sha256": inventory.original_sha256, "fiscal_year": year,
@@ -112,7 +123,7 @@ def run(
                 "diagnostics": selection["diagnostics"], "statement_periods": selection.get("statement_periods"),
                 "discovered": disclosures, "assessment": assessment, "lookup": lookup,
                 "citation_excerpts": {
-                    citation["id"]: citation_text(original, inventory.original_sha256, citation)
+                    citation["id"]: render_citation(original, inventory.original_sha256, citation)
                     for citation in lookup["answer"].get("citations", [])
                 },
             }

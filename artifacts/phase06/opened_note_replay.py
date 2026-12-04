@@ -98,9 +98,10 @@ def score(
 def evaluate(
     inventory: FilingInventory, original: bytes, source: Record, selection: Record,
     questions: list[Record], records: list[Record], *, available: list[Record] | None = None,
+    render_citation: Callable[[bytes, str, Record], str | Record] = citation_text,
 ) -> tuple[Record, dict[int, Record]]:
     assessed, decisions = assess(inventory, selection, records if available is None else available, records)
-    return standalone_lookups(original, source, assessed, questions), decisions
+    return standalone_lookups(original, source, assessed, questions, render_citation=render_citation), decisions
 
 
 def supported_controls(discover: Discover | None = None) -> Record:

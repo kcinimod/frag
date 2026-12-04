@@ -82,7 +82,7 @@ def preflight(custody: Path, env: dict[str, str], freeze: dict, *, live: bool) -
                freeze["final_development_inventory_sha256"])
     paths = git("ls-tree", "-r", "--name-only", freeze["runner_revision"],
                 "artifacts/phase04", "artifacts/phase05", "artifacts/phase06").decode().splitlines()
-    scripts = [name for name in paths if name.endswith(".py")]
+    scripts = [name for name in paths if name.endswith(".py") and name not in freeze["evaluation_files"]]
     require(not git("diff", "--name-only", freeze["runner_revision"], "--", *scripts),
             "A frozen runner or scorer dependency has changed.")
     worker([str(Path(__file__)), "--check-config", *(["--live"] if live else [])], env)

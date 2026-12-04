@@ -1,6 +1,7 @@
 """Replay the three Autodesk lookups and the saved #86 selection proposals offline."""
 
 import argparse
+from collections.abc import Callable
 import gzip
 from hashlib import sha256
 from io import BytesIO
@@ -106,7 +107,10 @@ def disclosure_inventory(inventory: FilingInventory) -> Record:
     }
 
 
-def standalone_lookups(original: bytes, source: Record, selection: Record, questions: list[Record]) -> Record:
+def standalone_lookups(
+    original: bytes, source: Record, selection: Record, questions: list[Record], *,
+    render_citation: Callable[[bytes, str, Record], str | Record] = citation_text,
+) -> Record:
     evidence = {
         "facts": selection["observations"],
         **{key: selection[key] for key in (
@@ -128,7 +132,8 @@ def standalone_lookups(original: bytes, source: Record, selection: Record, quest
         citation = revenue_cell_citation(fact, "revenue", include_inline_concept=True) if fact else None
         outcomes[question["case_id"]] = {
             "question": question["question"], "fact": fact, "answer": answer, "planner_requests": requests,
-            "original_cell": {"citation": citation, "excerpt": citation_text(original, source["source_hash"], citation)}
+            "original_cell": {"citation": citation, "excerpt": render_citation(
+                original, source["source_hash"], citation)}
             if citation else None,
         }
     return outcomes
