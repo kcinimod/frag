@@ -8,13 +8,15 @@ import re
 from disclosure_recovery_candidates import (
     ACQUISITION, ASSET_TERMS, CONSOLIDATION, ELIMINATIONS, HEDGE_ROW, RECOGNITION_BASIS, SCOPE,
 )
+from frag.income_html import UnsupportedLayout, table_grid
 from opened_note_applicability import (
     CONTEXT_END, EXPLICIT_MEMBER, HEDGE_RECLASSIFICATION, MONTH_DAY, TOTAL, YEAR,
     block_span, filing_date, month_day, original_columns_agree, preceding_match,
 )
 
-AMOUNT = re.compile(r"\(?-?\d[\d,]*(?:\.\d+)?\)?")
+AMOUNT = re.compile(r"(?:-?\d[\d,]*(?:\.\d+)?|\(\d[\d,]*(?:\.\d+)?\))")
 ANNUAL_END = re.compile(rf"(?:for the )?years? ended ({MONTH_DAY})(?:, ({YEAR}))?", re.I)
+DIMENSION_START = re.compile(r"<(?:[\w.-]+:)?(explicitmember|typedmember|scenario)\b", re.I)
 HEDGE_DIMENSIONS = {
     ("us-gaap:ReclassificationOutOfAccumulatedOtherComprehensiveIncomeAxis",
      "us-gaap:ReclassificationOutOfAccumulatedOtherComprehensiveIncomeMember"),
@@ -25,54 +27,74 @@ HEDGE_DIMENSIONS = {
 def annual_values(passage, end):
     if passage.table is None:
         return None, None
-    rows = [[cell for cell in row if cell.text] for row in passage.table.rows]
+    try:
+        grid = table_grid(passage.table)
+    except UnsupportedLayout:
+        return None, None
+    rows = [[slot for slot in row.cells if slot.cell.text] for row in grid]
     rows = [row for row in rows if row]
-    annual = [(index, cell, match) for index, row in enumerate(rows[:3]) for cell in row
-              if (match := ANNUAL_END.fullmatch(cell.text.rstrip(",")))]
+    annual = [(index, slot, match) for index, row in enumerate(rows[:3]) for slot in row
+              if (match := ANNUAL_END.fullmatch(slot.cell.text.rstrip(",")))]
     if not annual or len({index for index, _, _ in annual}) != 1:
         return None, None
     index = annual[0][0]
     if any(match[1].casefold() != month_day(end).casefold() for _, _, match in annual):
         return None, None
-    grouped = all(match[2] for _, _, match in annual)
-    if grouped:
-        years = [int(match[2]) for _, _, match in annual]
-        labels = [cell.text.casefold() for cell in rows[index + 1][1:]] if index + 1 < len(rows) else []
-        size = len(labels) // len(years)
-        group = labels[:size]
-        if not group or group.count("total") != 1 or labels != group * len(years):
+    columns = []
+    if all(match[2] for _, _, match in annual):
+        if index + 1 >= len(rows):
             return None, None
-        width = len(labels)
-        column = size * years.index(end.year) + group.index("total") if end.year in years else None
-    else:
-        year_rows = [[int(cell.text) for cell in row if re.fullmatch(YEAR, cell.text)]
-                     for row in rows[index:index + 3]]
+        totals = [slot for slot in rows[index + 1] if slot.cell.text.casefold() == "total"]
+        if len(totals) != len(annual):
+            return None, None
+        for _, heading, match in annual:
+            matches = [slot for slot in totals if within(slot.columns, heading.columns)]
+            if len(matches) != 1:
+                return None, None
+            columns.append((int(match[2]), matches[0].columns))
+    elif len(annual) == 1 and not annual[0][2][2]:
+        year_rows = [[slot for slot in row if re.fullmatch(YEAR, slot.cell.text)]
+                     for row in rows[index + 1:index + 3]]
         year_rows = [row for row in year_rows if row]
         if len(year_rows) != 1:
             return None, None
-        years = year_rows[0]
-        width = len(years)
-        column = years.index(end.year) if end.year in years else None
+        heading = annual[0][1]
+        if any(not within(slot.columns, heading.columns) for slot in year_rows[0]):
+            return None, None
+        columns = [(int(slot.cell.text), slot.columns) for slot in year_rows[0]]
+    years = [year for year, _ in columns]
+    if not years:
+        return None, None
     if len(years) != len(set(years)):
         return None, None
-    if column is None:
+    if end.year not in years:
         return "inapplicable", None
 
     candidates = []
     for row in rows[index + 1:]:
-        label = row[0].text
+        label = row[0].cell.text
         if passage.topic == "hedge":
             relevant = HEDGE_ROW.search(label) and (
                 "into product sales" in label.casefold()
-                or any(cell.text.casefold() in {"revenue", "revenues", "net revenue"} for cell in row[1:])
+                or any(slot.cell.text.casefold() in {"revenue", "revenues", "net revenue"} for slot in row[1:])
             )
         else:
             relevant = TOTAL.fullmatch(label)
         if relevant:
-            candidates.append([cell for cell in row[1:] if AMOUNT.fullmatch(cell.text)])
-    if len(candidates) != 1 or len(candidates[0]) != width:
+            candidates.append([slot for slot in row[1:] if AMOUNT.fullmatch(slot.cell.text)])
+    if len(candidates) != 1:
         return None, None
-    return "supported", candidates[0][column]
+    matched = {}
+    for year, bounds in columns:
+        values = [slot.cell for slot in candidates[0] if within(slot.columns, bounds)]
+        if len(values) != 1:
+            return None, None
+        matched[year] = values[0]
+    return "supported", matched[end.year]
+
+
+def within(inner, outer):
+    return outer.start <= inner.start < inner.stop <= outer.stop
 
 
 def consolidated_hedge(cell, fact, inventory):
@@ -97,7 +119,7 @@ def consolidated_hedge(cell, fact, inventory):
     context = "\n".join(fragments)
     members = EXPLICIT_MEMBER.findall(context)
     return (len(members) == len(HEDGE_DIMENSIONS) and set(members) == HEDGE_DIMENSIONS
-            and not re.search(r"<(?:xbrldi:typedmember|xbrli:scenario)\b", context, re.I))
+            and DIMENSION_START.findall(context.casefold()) == ["explicitmember"] * len(members))
 
 
 def table_judgment(passage, fact, inventory, end, context):
@@ -112,8 +134,8 @@ def table_judgment(passage, fact, inventory, end, context):
         return "unresolved", "The revenue hedge row needs original consolidated scope, issuer, interval, and monetary context.", context
     if not original_columns_agree([amount], fact, inventory, revenue=True, aggregate_segments=False):
         return "unresolved", "The note total needs the statement issuer, exact period, scope, concept, and units.", context
-    if amount.inline_facts[0].attrs.get("sign") == "-" or Decimal(amount.text.replace(",", "")) != Decimal(
-        fact["raw_amount"].replace(",", "")
+    if (amount.text.startswith("(") or amount.inline_facts[0].attrs.get("sign") == "-"
+            or Decimal(amount.text.replace(",", "")) != Decimal(fact["raw_amount"].replace(",", ""))
     ):
         return "unresolved", "The original note total conflicts with the mapped consolidated revenue.", context
     return "supported", "The original annual note total reconciles to consolidated revenue.", context

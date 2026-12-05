@@ -739,3 +739,18 @@ if ($LASTEXITCODE -ne 0) { throw 'Hershey disclosure replay failed' }
 ```
 
 [Paired results, original citations, and controls](artifacts/phase06/hershey-note-recovery/README.md)
+
+## Phase 6 opened-cohort disclosure recovery
+
+Run from the repository root with the same Windows environment and archives
+as the applicable-note gap trace. The command replays both variants across
+all 40 questions and checks all four experiment outputs byte for byte.
+
+```powershell
+$out = Join-Path build ('disclosure-recovery-' + [guid]::NewGuid())
+$record = 'artifacts/phase06/disclosure-recovery'
+.venv/Scripts/python.exe scripts/replay_disclosure_recovery.py $out --compare $record
+if ($LASTEXITCODE -ne 0) { throw 'Disclosure recovery replay failed' }
+```
+
+[Case outcomes, reopened evidence, and controls](artifacts/phase06/disclosure-recovery/README.md)

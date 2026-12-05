@@ -11,8 +11,8 @@ from zipfile import ZipFile
 
 from trace_applicable_notes import CUSTODY, MEASUREMENT, PUBLISHED_REVISION, RECEIPT
 from whole_filing_measurement import (
-    FREEZE, PHASE, ROOT, RUNNER, SCORER, check_hash, digest, file_inputs, git,
-    preflight, read_json, read_record, require, save, worker,
+    FREEZE, PHASE, ROOT, RUNNER, SCORER, baseline_case, check_hash, digest, file_inputs, git,
+    preflight, read_json, read_record, require, run_filing, save, worker,
 )
 
 TARGETS = frozenset({"GILD-2022", "GILD-2023", "GILD-2024", "HSY-2024", "ISRG-2022", "ISRG-2023",
@@ -22,6 +22,12 @@ ARMS = ("preservation", "discovery", "applicability")
 RECORDS = ("discovery", "applicability", "controls", "score")
 NEGATIVES = {"missing": "missing_geography", "conflicting": "conflicting_amount",
              "out_of_period": "only_other_period", "wrong_scope": "wrong_scope"}
+TABLE_GAPS = {
+    "conflicting_amount": "conflicts with the mapped consolidated revenue",
+    "wrong_scope": "exact period, scope, concept, and units",
+    "out_of_period": "covers other years",
+    "misaligned_columns": "unique annual amount",
+}
 
 
 @contextmanager
@@ -36,28 +42,29 @@ def broader_variant(harness, applicability, *, withhold_topic=None):
     last_inventory = None
     nominees = []
 
-    def discover(inventory, selection):
+    def nominees_for(inventory):
         nonlocal last_inventory, nominees
-        previous = baseline_discover(inventory, selection)
         if last_inventory is not inventory:
-            nominees = discover_nominees(inventory, previous)
+            nominees = discover_nominees(inventory)
             last_inventory = inventory
+        return nominees
+
+    def discover(inventory, selection):
+        previous = baseline_discover(inventory, selection)
+        candidates = nominees_for(inventory)
         unchanged = [record for record in previous if not any(
             record["topic"] == item.record["topic"] and record["locator"] == item.record["locator"]
-            for item in nominees
+            for item in candidates
         )]
-        return [*unchanged, *(reopen_nominee(inventory, item) for item in nominees
+        return [*unchanged, *(reopen_nominee(inventory, item) for item in candidates
                               if item.record["topic"] != withhold_topic)]
 
     def required(inventory):
-        records = list(baseline_required(inventory))
-        if inventory is last_inventory:
-            records.extend(item.record for item in nominees)
-        return records
+        return [*baseline_required(inventory), *(item.record for item in nominees_for(inventory))]
 
     def judgment(passage, fact, inventory, passages):
-        nominee = next((item for item in nominees if item.record["locator"] == passage.locator
-                        and item.record["topic"] == passage.topic), None) if inventory is last_inventory else None
+        nominee = next((item for item in nominees_for(inventory) if item.record["locator"] == passage.locator
+                        and item.record["topic"] == passage.topic), None)
         fallback = baseline_judgment(passage, fact, inventory, passages)
         if fallback[0] != "unresolved" and nominee is None:
             return fallback
@@ -68,11 +75,38 @@ def broader_variant(harness, applicability, *, withhold_topic=None):
         yield
 
 
+def verify_statement(previous, candidate):
+    from replay_hershey_notes import FIXED_FIELDS, MAPPING_FIELDS
+
+    for key in FIXED_FIELDS:
+        require(previous[key] == candidate[key], f"Statement selection changed at {key}.")
+    before, after = (case["lookup"] for case in (previous, candidate))
+    require(before["original_cell"] == after["original_cell"], "The original statement cell changed.")
+    require(bool(before["fact"]) == bool(after["fact"]), "The mapped observation changed availability.")
+    if before["fact"]:
+        for key in MAPPING_FIELDS:
+            require(before["fact"].get(key) == after["fact"].get(key), f"Annual mapping changed at {key}.")
+
+
+def lookup_with_fixed_nomination(harness, source, original, question, retained):
+    from replay_hershey_notes import verify_fixed
+
+    def no_model(*_args):
+        raise ValueError("Synthetic disclosure controls use the unchanged original statement nomination.")
+
+    with (broader_variant(harness, applicability=True),
+          patch.object(harness, "search", return_value=retained["search"])):
+        case = baseline_case(source, original, question, no_model)
+    verify_fixed(retained, case)
+    return case
+
+
 def run_candidates(runner_path, output):
     import live_revenue_lookup as live
     import original_note_replay
-    from hershey_note_controls import run_controls
-    from replay_hershey_notes import TARGETS as PILOT_TARGETS, lookup_variant
+    from disclosure_recovery_controls import annual_table_edits
+    from hershey_note_controls import edit_at, run_controls
+    from replay_hershey_notes import TARGETS as PILOT_TARGETS, disclosure_variant, lookup_variant
     from live_revenue_lookup import deterministic_lookup_record
 
     freeze = read_json(FREEZE)
@@ -82,31 +116,39 @@ def run_candidates(runner_path, output):
     controls = {}
     with ZipFile(runner_path) as runner:
         for source, original, questions in file_inputs(runner):
-            selected = [q for q in questions if q["case_id"] in TARGETS or q["case_id"] in PILOT_TARGETS]
-            if not selected:
-                continue
             accession = source["accession"]
             path = output / "baseline" / f"{accession}.json.gz"
             check_hash(path, receipt["canonical_sha256"][f"baseline/{path.name}"])
             retained = read_record(path)
             for arm in arms:
-                with broader_variant(live, applicability=arm == "applicability"):
-                    record = lookup_variant(source, original, selected, retained, freeze,
-                                            applicability=True, acquisition=True)
-                require(record["calls"] == {key: retained["calls"][key] for key in record["cases"]},
-                        "A model request or reply changed.")
+                with (broader_variant(live, applicability=arm == "applicability"),
+                      disclosure_variant(live, applicability=True, acquisition=True)):
+                    record, _ = run_filing("baseline", source, original, questions, retained, None, freeze)
+                require(record["calls"] == retained["calls"], "A model request or reply changed.")
+                for key, case in record["cases"].items():
+                    verify_statement(retained["cases"][key], case)
                 arms[arm][accession] = record
             previous, candidate = (arms[arm][accession]["cases"] for arm in arms)
             require(all(previous[key]["discovered"] == case["discovered"] for key, case in candidate.items()),
                     "The applicability variant changed discovery.")
-            if any(q["case_id"] in PILOT_TARGETS for q in selected):
+            if any(q["case_id"] in PILOT_TARGETS for q in questions):
                 with broader_variant(live, applicability=True):
                     pilot_controls = run_controls(source, original, questions, retained, freeze)
                 controls.update({key: pilot_controls[value] for key, value in NEGATIVES.items()})
-            if any(q["case_id"] == "KLAC-2025" for q in selected):
-                latest = [q for q in selected if q["case_id"] == "KLAC-2025"]
+            if any(q["case_id"] == "KLAC-2025" for q in questions):
+                latest = [q for q in questions if q["case_id"] == "KLAC-2025"]
                 with broader_variant(live, applicability=True, withhold_topic="hedge"):
                     controls["missing_annual_hedge"] = lookup_variant(source, original, latest, retained, freeze)
+            if annual_case := [q for q in questions if q["case_id"] == "GILD-2024"]:
+                question, = annual_case
+                key = question["case_id"]
+                for kind, edit in annual_table_edits(original, question["fiscal_year"]).items():
+                    synthetic = edit_at(original, edit)
+                    files = source["file_sha256"] | {"original.htm": sha256(synthetic).hexdigest()}
+                    case = lookup_with_fixed_nomination(live, source | {"file_sha256": files}, synthetic,
+                                                       question, retained["cases"][key])
+                    controls[f"annual_table_{kind}"] = {"cases": {key: case}, "synthetic_edit": edit,
+                                                        "search": "retained_original_nomination"}
     for arm, records in arms.items():
         save(output / f"{arm}.json.gz", records)
 
@@ -119,7 +161,9 @@ def run_candidates(runner_path, output):
 
 
 def score_controls(originals, controls):
+    from expanded_extraction_holdout import value_byte
     from hershey_note_controls import edit_at
+    from live_revenue_lookup import deterministic_lookup_record
     from score_fresh_live_lookup import reopen
 
     result = {}
@@ -142,13 +186,18 @@ def score_controls(originals, controls):
             require(any(v["topic"] == "hedge" and v["status"] == "unresolved"
                         and v["reason"].startswith("Restore the shortlisted") for v in verdicts),
                     "The original annual hedge must remain required after its passage is withheld.")
+        if kind.startswith("annual_table_"):
+            reason = TABLE_GAPS[kind.removeprefix("annual_table_")]
+            require(any(v["topic"] == "revenue_breakdown" and v["status"] == "unresolved" and reason in v["reason"]
+                        and value_byte(opened, v["locator"]["start"]) <= edit["offset"]
+                        < edit["offset"] + len(edit["new"])
+                        <= value_byte(opened, v["locator"]["end_exclusive"]) for v in verdicts),
+                    f"The synthetic control did not reach its intended annual table check for {kind}.")
         result[kind] = {"fact_status": fact["status"], "answer_status": answer["status"],
                         "original_sha256": original_hash, "applicability": case["assessment"],
                         "reopened_citations": excerpts}
     positives = controls["positive_lookups"]
     saved = read_record(PHASE / "original-note-replay.json.gz")
-    from live_revenue_lookup import deterministic_lookup_record
-
     for report in (positives, saved):
         for case in report["cases"].values():
             candidate = case["candidate"]
@@ -164,7 +213,7 @@ def score(custody, output):
     from frag.revenue_selection import filing_inventory
     from score_disclosure_recovery import score_lookup
     from score_fresh_live_lookup import summarize
-    from score_whole_filing_measurement import decision
+    from score_whole_filing_measurement import decision, measured_case
 
     freeze, receipt = read_json(FREEZE), read_json(RECEIPT)
     for member in (RUNNER, SCORER):
@@ -185,8 +234,6 @@ def score(custody, output):
         reviews = {filing["accession"]: filing for filing in review["reviews"]}
         for source, original, questions in file_inputs(runner):
             accession = source["accession"]
-            if accession not in ledgers["discovery"]:
-                continue
             if source["ticker"] in control_sources:
                 control_originals[source["ticker"]] = original
             inventory = filing_inventory(original)
@@ -195,6 +242,10 @@ def score(custody, output):
             for question in questions:
                 key = question["case_id"]
                 if key not in TARGETS and key not in pilot:
+                    for arm in ARMS[1:]:
+                        case = ledgers[arm][accession]["cases"][key]
+                        cases[arm][key] = measured_case(original, inventory.original_sha256, case, expected[key],
+                                                        reviews[accession], None, None)
                     continue
                 for arm in ARMS:
                     case = (pilot.get(key, baseline[key]) if arm == "preservation"

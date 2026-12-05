@@ -127,7 +127,7 @@ def table_nominees(inventory, blocks, headings):
         yield Nominee(record | {"topic": topic, "context": context}, "annual_table")
 
 
-def discover_nominees(inventory, existing):
+def discover_nominees(inventory):
     blocks = [block for block in inventory.document.blocks if block.end is not None]
     headings = [*note_titles(blocks), (len(blocks), None, "")]
     nominees = [*acquisition_nominees(blocks, headings),
@@ -135,11 +135,7 @@ def discover_nominees(inventory, existing):
     policies = list(policy_nominees(blocks, headings))
     if nominees or any(item.layout == "hedging_policy" for item in policies):
         nominees.extend(policies)
-    # The frozen lookup already has policy nominees in several filings. Keep
-    # their original checks and add a policy passage only when it fills a gap.
-    policy_topics = {record["topic"] for record in existing} & {"consolidation", "recognition"}
-    return sorted((item for item in nominees if item.layout not in policy_topics),
-                  key=lambda item: location_sort_key(item.record))
+    return sorted(nominees, key=lambda item: location_sort_key(item.record))
 
 
 def reopen_nominee(inventory, nominee):
