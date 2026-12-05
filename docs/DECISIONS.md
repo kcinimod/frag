@@ -1,5 +1,13 @@
 # Decision log
 
+## Hold the whole-filing scan cohort in custody (#109)
+
+Freeze issuer order and review eligibility before collection. Preserve
+the reviewed reference and Company Facts in the scorer archive. Hold the
+runner originals and questions until both arms and the scorer are frozen.
+Recheck disjointness against the final development inventory before release.
+[Cohort seals and offline verification](../artifacts/phase06/whole-filing-cohort/README.md)
+
 ## Keep whole-filing annual revenue discovery experimental (#108)
 
 Use the opened whole-filing ledger to distinguish coverage from discovery

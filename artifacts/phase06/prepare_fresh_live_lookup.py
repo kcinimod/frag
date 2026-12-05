@@ -1,8 +1,9 @@
-"""Build and check the #103 seals from independent custody inputs."""
+"""Build and check independent annual revenue cohort seals."""
 
 import argparse
 from collections import Counter
 from datetime import date, datetime
+import gzip
 from html import unescape
 from pathlib import Path
 import re
@@ -16,6 +17,7 @@ from verify_expanded_extraction import PHASE, Record, digest, identity, issuer_k
 
 
 PUBLIC = PHASE / "fresh-live-lookup"
+WHOLE_FILING = PHASE / "whole-filing-cohort"
 HISTORY = {
     "earlier": ("expanded-extraction/prior-inventory.json", ("originals",)),
     "issue65_development": ("fresh-verification/prior-inventory.json", ("development",)),
@@ -57,7 +59,7 @@ def cover_date(text: str) -> str:
     try:
         return date.fromisoformat(text).isoformat()
     except ValueError:
-        return datetime.strptime(text, "%B %d, %Y").date().isoformat()
+        return datetime.strptime(re.sub(r",\s*", ", ", text), "%B %d, %Y").date().isoformat()
 
 
 def filing_url(cik: int, accession: str, document: str) -> str:
@@ -133,36 +135,113 @@ def history() -> tuple[dict[str, list[Record]], dict[str, str]]:
     return inventories, hashes
 
 
-def column_range(row: list[Record], cell: int) -> tuple[int, int]:
-    start = sum(entry["span"] for entry in row[:cell - 1])
-    return start, start + row[cell - 1]["span"]
+def whole_filing_history() -> tuple[dict[str, list[Record]], dict[str, str]]:
+    inventories, hashes = history()
+
+    def record(path: str) -> Record:
+        payload = (PHASE / path).read_bytes()
+        hashes[path] = digest(payload)
+        return load(payload)
+
+    opened = record("opened-live-lookup/freeze.json")["opened_originals"]
+    from_issue85 = {source["ticker"]: source for source in inventories["issue85"]}
+    inventories["issue102"] = [from_issue85[ticker] for ticker in opened]
+
+    def original_hash(source: Record) -> str:
+        return source["file_sha256"]["original.htm"]
+
+    require(all(original_hash(from_issue85[ticker]) == sha for ticker, sha in opened.items()),
+            "issue102 opened identities")
+
+    directory = "fresh-live-lookup"
+    receipt = record(f"{directory}/receipt.json")
+    freeze = record(f"{directory}/evaluation-freeze.json")
+    measurement = record(f"{directory}/measurement/hashes.json")
+    require(freeze["receipt_sha256"] == hashes[f"{directory}/receipt.json"]
+            and measurement["freeze_sha256"] == hashes[f"{directory}/evaluation-freeze.json"]
+            and receipt["archives"] == freeze["archives"] == measurement["archives"],
+            "issue103 and issue104 custody provenance")
+    custody = PHASE / directory / "custody"
+    for name, sha in receipt["archives"].items():
+        require(archive_hash(custody / name) == sha, ("prior custody seal", name))
+    with ZipFile(custody / "runner/inputs.zip") as runner, ZipFile(custody / "scorer/expected.zip") as scorer:
+        sources = load(runner.read("manifest.json"))["sources"]
+        choices = load(scorer.read("selection.json"))["reviewed"]
+        inventories["issue103_issue104"] = [
+            source | family_metadata(
+                load(runner.read(f"{source['accession']}/submissions.json")), choices[source["ticker"]],
+            )
+            for source in sources
+        ]
+    require({(source["ticker"], source["accession"], original_hash(source)) for source in sources} == {
+        (source["ticker"], source["accession"], source["sha256"]) for source in measurement["originals"]
+    } and len(sources) == len(measurement["originals"]) == 12, "issue104 measured identities")
+
+    opened_sources = from_issue85 | {source["ticker"]: source for source in inventories["issue103_issue104"]}
+    qualification = []
+    for ticker in ("ADSK", "LYFT", "NKE", "UBER", "WDAY"):
+        path = f"whole-filing-lookup/{ticker}.json.gz"
+        payload = (PHASE / path).read_bytes()
+        hashes[path] = digest(payload)
+        source = opened_sources[ticker]
+        require(load(gzip.decompress(payload))["original_sha256"] == original_hash(source),
+                ("issue108 original identity", ticker))
+        qualification.append(source)
+    inventories["issue108"] = qualification
+    return inventories, hashes
+
+
+def statement_columns(rows: list[list[Record]]) -> dict[tuple[int, int], tuple[int, int]]:
+    """Map physical cell coordinates to columns, accounting for spanning cells."""
+    spans_until: dict[int, int] = {}
+    columns = {}
+    for row_index, row in enumerate(rows, 1):
+        col = 0
+        for cell_index, cell in enumerate(row, 1):
+            while spans_until.get(col, 0) >= row_index:
+                col += 1
+            end = col + cell["span"]
+            for covered in range(col, end):
+                require(spans_until.get(covered, 0) < row_index, "overlapping statement cells")
+                spans_until[covered] = row_index + cell["rowspan"] - 1
+            columns[row_index, cell_index] = (col, end)
+            col = end
+    return columns
 
 
 def verify_fiscal_inventory(original: OriginalEvidence, review: Record) -> list[int]:
     rows = original.tables[review["dom_table"] - 1]["rows"]
     leading, revenue = rows[:review["dom_row"] - 1], rows[review["dom_row"] - 1]
-    header_rows: list[list[tuple[int, int, int]]] = []
+    observations = review["observations"]
+    years = [obs["fiscal_year"] for obs in observations]
+    year_by_end = {obs.get("end"): obs["fiscal_year"] for obs in observations}
+    header_rows: list[list[tuple[str, int, int]]] = []
     for row_index, row in enumerate(leading, 1):
-        labels = [(int(label[1]), row_index, cell_index) for cell_index, cell in enumerate(row, 1)
+        labels = [(label[0], row_index, cell_index) for cell_index, cell in enumerate(row, 1)
                   if (label := YEAR_HEADER.fullmatch(cell_text(cell)))]
         if len(labels) >= 2:
             header_rows.append(labels)
     require(len(header_rows) == 1, "unique original fiscal-year heading row")
-    headers = {year: (r, c) for year, r, c in header_rows[0]}
-    observations = review["observations"]
-    years = [obs["fiscal_year"] for obs in observations]
+    labels = header_rows[0]
+    dates = [len(label) > 4 for label, _, _ in labels]
+    require(all(dates) or not any(dates), "consistent fiscal header format")
+    headers = {
+        year_by_end.get(cover_date(label), -1) if all(dates) else int(label): (row, cell)
+        for label, row, cell in labels
+    }
     require(len(header_rows[0]) == len(headers) == len(years) == 3 and set(headers) == set(years),
             "complete original fiscal-year heading inventory")
     require({obs["dom_cell"] for obs in observations} == {
         index for index, cell in enumerate(revenue, 1) if AMOUNT_CELL.fullmatch(cell_text(cell))
     }, "complete original revenue amount inventory")
+    columns = statement_columns(rows[:review["dom_row"]])
     for obs in observations:
         year = obs["fiscal_year"]
         row, cell = headers[year]
         require((row, cell) in {(header["row"], header["cell"]) for header in obs["header_cells"]},
                 (year, "reviewed fiscal header"))
-        amount_start, amount_end = column_range(revenue, obs["dom_cell"])
-        header_start, header_end = column_range(rows[row - 1], cell)
+        amount_start, amount_end = columns[review["dom_row"], obs["dom_cell"]]
+        header_start, header_end = columns[row, cell]
         require(header_start <= amount_start < amount_end <= header_end,
                 (year, "fiscal header and value column alignment"))
     return years
@@ -198,6 +277,23 @@ def add_statement_evidence(original: OriginalEvidence, choice: Record, review: R
     review["statement_issuer"] = choice["statement_issuer"]
     review["statement_issuer_spans"] = issuer_spans
     review["monetary_caption"] = choice["monetary_caption"]
+    if "monetary_caption_byte" in choice:
+        position = choice["monetary_caption_byte"]
+        caption, _ = original.element(position)
+        require(context["byte_start"] <= position < caption["byte_end"] <= end
+                and issuer_key(original.text_at(caption)) == issuer_key(choice["monetary_caption"]),
+                (review["accession"], "original monetary caption span"))
+        review["monetary_caption_span"] = caption
+        caption_cells = [original.byte_at(cell["position"]) for header in rows[:choice["row"] - 1]
+                         for cell in header]
+        if position in caption_cells:
+            review["caption_layout"] = "inside statement table"
+        else:
+            # Check that the reviewed preamble follows the previous table and
+            # precedes the statement's first cell.
+            previous_table = original.payload.lower().rfind(b"</table>", 0, first)
+            require(previous_table < position < first, (review["accession"], "owned preamble caption"))
+            review["caption_layout"] = "outside statement table"
     review["registrant"] = original.fact("EntityRegistrantName")
     review["fiscal_focus"] = original.fact("DocumentFiscalYearFocus")
     review["period_end"] = original.fact("DocumentPeriodEndDate")
@@ -220,6 +316,11 @@ def add_statement_evidence(original: OriginalEvidence, choice: Record, review: R
     verify_monetary_scale(choice["monetary_caption"], [obs["scale"] for obs in observations])
     years = verify_fiscal_inventory(original, review)
     review["statement_period_inventory"] = years
+    if "monetary_caption_span" in review:
+        texts = [header["text"] for obs in observations for header in obs["header_cells"]]
+        review["fiscal_header_layout"] = ("printed dates" if any(
+            len(text) > 4 and YEAR_HEADER.fullmatch(text) for text in texts
+        ) else "printed year labels")
     require(years == list(range(years[0], years[0] - 3, -1)), (review["accession"], "year order"))
     require(years[0] == focus or bool(review["fiscal_focus_review"]), (review["accession"], "fiscal focus"))
     require(cover_date(original.text_at(review["period_end"])) == observations[0]["end"],
@@ -278,22 +379,28 @@ def verify_entry_allowlist(archive: ZipFile, expected: set[str]) -> None:
     require(len(entries) == len(expected) and set(entries) == expected, "archive entry allowlist")
 
 
-def verify_archives(root: Path, receipt: Path) -> Record:
+def protocol_path(public: Path) -> Path:
+    return PHASE / "FRESH_LIVE_LOOKUP_PROTOCOL.md" if public == PUBLIC else public / "PROTOCOL.md"
+
+
+def verify_archives(root: Path, receipt: Path, public: Path = PUBLIC) -> Record:
     published = load(receipt.read_bytes())
+    require(set(published["archives"]) == {"runner/inputs.zip", "scorer/expected.zip"}, "archive paths")
+    require(published["issue"] == (109 if public == WHOLE_FILING else 103), "cohort issue")
     for path, expected in published["archives"].items():
         require(archive_hash(root / path) == expected, path)
-    prior, histories = history()
+    prior, histories = whole_filing_history() if public == WHOLE_FILING else history()
     require(published["prior_inventory_sha256"] == histories, "historical inventory hashes")
-    require(published["order_sha256"] == archive_hash(PUBLIC / "order.json"), "frozen selection order")
-    require(published["protocol_sha256"] == archive_hash(PHASE / "FRESH_LIVE_LOOKUP_PROTOCOL.md"),
+    require(published["order_sha256"] == archive_hash(public / "order.json"), "frozen selection order")
+    require(published["protocol_sha256"] == archive_hash(protocol_path(public)),
             "frozen selection protocol")
     with ZipFile(root / "runner/inputs.zip") as runner, ZipFile(root / "scorer/expected.zip") as scorer:
-        regenerated = validate_members(runner, scorer, prior)
+        regenerated = validate_members(runner, scorer, prior, public)
     require(regenerated == published["audit"], "independent audit")
     return published
 
 
-def validate_members(runner: ZipFile, scorer: ZipFile, prior: dict[str, list[Record]]) -> Record:
+def validate_members(runner: ZipFile, scorer: ZipFile, prior: dict[str, list[Record]], public: Path = PUBLIC) -> Record:
     manifest = load(runner.read("manifest.json"))
     reference = load(scorer.read("review.json"))
     choices = load(scorer.read("selection.json"))
@@ -303,7 +410,7 @@ def validate_members(runner: ZipFile, scorer: ZipFile, prior: dict[str, list[Rec
     require(reference["cohort"] == "held_out", "scorer cohort")
     require(len(sources) == len(reference["reviews"]) == 12, "12 accepted issuers")
     require(len(manifest["questions"]) == len(reference["expected"]) == 40, "40 questions")
-    order = load((PUBLIC / "order.json").read_bytes())
+    order = load((public / "order.json").read_bytes())
     planned = [(ticker, f"{cik:010}") for ticker, cik in order["primary"] + order["reserves"]]
     exclusions = choices["excluded"]
     require(set(exclusions) <= {ticker for ticker, _ in planned}
@@ -339,16 +446,16 @@ def validate_members(runner: ZipFile, scorer: ZipFile, prior: dict[str, list[Rec
     for archive, expected in ((runner, expected_runner), (scorer, expected_scorer)):
         verify_entry_allowlist(archive, expected)
     report = audit_sources(prior, audited_sources)
-    qualification_path = PHASE / "opened-live-lookup/freeze.json"
-    qualification = load(qualification_path.read_bytes())
-    opened = qualification["opened_originals"]
-    opened_overlaps = {source["ticker"] for source in sources} & opened.keys()
-    opened_hash_overlaps = {source["file_sha256"]["original.htm"] for source in sources} & set(opened.values())
-    require(not (opened_overlaps or opened_hash_overlaps), "issue102 opened originals")
-    report["issue102_opened"] = {
-        "prior_originals": len(opened), "ticker": len(opened_overlaps),
-        "original_sha256": len(opened_hash_overlaps), "inventory_sha256": archive_hash(qualification_path),
-    }
+    if public == PUBLIC:
+        qualification_path = PHASE / "opened-live-lookup/freeze.json"
+        opened = load(qualification_path.read_bytes())["opened_originals"]
+        opened_overlaps = {source["ticker"] for source in sources} & opened.keys()
+        opened_hash_overlaps = {source["file_sha256"]["original.htm"] for source in sources} & set(opened.values())
+        require(not (opened_overlaps or opened_hash_overlaps), "issue102 opened originals")
+        report["issue102_opened"] = {
+            "prior_originals": len(opened), "ticker": len(opened_overlaps),
+            "original_sha256": len(opened_hash_overlaps), "inventory_sha256": archive_hash(qualification_path),
+        }
     reviews = reference["reviews"]
     calendars = Counter(review["fiscal_calendar"] for review in reviews)
     required = Counter(note["category"] for review in reviews for note in review["disclosures"]
@@ -357,7 +464,7 @@ def validate_members(runner: ZipFile, scorer: ZipFile, prior: dict[str, list[Rec
             "fiscal calendar coverage")
     require("recognition" in required and bool(required.keys() - {"recognition", "scope", "disaggregation"}),
             "material reporting-basis coverage")
-    return {
+    audit = {
         "disjointness": report,
         "issuer_families": len(sources),
         "present_period_questions": sum(case["expected"] == "present" for case in reference["expected"]),
@@ -371,6 +478,17 @@ def validate_members(runner: ZipFile, scorer: ZipFile, prior: dict[str, list[Rec
         "unresolved_judgments": sum(len(review["unresolved_judgments"]) for review in reviews),
         "exclusions": choices["excluded"],
     }
+    if public == WHOLE_FILING:
+        captions = Counter(review["caption_layout"] for review in reviews)
+        headers = Counter(review["fiscal_header_layout"] for review in reviews)
+        require(set(captions) == {"inside statement table", "outside statement table"}
+                and set(headers) == {"printed dates", "printed year labels"}, "statement layout coverage")
+        require(all(any(note["category"] == "scope" and note["judgment"] == "required"
+                        and note["years"] == review["statement_period_inventory"]
+                        for note in review["disclosures"]) for review in reviews), "reviewed consolidation scope")
+        audit["statement_layouts"] = {"monetary_caption": dict(captions), "fiscal_header": dict(headers)}
+        audit["eligibility_exclusions"] = len(audit.pop("exclusions"))
+    return audit
 
 
 def audit_sources(prior: dict[str, list[Record]], sources: list[Record]) -> Record:
@@ -380,6 +498,8 @@ def audit_sources(prior: dict[str, list[Record]], sources: list[Record]) -> Reco
         seen: dict[str, set[str]] = {key: set() for key in identities[0]}
         overlaps = dict.fromkeys(seen, 0)
         for entry in entries:
+            if entry.get("issuer"):
+                entry = entry | {"issuer_names": [*entry.get("issuer_names", ()), entry["issuer"]]}
             for key, values in identity(entry).items():
                 seen[key].update(values)
         for candidate in identities:
@@ -447,14 +567,15 @@ def cases(source: Record, review: Record, absence: bool) -> tuple[list[Record], 
     return questions, expected
 
 
-def seal(downloads: Path, selection: Path, root: Path, revision: str) -> Record:
+def seal(downloads: Path, selection: Path, root: Path, revision: str, public: Path = PUBLIC) -> Record:
     choices = load(selection.read_bytes())
-    order = load((PUBLIC / "order.json").read_bytes())
+    order = load((public / "order.json").read_bytes())
     sources: list[Record] = []
     reviews: list[Record] = []
     questions: list[Record] = []
     expected: list[Record] = []
-    prior, hashes = history()
+    whole_filing = public == WHOLE_FILING
+    prior, hashes = whole_filing_history() if whole_filing else history()
     (root / "runner").mkdir(parents=True)
     (root / "scorer").mkdir()
     with ZipFile(root / "runner/inputs.zip", "x") as runner, ZipFile(root / "scorer/expected.zip", "x") as scorer:
@@ -488,12 +609,14 @@ def seal(downloads: Path, selection: Path, root: Path, revision: str) -> Record:
         write_member(scorer, "selection.json", json_bytes(choices))
     archive_paths = ("runner/inputs.zip", "scorer/expected.zip")
     with ZipFile(root / archive_paths[0]) as runner, ZipFile(root / archive_paths[1]) as scorer:
-        audit = validate_members(runner, scorer, prior)
+        audit = validate_members(runner, scorer, prior, public)
     receipt = {
-        "issue": 103, "selection_revision": revision, "qualification": "issue102",
-        "release": "held pending the #104 scorer and acceptance freeze",
-        "order_sha256": archive_hash(PUBLIC / "order.json"),
-        "protocol_sha256": archive_hash(PHASE / "FRESH_LIVE_LOOKUP_PROTOCOL.md"),
+        "issue": 109 if whole_filing else 103, "selection_revision": revision,
+        "qualification": "issue108" if whole_filing else "issue102",
+        "release": ("held pending qualification and the freeze of both arms and the scorer"
+                    if whole_filing else "held pending the #104 scorer and acceptance freeze"),
+        "order_sha256": archive_hash(public / "order.json"),
+        "protocol_sha256": archive_hash(protocol_path(public)),
         "prior_inventory_sha256": hashes,
         "archives": {name: archive_hash(root / name) for name in archive_paths},
         "audit": audit,
@@ -504,6 +627,7 @@ def seal(downloads: Path, selection: Path, root: Path, revision: str) -> Record:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--whole-filing", action="store_true", help="Use the #109 freeze and historical audit.")
     subcommands = parser.add_subparsers(dest="command", required=True)
     prepare = subcommands.add_parser("seal")
     prepare.add_argument("downloads", type=Path)
@@ -512,13 +636,14 @@ def main() -> None:
     prepare.add_argument("--selection-revision", required=True)
     verify = subcommands.add_parser("verify")
     verify.add_argument("root", type=Path)
-    verify.add_argument("--receipt", type=Path, default=PUBLIC / "receipt.json")
+    verify.add_argument("--receipt", type=Path)
     args = parser.parse_args()
+    public = WHOLE_FILING if args.whole_filing else PUBLIC
+    sys.addaudithook(block_sockets)
     if args.command == "seal":
-        receipt = seal(args.downloads, args.selection, args.root, args.selection_revision)
+        receipt = seal(args.downloads, args.selection, args.root, args.selection_revision, public)
     else:
-        sys.addaudithook(block_sockets)
-        receipt = verify_archives(args.root, args.receipt)
+        receipt = verify_archives(args.root, args.receipt or public / "receipt.json", public)
     sys.stdout.buffer.write(json_bytes(receipt))
 
 

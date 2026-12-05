@@ -53,6 +53,7 @@ class OriginalTables(HTMLParser):
             table["rows"].append([])
         elif tag in {"td", "th"} and table["rows"]:
             cell = {"text": [], "inline": [], "span": int(attributes.get("colspan") or 1),
+                    "rowspan": int(attributes.get("rowspan") or 1),
                     "position": self.position()}
             table["rows"][-1].append(cell)
             table["cell"] = cell

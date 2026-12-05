@@ -59,6 +59,35 @@ else:
     assert completed.returncode == 0, completed.stderr
 
 
+def test_review_maps_dated_headers_to_the_disclosed_fiscal_years() -> None:
+    check = """
+from prepare_fresh_live_lookup import OriginalEvidence, verify_fiscal_inventory
+
+source = b'''<table>
+<tr><td rowspan="2"></td><td colspan="3">Year ended</td></tr>
+<tr><td>February 1,2025</td><td>February 3, 2024</td><td>January 28, 2023</td></tr>
+<tr><td>Revenue</td><td>9</td><td>7</td><td>5</td></tr>
+</table>'''
+observations = [
+    {"fiscal_year": year, "end": end, "dom_cell": cell, "header_cells": [{"row": 2, "cell": cell - 1}]}
+    for year, end, cell in [(2024, "2025-02-01", 2), (2023, "2024-02-03", 3), (2022, "2023-01-28", 4)]
+]
+review = {"dom_table": 1, "dom_row": 3, "observations": observations}
+assert verify_fiscal_inventory(OriginalEvidence(source), review) == [2024, 2023, 2022]
+
+try:
+    verify_fiscal_inventory(OriginalEvidence(source.replace(b'February 3', b'February 2')), review)
+except ValueError:
+    pass
+else:
+    raise AssertionError("Accepted a printed date that disagreed with the reporting interval.")
+"""
+    completed = subprocess.run(
+        [sys.executable, "-c", check], cwd=PHASE, capture_output=True, text=True,
+    )
+    assert completed.returncode == 0, completed.stderr
+
+
 def test_runner_archive_rejects_duplicate_members_and_scorer_material() -> None:
     check = """
 from io import BytesIO

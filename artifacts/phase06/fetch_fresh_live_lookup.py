@@ -30,8 +30,8 @@ def fetch(url: str, destination: Path, agent: str) -> None:
     raise ValueError(f"Failed after three attempts: {url}")
 
 
-def collect(destination: Path, agent: str, include_reserves: bool) -> None:
-    order = load(ORDER.read_bytes())
+def collect(destination: Path, agent: str, include_reserves: bool, order_path: Path = ORDER) -> None:
+    order = load(order_path.read_bytes())
     entries = order["primary"] + (order["reserves"] if include_reserves else [])
     log = []
     for ticker, cik in entries:
@@ -59,8 +59,9 @@ if __name__ == "__main__":
     parser.add_argument("destination", type=Path)
     parser.add_argument("--user-agent", required=True, help="Organization and monitored email contact for SEC requests.")
     parser.add_argument("--include-reserves", action="store_true")
+    parser.add_argument("--order", type=Path, default=ORDER)
     args = parser.parse_args()
     words = args.user_agent.split()
     if len(words) < 2 or "@" not in words[-1].strip("@"):
         parser.error("--user-agent must include an organization and monitored email contact")
-    collect(args.destination, args.user_agent, args.include_reserves)
+    collect(args.destination, args.user_agent, args.include_reserves, args.order)

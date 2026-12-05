@@ -1,5 +1,12 @@
 # Project status
 
+Issue #109 sealed the whole-filing scan cohort with 12 new issuer families,
+36 present-period questions, and four independently verified absence
+controls. The audit found zero overlaps across the recorded development
+and evaluation inventories, including #103, #104, and #108. Both
+archives remain in local custody pending qualification and freeze.
+[Cohort seals and offline verification](../artifacts/phase06/whole-filing-cohort/README.md)
+
 Issue #108 completed the opened whole-filing revenue lookup qualification.
 All 383 model chunks completed. The scan preserved all nine #106 mappings
 and grounded Nike FY2022's absence. Autodesk FY2025 mapped exactly but lost
