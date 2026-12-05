@@ -1,5 +1,12 @@
 # Project status
 
+Issue #110 completed the sealed whole-filing measurement and replay. The
+scan completed all 726 chunks and mapped 21 of 36 present periods exactly.
+Question-driven search mapped 24 and grounded one absence. The scan lost
+that absence and added no mappings or answers. All 25 canonical files
+reproduced with sockets blocked.
+[Paired results and PowerShell replay](../artifacts/phase06/whole-filing-measurement/README.md)
+
 Issue #111 restored the verified Autodesk FY2025 lookup at USD 6.131 billion
 with 11 original citations. The five opened scans covered all 12,437 planned
 entries, preserved the nine #106 mappings and Nike FY2022's grounded absence,

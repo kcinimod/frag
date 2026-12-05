@@ -57,3 +57,10 @@ artifacts/phase06/live_revenue_lookup.py -text diff
 artifacts/phase06/opened_note_replay.py -text diff
 artifacts/phase06/whole-filing-cohort/*.json -text diff
 artifacts/phase06/whole-filing-cohort/PROTOCOL.md -text diff
+
+# Preserve the paired whole-filing measurement pins across checkouts.
+uv.lock -text diff
+artifacts/phase06/fresh-live-lookup/measurement/hashes.json -text diff
+artifacts/phase06/whole-filing-disclosures/settings.json -text diff
+artifacts/phase06/whole-filing-disclosures/PINNED_V3_SHA256SUMS text eol=crlf
+artifacts/phase06/whole-filing-measurement/freeze.json -text diff

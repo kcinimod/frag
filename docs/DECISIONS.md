@@ -1,5 +1,14 @@
 # Decision log
 
+## Retain question-driven discovery after the paired measurement (#110)
+
+The whole-filing scan did not meet the paired preservation and improvement
+criteria in #107. It lost Lam Research's three exact mappings and grounded
+absence at row nomination and supplied no gains. Both arms withheld all
+numeric answers. Measured scan wall time was 5.30 times the baseline after
+accounting for reuse across questions.
+[Paired results, costs and replay](../artifacts/phase06/whole-filing-measurement/README.md)
+
 ## Qualify original-span discovery on the opened filings (#111)
 
 Use original disclosure starts to supplement the whole-filing scan and pass

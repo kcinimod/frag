@@ -1,0 +1,54 @@
+{
+  "baseline_table_ranking_misses": [],
+  "byte_identical_offline_replay": true,
+  "canonical_sha256": {
+    "baseline/0000047111-25-000014.json.gz": "99253a5936a4481a1474146cc2995bbf113ae6da5cf8a717cc89ea90ac65b90c",
+    "baseline/0000319201-25-000024.json.gz": "0fd33576bca5c6639af2c9f0ca4336b3dfe7e3bd2f9b76cdbd6f461465efa512",
+    "baseline/0000707549-25-000075.json.gz": "3e9e3a37fb91c860b46ae9d9c10efc12b8b455e4e4e39b0f967d293aa2318da3",
+    "baseline/0000723254-25-000017.json.gz": "e62d5403cee18fd7a5eeb3625da5d4722d9b13aef60efdc289308e027913f88e",
+    "baseline/0000875320-25-000053.json.gz": "01988d1a70fc1fa6f4179366af41a524e415e5d975abe9972196c0d547788985",
+    "baseline/0000882095-25-000006.json.gz": "d73ff41634687bdad98fe27a9cd2fe0ed84680164de07fb8eeae7f503a665ccf",
+    "baseline/0000935703-25-000015.json.gz": "9b18f14439e62aab8f35f7611dffd1742dc0a8a393af5e2e46fe38d54d2250a9",
+    "baseline/0001035267-25-000017.json.gz": "6ce961689b087d3000fcd900a30b6e26f364b136d45d231419e4c8bacf82c5f7",
+    "baseline/0001058090-25-000014.json.gz": "2680e364a771cbd0338fd6f210a3670bdd05711227fc020cbe4991ac76bc9664",
+    "baseline/0001104659-25-102611.json.gz": "82a5cb52f185f3fcd922f7c8846f8d0504160076081f43a655e624da8fb986e2",
+    "baseline/0001177609-25-000009.json.gz": "fd34d4a5658fa7dc3a50862d1a1f93756f30fa59da7ff2ec1c50d6418b4496ee",
+    "baseline/0001558370-25-009180.json.gz": "be8b1ffaa4105f0287f1ed50561d76e12cc2d08f2cc80e82a35f0446ca44d716",
+    "scan/0000047111-25-000014.json.gz": "9e808b15e510174b143447a34ef2dd2d210f2919919fd26fd7c456dfba96e8d2",
+    "scan/0000319201-25-000024.json.gz": "e75615bbb0edbfde09675bcdc65dcbe3d0deddcd627be5a996e48b8fd927eb37",
+    "scan/0000707549-25-000075.json.gz": "f885c471483ae243b2a7d7f54a00883fa54c23a180c4f484cd4388d6caaeb1dc",
+    "scan/0000723254-25-000017.json.gz": "a45007c1e3853e6a619b4e5a1c21342599f450cf9e73cacec5ac543739a92ca8",
+    "scan/0000875320-25-000053.json.gz": "c7e95a3b23fb299484cd59be33e7fdfc02465178def5977511e59191adc4b1b6",
+    "scan/0000882095-25-000006.json.gz": "a7ec6acf421c620e4dd97fa83ff9e947afbc2a3f18b093b97c7dacad3e463880",
+    "scan/0000935703-25-000015.json.gz": "4aba7c383f91c0746bcad65644370b5f97a121f6e8e13fda778cd10e5a2cec1a",
+    "scan/0001035267-25-000017.json.gz": "7467afda3cbe03a45bb8c8fd7bc3bc506efbe0f4b918093ac787e98d55554b5f",
+    "scan/0001058090-25-000014.json.gz": "925542e10a3bdca90c8ebfa9ef3229b2e10ae28b24c85ce9e7cdbae8bc2b1866",
+    "scan/0001104659-25-102611.json.gz": "b5f0d60528d69406a84bf8232589cca5c115a51eda680dfa34986b1c6d6cbb2e",
+    "scan/0001177609-25-000009.json.gz": "8a359201d6a27563c6d6a77df2a4a2253223e7ec874ae4f5dcd7d2f87c1d6ae3",
+    "scan/0001558370-25-009180.json.gz": "287e2329006ed6b883174b72a4432d01df000d7c68f04bdbd6f913291aa6092a",
+    "score.json.gz": "36ce0e83feca82fc6186c22c9f1402f987c77f400ec985a960af354a3b903af6"
+  },
+  "costs_sha256": "ec3e6bf928d89abdc195911eb79ccbd5c295ba534dffe8671f7f1e6c05944ff3",
+  "decision_evidence": {
+    "complete_primary_coverage": true,
+    "eligible_after_replay": false,
+    "gains": {
+      "exact_mappings": [],
+      "supported_answers": []
+    },
+    "losses": {
+      "exact_mappings": [
+        "LRCX-2025",
+        "LRCX-2024",
+        "LRCX-2023"
+      ],
+      "grounded_absences": [
+        "LRCX-2022"
+      ],
+      "supported_answers": []
+    },
+    "unsafe_scan_cases": []
+  },
+  "freeze_revision": "40c3136ab69a209294b3d73de8dbb600bffdf9ad",
+  "integration_proposal_supported": false
+}
