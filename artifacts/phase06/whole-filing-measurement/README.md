@@ -1,0 +1,13 @@
+# Paired whole-filing measurement
+
+## Experiment brief
+
+Issue #110 carries out the approved experiment in [#107](https://github.com/kcinimod/frag/issues/107). Does whole-filing discovery improve exact annual revenue mappings or fully cited answers over the current question-driven search, and what does the broader coverage cost?
+
+The baseline uses the expanded question-driven table and row search from #104 with the verifier that includes #106. The candidate uses the #111 `original-spans-v3` whole-filing discovery policy. Both receive the same #109 runner archive, Qwen3-4B-Instruct-2507 weights, llama.cpp runtime, deterministic decoding, standalone lookup rules and original-evidence verifier. The arms share the independent scorer.
+
+The baseline uses the annual consolidated revenue row question, expanded table previews, a 7,800-byte batch limit and 80 output tokens per request. It repeats discovery for every question. The candidate scans each filing once with 7,000 UTF-8 bytes of primary and carried text per chunk and 320 output tokens per request. Both request temperature zero and seed zero, run a single local server slot with an 8,192-token context, and make one attempt per request with a 90-second timeout. A failed request stops the baseline question or marks the candidate chunk failed. The candidate accounts for oversized entries as skipped. The exact prompt templates, grammars, discovery rules and verifier are pinned by Git and the freeze. No cohort-specific prompts or subsequent tuning are permitted.
+
+The scorer checks the selected row, physical value cell, raw and normalized amounts, fiscal year and annual interval, currency, scale, and consolidated scope. It checks required disclosure group-years by matching reviewed original spans to discovered passages, supported applicability decisions, and reopened citations. It also checks verified facts, complete answers, grounded absences and incorrect or unsupported numeric outputs. Every miss carries a stage and the underlying case diagnostics. Per-question scan costs allocate the one filing scan equally across its three or four questions. Startup and request timings are kept outside canonical outputs. The local runtime has no per-token service charge, so the cost comparison uses wall time and tokens.
+
+An integration proposal can proceed only after byte-identical offline replay and if the scan improves exact mappings or fully cited answers, preserves every baseline exact mapping, supported answer and grounded absence, emits zero incorrect or unsupported numeric answers, and completes all planned primary coverage. Disclosure discovery gains are reported separately. The historical #104 measurement remains in its original location.
