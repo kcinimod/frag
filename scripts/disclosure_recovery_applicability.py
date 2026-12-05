@@ -16,7 +16,7 @@ from opened_note_applicability import (
 
 AMOUNT = re.compile(r"(?:-?\d[\d,]*(?:\.\d+)?|\(\d[\d,]*(?:\.\d+)?\))")
 ANNUAL_END = re.compile(rf"(?:for the )?years? ended ({MONTH_DAY})(?:, ({YEAR}))?", re.I)
-DIMENSION_START = re.compile(r"<(?:[\w.-]+:)?(explicitmember|typedmember|scenario)\b", re.I)
+DIMENSION_START = re.compile(r"<(?:[\w.-]+:)?(segment|explicitmember|typedmember|scenario)\b", re.I)
 HEDGE_DIMENSIONS = {
     ("us-gaap:ReclassificationOutOfAccumulatedOtherComprehensiveIncomeAxis",
      "us-gaap:ReclassificationOutOfAccumulatedOtherComprehensiveIncomeMember"),
@@ -102,10 +102,6 @@ def consolidated_hedge(cell, fact, inventory):
         return False
     tag = cell.inline_facts[0].attrs
     original, = inventory.document.contexts[tag["contextref"]]
-    if not original.dimensioned:
-        return tag["name"] == HEDGE_RECLASSIFICATION
-    if tag["name"] != fact["inline_xbrl"]["concept"]:
-        return False
     line, column = original.position
     fragments = []
     for i in range(line - 1, len(inventory.lines)):
@@ -117,9 +113,14 @@ def consolidated_hedge(cell, fact, inventory):
     else:
         return False
     context = "\n".join(fragments)
+    starts = DIMENSION_START.findall(context.casefold())
+    if not starts:
+        return not original.dimensioned and tag["name"] == HEDGE_RECLASSIFICATION
+    if not original.dimensioned or tag["name"] != fact["inline_xbrl"]["concept"]:
+        return False
     members = EXPLICIT_MEMBER.findall(context)
     return (len(members) == len(HEDGE_DIMENSIONS) and set(members) == HEDGE_DIMENSIONS
-            and DIMENSION_START.findall(context.casefold()) == ["explicitmember"] * len(members))
+            and starts == ["segment", *(["explicitmember"] * len(members))])
 
 
 def table_judgment(passage, fact, inventory, end, context):

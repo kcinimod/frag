@@ -58,6 +58,6 @@ def test_replay_preserves_opened_answers_and_checks_every_disclosure_case(tmp_pa
     assert report["controls"]["positive_lookups"]["totals"]["verified_answers"] == 12
     for kind in ("missing", "conflicting", "out_of_period", "wrong_scope", "missing_annual_hedge",
                  "annual_table_conflicting_amount", "annual_table_out_of_period", "annual_table_wrong_scope",
-                 "annual_table_misaligned_columns"):
+                 "annual_table_misaligned_columns", "annual_table_hedge_scope"):
         assert report["controls"][kind]["fact_status"] == "provisional"
         assert report["controls"][kind]["answer_status"] == "evidence_unavailable"

@@ -46,4 +46,35 @@ def annual_table_edits(original, year):
         "out_of_period": cell_edit(original, year_header.locator(), str(year), str(year - 3), b"</td>", last=True),
         "misaligned_columns": cell_edit(original, year_header.locator(), f'colspan="{colspan}"',
                                         f'colspan="{colspan - 2}"', b"</td>"),
+        "hedge_scope": hedge_scope_edit(original, inventory, year),
     }
+
+
+def hedge_scope_edit(original, inventory, year):
+    nominees = [item for item in discover_nominees(inventory)
+                if item.layout == "annual_table" and item.record["topic"] == "hedge"]
+    nominee, = nominees
+    passage = open_passage(inventory, reopen_nominee(inventory, nominee))
+    status, cell = annual_values(passage, date(year, 12, 31))
+    require(status == "supported" and cell is not None, "The control needs an original annual hedge amount.")
+    tag, = cell.inline_facts
+    context, = inventory.document.contexts[tag.attrs["contextref"]]
+    identifier = context.fields["xbrli:identifier"].text
+    begin = context.fields["xbrli:startdate"].text
+    end = context.fields["xbrli:enddate"].text
+    offset = value_byte(original, tag.locator())
+    opening = original[offset:original.index(b">", offset) + 1].decode("ascii")
+    source_ref = f'contextRef="{tag.attrs["contextref"]}"'
+    require(source_ref in opening, "The original hedge tag no longer has the expected context reference.")
+    synthetic_context = (
+        '<div style="display:none"><xbrli:context id="synthetic-region"'
+        ' xmlns:instance="http://www.xbrl.org/2003/instance"'
+        ' xmlns:dimensions="http://xbrl.org/2006/xbrldi" xmlns:fixture="urn:frag:synthetic">'
+        f'<xbrli:entity><xbrli:identifier scheme="{context.identifier_scheme}">{identifier}</xbrli:identifier>'
+        '<instance:segment><dimensions:explicitMember dimension="fixture:RegionAxis">'
+        'fixture:RegionMember</dimensions:explicitMember></instance:segment></xbrli:entity>'
+        f'<xbrli:period><xbrli:startDate>{begin}</xbrli:startDate><xbrli:endDate>{end}</xbrli:endDate>'
+        '</xbrli:period></xbrli:context></div>'
+    )
+    replacement = synthetic_context + opening.replace(source_ref, 'contextRef="synthetic-region"', 1)
+    return {"offset": offset, "old": opening, "new": replacement}

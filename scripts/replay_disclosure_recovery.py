@@ -27,6 +27,7 @@ TABLE_GAPS = {
     "wrong_scope": "exact period, scope, concept, and units",
     "out_of_period": "covers other years",
     "misaligned_columns": "unique annual amount",
+    "hedge_scope": "hedge row needs original consolidated scope",
 }
 
 
@@ -187,8 +188,10 @@ def score_controls(originals, controls):
                         and v["reason"].startswith("Restore the shortlisted") for v in verdicts),
                     "The original annual hedge must remain required after its passage is withheld.")
         if kind.startswith("annual_table_"):
-            reason = TABLE_GAPS[kind.removeprefix("annual_table_")]
-            require(any(v["topic"] == "revenue_breakdown" and v["status"] == "unresolved" and reason in v["reason"]
+            check = kind.removeprefix("annual_table_")
+            reason = TABLE_GAPS[check]
+            topic = "hedge" if check == "hedge_scope" else "revenue_breakdown"
+            require(any(v["topic"] == topic and v["status"] == "unresolved" and reason in v["reason"]
                         and value_byte(opened, v["locator"]["start"]) <= edit["offset"]
                         < edit["offset"] + len(edit["new"])
                         <= value_byte(opened, v["locator"]["end_exclusive"]) for v in verdicts),
