@@ -1,5 +1,11 @@
 # Project status
 
+Issue #115 recovered six of the ten remaining note-blocked annual revenue
+lookups across the opened cohort. Four stayed provisional on hedging or
+acquisition evidence. The replay retained 24 exact mappings, Lam Research's
+grounded absence, the two Hershey pilot answers, and all 12 opened positive
+controls. [Case results and offline replay](../artifacts/phase06/disclosure-recovery/README.md)
+
 Issue #114 recovered fully cited standalone Hershey FY2022 and FY2023
 lookups after binding the original segment and geographic net-sales totals
 to the mapped consolidated observations. Discovery alone left both

@@ -1,5 +1,13 @@
 # Decision log
 
+## Qualify the disclosed annual context on fresh issuers before adoption (#115)
+
+The opened replay recovered six additional annual lookups without a mapping,
+answer, or grounded-absence regression. The original evidence still leaves
+three forecast-revenue hedge qualifications and one acquisition qualification
+unresolved. Consider a fresh issuer-disjoint evaluation before adoption.
+[Experiment results](../artifacts/phase06/disclosure-recovery/README.md)
+
 ## Advance Hershey's disclosure checks to broader opened testing (#114)
 
 Targeted discovery found the original segment and geographic net-sales
