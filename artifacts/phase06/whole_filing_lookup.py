@@ -21,7 +21,7 @@ from monetary_caption_replay import TARGETS
 from revenue_extraction_fresh_replay import block_sockets, hashed_bytes
 from revenue_selection_model import LocalSelector, RUNTIME_FINGERPRINT, digest
 from reviewed_extraction_pilot import ROOT, RUNNER, RUNNER_SHA, Record, metadata
-from whole_filing_scan import MAX_REPLY, MODEL_ALIAS, Model, scan_filing
+from whole_filing_scan import MAX_REPLY, MODEL_ALIAS, ORIGINAL_SPANS, Model, scan_filing
 from frag.revenue_model_selection import InvalidModelResponse, ModelUnavailable
 
 ABSENCE = ("NKE", 2022)
@@ -52,11 +52,16 @@ def inputs(custody: Path) -> Iterator[tuple[Record, bytes, list[Record]]]:
                 raise ValueError("The input archive is missing requested opened cases.")
 
 
-def capture(directory: Path, custody: Path, model: Model, prior: Path | None) -> None:
+def capture(
+    directory: Path, custody: Path, model: Model, prior: Path | None,
+    discovery: str | None = None, ticker_filter: str | None = None,
+) -> None:
     elapsed = {}
     reused = {}
     for source, original, questions in inputs(custody):
         ticker = source["ticker"]
+        if ticker_filter and ticker != ticker_filter:
+            continue
         started = perf_counter()
         prior_path = prior / f"{ticker}.json.gz" if prior else None
         replies: dict[bytes, Record] = {}
@@ -77,7 +82,7 @@ def capture(directory: Path, custody: Path, model: Model, prior: Path | None) ->
             reuse_count += 1
             return reply
 
-        scan = scan_filing(original, ask)
+        scan = scan_filing(original, ask, discovery=discovery)
         write_new(directory / f"{ticker}.json.gz", gzip.compress(json_bytes(scan), mtime=0))
         elapsed[ticker] = round(perf_counter() - started, 1)
         if prior_path and prior_path.is_file():
@@ -89,7 +94,10 @@ def capture(directory: Path, custody: Path, model: Model, prior: Path | None) ->
         write_new(directory / "reused-requests.json", json_bytes(reused))
 
 
-def live(directory: Path, custody: Path, settings: Record, prior: Path | None) -> None:
+def live(
+    directory: Path, custody: Path, settings: Record, prior: Path | None,
+    discovery: str | None = None, ticker_filter: str | None = None,
+) -> None:
     if prior and json.loads((prior / "settings.json").read_bytes()) != settings:
         raise ValueError("The prior scan must use the same local model and context.")
     runtime = ROOT / "build/llama-b6500-vulkan/llama-server.exe"
@@ -123,17 +131,19 @@ def live(directory: Path, custody: Path, settings: Record, prior: Path | None) -
                 except (ModelUnavailable, InvalidModelResponse, KeyError, TypeError, IndexError) as error:
                     return {"error": str(error)}
 
-            capture(directory, custody, model, prior)
+            capture(directory, custody, model, prior, discovery, ticker_filter)
         finally:
             process.terminate()
             process.wait(timeout=15)
 
 
-def replay(directory: Path, custody: Path, settings: Record, retained: Path) -> None:
+def replay(directory: Path, custody: Path, settings: Record, retained: Path, ticker_filter: str | None = None) -> None:
     if json.loads((retained / "settings.json").read_bytes()) != settings:
         raise ValueError("The retained model settings differ from the baseline.")
     write_new(directory / "settings.json", json_bytes(settings))
     for source, original, _ in inputs(custody):
+        if ticker_filter and source["ticker"] != ticker_filter:
+            continue
         name = f"{source['ticker']}.json.gz"
         expected = (retained / name).read_bytes()
         history = json.loads(gzip.decompress(expected))
@@ -146,7 +156,7 @@ def replay(directory: Path, custody: Path, settings: Record, retained: Path) -> 
             reply: Record = attempt["reply"]
             return reply
 
-        scan = scan_filing(original, recorded)
+        scan = scan_filing(original, recorded, discovery=history.get("disclosure_discovery"))
         actual = gzip.compress(json_bytes(scan), mtime=0)
         if actual != expected or next(attempts, None) is not None:
             raise ValueError(f"Replay differs for {name}.")
@@ -158,17 +168,21 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--custody", type=Path, default=PUBLIC / "custody")
+    parser.add_argument("--ticker", choices=sorted(TARGETS.keys() | {ABSENCE[0], VERIFIED[0]}))
+    parser.add_argument("--disclosure-discovery", choices=[ORIGINAL_SPANS], help="Discovery policy for live capture.")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--replay", type=Path)
     modes.add_argument("--reuse", type=Path, help="Reuse exact completed requests from an opened live run.")
     args = parser.parse_args()
+    if args.replay and args.disclosure_discovery:
+        parser.error("Replay uses the discovery policy pinned in the retained ledger.")
     settings = json.loads(gzip.decompress(hashed_bytes(SETTINGS_PATH, SETTINGS_SHA)))["settings"]
     args.output.mkdir(parents=True, exist_ok=False)
     if args.replay:
         sys.addaudithook(block_sockets)
-        replay(args.output, args.custody, settings, args.replay)
+        replay(args.output, args.custody, settings, args.replay, args.ticker)
     else:
-        live(args.output, args.custody, settings, args.reuse)
+        live(args.output, args.custody, settings, args.reuse, args.disclosure_discovery, args.ticker)
 
 
 if __name__ == "__main__":

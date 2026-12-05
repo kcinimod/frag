@@ -1,6 +1,7 @@
 """Opened qualification at the whole-filing scan and original lookup boundary."""
 
 import importlib
+import gzip
 import json
 from pathlib import Path
 
@@ -10,6 +11,35 @@ from frag.citations import citation_text
 from frag.revenue_selection import Selection, filing_inventory
 
 PHASE = Path(__file__).resolve().parents[1] / "artifacts/phase06"
+
+
+def test_original_span_discovery_restores_autodesk_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.syspath_prepend(str(PHASE))
+    scanner = importlib.import_module("whole_filing_scan")
+    lookup = importlib.import_module("whole_filing_verification")
+    autodesk = importlib.import_module("autodesk_notes_replay")
+    original, source, questions = autodesk.filing_inputs()
+    source["ticker"] = "ADSK"
+    retained = json.loads(gzip.decompress((PHASE / "whole-filing-lookup/ADSK.json.gz").read_bytes()))
+    attempts = iter(attempt for chunk in retained["chunks"] for attempt in chunk["attempts"])
+
+    def reply(request: dict[str, object]) -> dict[str, object]:
+        attempt = next(attempts)
+        assert request == attempt["request"]
+        return dict(attempt["reply"])
+
+    scan = scanner.scan_filing(original, reply, discovery="original-spans-v1")
+    assert next(attempts, None) is None
+    case = lookup.lookup_filing(filing_inventory(original), original, source, questions, scan)["ADSK-2025"]
+    assert case["lookup"]["answer"]["status"] == "answered"
+    assert case["lookup"]["fact"]["normalized_amount"] == "6131000000"
+    assert "6,131" in case["citation_excerpts"]["revenue"]
+    assert {item["topic"] for item in case["assessment"]["decisions"] if item["status"] == "supported"} == {
+        "sales_model", "acquisition", "revenue_breakdown", "hedge", "consolidation", "recognition",
+    }
+    assert case["assessment"]["gaps"] == []
+    assert {key for chunk in scan["chunks"] for key in chunk["links"]["notes"]} >= {"T49", "T72"}
+    assert not any({"T49", "T72"} & set(chunk["model_note_links"]) for chunk in scan["chunks"])
 
 
 def test_split_chunks_retain_the_original_context(monkeypatch: pytest.MonkeyPatch) -> None:

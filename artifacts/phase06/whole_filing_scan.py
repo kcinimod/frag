@@ -1,6 +1,6 @@
 """Whole-filing model discovery against the original visible HTML inventory."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator
 from hashlib import sha256
 import json
@@ -8,11 +8,14 @@ import re
 
 from frag.income_html import EvidenceText, Table, TextBlock
 from frag.revenue_selection import FilingInventory, _statement_heading, filing_inventory
+from applicable_note_experiment import discover_policies
+from expanded_note_discovery import candidate_sites
 from reviewed_extraction_pilot import Record
 
 BUDGET = 7000
 MAX_REPLY = 320
 MODEL_ALIAS = "frag-whole-filing"
+ORIGINAL_SPANS = "original-spans-v1"
 Model = Callable[[Record], Record]
 NOTES_TITLE = re.compile(
     r"notes to (?:the )?(?:consolidated )?financial statements(?: \(continued\))?", re.I,
@@ -158,12 +161,33 @@ def plan(entries: dict[str, Record], ordered: list[tuple[Record, tuple[str, ...]
         yield {"body": body, "context": context, "text": "".join(content)}
 
 
-def scan_filing(original: bytes, model: Model, *, budget: int = BUDGET) -> Record:
-    return scan_inventory(filing_inventory(original), model, budget=budget)
+def disclosure_links(inventory: FilingInventory, entries: dict[str, Record]) -> dict[str, list[Record]]:
+    _, policies = discover_policies(inventory.document.blocks)
+    sites = [*candidate_sites(inventory), *(
+        {"topic": policy.topic, "kind": "paragraph", "locator": policy.reopen(inventory.lines)["locator"]}
+        for policy in policies
+    )]
+    ids = {(entry["kind"], entry["locator"]["line"], entry["locator"]["character"]): identifier
+           for identifier, entry in entries.items()}
+    links: dict[str, list[Record]] = defaultdict(list)
+    for site in sites:
+        start = site["locator"]["start"]
+        identifier = ids[site["kind"], start["line"], start["character"]]
+        links[identifier].append(site)
+    return dict(links)
 
 
-def scan_inventory(inventory: FilingInventory, model: Model, *, budget: int = BUDGET) -> Record:
+def scan_filing(original: bytes, model: Model, *, budget: int = BUDGET, discovery: str | None = None) -> Record:
+    return scan_inventory(filing_inventory(original), model, budget=budget, discovery=discovery)
+
+
+def scan_inventory(
+    inventory: FilingInventory, model: Model, *, budget: int = BUDGET, discovery: str | None = None,
+) -> Record:
+    if discovery not in (None, ORIGINAL_SPANS):
+        raise ValueError(f"Unknown disclosure discovery policy: {discovery}")
     entries, ordered = inventory_items(inventory)
+    original_links = disclosure_links(inventory, entries) if discovery == ORIGINAL_SPANS else {}
     chunks = []
     for number, planned in enumerate(plan(entries, ordered, budget), 1):
         chunk = {"id": number, **planned}
@@ -193,6 +217,9 @@ def scan_inventory(inventory: FilingInventory, model: Model, *, budget: int = BU
                           for role, group in groups.items()}
         chunk["invalid_links"] = {role: list(dict.fromkeys(key for key in group if key not in shown_ids))
                                   for role, group in groups.items() if any(key not in shown_ids for key in group)}
+        if discovery == ORIGINAL_SPANS:
+            chunk["model_note_links"] = chunk["links"]["notes"]
+            chunk["links"]["notes"] = [key for key in chunk["body"] if key in original_links]
         chunk["status"] = "completed"
 
     coverage = Counter(chunk["status"] for chunk in chunks for _ in chunk["body"])
@@ -200,6 +227,7 @@ def scan_inventory(inventory: FilingInventory, model: Model, *, budget: int = BU
     if len(covered_ids) != len(entries) or set(covered_ids) != entries.keys():
         raise ValueError("The filing ledger does not partition the source inventory.")
     return {"original_sha256": inventory.original_sha256, "budget": budget, "entries": entries, "chunks": chunks,
+            **({"disclosure_discovery": discovery, "original_disclosure_links": original_links} if discovery else {}),
             "coverage": {"planned": len(entries), "completed": coverage["completed"], "failed": coverage["failed"],
                          "skipped": coverage["skipped"]},
             "inline_definitions_sha256": sha256(json.dumps(inventory.inline_definitions(), sort_keys=True).encode())
