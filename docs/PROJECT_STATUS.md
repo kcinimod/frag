@@ -1,5 +1,13 @@
 # Project status
 
+Issue #114 recovered fully cited standalone Hershey FY2022 and FY2023
+lookups after binding the original segment and geographic net-sales totals
+to the mapped consolidated observations. Discovery alone left both
+provisional. The paired score preserved all 24 #110 exact mappings and the
+Lam Research FY2022 grounded absence. The scoped controls withheld numeric
+answers when required evidence was missing, wrong-scope, conflicting, or
+from another period. [Results and offline replay](../artifacts/phase06/hershey-note-recovery/README.md)
+
 Issue #113 replayed all 40 question-driven #110 lookups with sockets blocked
 and traced 48 required disclosure group-years across the 12 note-blocked
 lookups. Discovery was the first gap in all 12 cases. Hershey FY2022 and FY2023

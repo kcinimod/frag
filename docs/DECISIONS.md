@@ -1,5 +1,14 @@
 # Decision log
 
+## Advance Hershey's disclosure checks to broader opened testing (#114)
+
+Targeted discovery found the original segment and geographic net-sales
+tables. Binding their original annual totals to the mapped consolidated
+observation recovered both opened lookups with all required citations.
+The paired score preserved the baseline mappings and grounded absence.
+The applicability change merits broader opened regression testing before
+an adoption decision. [Experiment results](../artifacts/phase06/hershey-note-recovery/README.md)
+
 ## Start Hershey recovery at disclosure discovery (#113)
 
 The opened FY2022 and FY2023 lookups have supported consolidation and
