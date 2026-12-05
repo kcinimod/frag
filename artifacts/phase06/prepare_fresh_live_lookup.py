@@ -2,11 +2,14 @@
 
 import argparse
 from collections import Counter
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date, datetime
 import gzip
 from html import unescape
 from pathlib import Path
 import re
+import subprocess
 import sys
 from urllib.parse import quote
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
@@ -191,6 +194,26 @@ def whole_filing_history() -> tuple[dict[str, list[Record]], dict[str, str]]:
     return inventories, hashes
 
 
+@dataclass(frozen=True)
+class CustodyProtocol:
+    issue: int
+    directory: Path
+    eligibility: Path
+    qualification: str
+    release: str
+    history: Callable[[], tuple[dict[str, list[Record]], dict[str, str]]]
+
+
+LIVE_LOOKUP_PROTOCOL = CustodyProtocol(
+    103, PUBLIC, PHASE / "FRESH_LIVE_LOOKUP_PROTOCOL.md", "issue102",
+    "held pending the #104 scorer and acceptance freeze", history,
+)
+WHOLE_FILING_PROTOCOL = CustodyProtocol(
+    109, WHOLE_FILING, WHOLE_FILING / "PROTOCOL.md", "issue108",
+    "held pending qualification and the freeze of both arms and the scorer", whole_filing_history,
+)
+
+
 def statement_columns(rows: list[list[Record]]) -> dict[tuple[int, int], tuple[int, int]]:
     """Map physical cell coordinates to columns, accounting for spanning cells."""
     spans_until: dict[int, int] = {}
@@ -209,7 +232,7 @@ def statement_columns(rows: list[list[Record]]) -> dict[tuple[int, int], tuple[i
     return columns
 
 
-def verify_fiscal_inventory(original: OriginalEvidence, review: Record) -> list[int]:
+def verify_fiscal_inventory(original: OriginalEvidence, review: Record) -> tuple[list[int], str]:
     rows = original.tables[review["dom_table"] - 1]["rows"]
     leading, revenue = rows[:review["dom_row"] - 1], rows[review["dom_row"] - 1]
     observations = review["observations"]
@@ -224,9 +247,10 @@ def verify_fiscal_inventory(original: OriginalEvidence, review: Record) -> list[
     require(len(header_rows) == 1, "unique original fiscal-year heading row")
     labels = header_rows[0]
     dates = [len(label) > 4 for label, _, _ in labels]
-    require(all(dates) or not any(dates), "consistent fiscal header format")
+    dated_headers = all(dates)
+    require(dated_headers or not any(dates), "consistent fiscal header format")
     headers = {
-        year_by_end.get(cover_date(label), -1) if all(dates) else int(label): (row, cell)
+        year_by_end.get(cover_date(label), -1) if dated_headers else int(label): (row, cell)
         for label, row, cell in labels
     }
     require(len(header_rows[0]) == len(headers) == len(years) == 3 and set(headers) == set(years),
@@ -244,7 +268,7 @@ def verify_fiscal_inventory(original: OriginalEvidence, review: Record) -> list[
         header_start, header_end = columns[row, cell]
         require(header_start <= amount_start < amount_end <= header_end,
                 (year, "fiscal header and value column alignment"))
-    return years
+    return years, "printed dates" if dated_headers else "printed year labels"
 
 
 def verify_monetary_scale(caption: str, scales: list[int]) -> int:
@@ -314,13 +338,10 @@ def add_statement_evidence(original: OriginalEvidence, choice: Record, review: R
     focus = int(original.text_at(review["fiscal_focus"]))
     observations = review["observations"]
     verify_monetary_scale(choice["monetary_caption"], [obs["scale"] for obs in observations])
-    years = verify_fiscal_inventory(original, review)
+    years, header_layout = verify_fiscal_inventory(original, review)
     review["statement_period_inventory"] = years
     if "monetary_caption_span" in review:
-        texts = [header["text"] for obs in observations for header in obs["header_cells"]]
-        review["fiscal_header_layout"] = ("printed dates" if any(
-            len(text) > 4 and YEAR_HEADER.fullmatch(text) for text in texts
-        ) else "printed year labels")
+        review["fiscal_header_layout"] = header_layout
     require(years == list(range(years[0], years[0] - 3, -1)), (review["accession"], "year order"))
     require(years[0] == focus or bool(review["fiscal_focus_review"]), (review["accession"], "fiscal focus"))
     require(cover_date(original.text_at(review["period_end"])) == observations[0]["end"],
@@ -374,33 +395,46 @@ def archive_hash(path: Path) -> str:
     return digest(path.read_bytes())
 
 
+def selection_hashes(protocol: CustodyProtocol, revision: str) -> dict[str, str]:
+    paths = {"order_sha256": protocol.directory / "order.json", "protocol_sha256": protocol.eligibility}
+    hashes = {key: archive_hash(path) for key, path in paths.items()}
+    if protocol is WHOLE_FILING_PROTOCOL:
+        require(re.fullmatch(r"[0-9a-f]{40}", revision) is not None, "full selection freeze revision")
+        repository = PHASE.parents[1]
+        for key, path in paths.items():
+            relative = path.relative_to(repository).as_posix()
+            frozen = subprocess.check_output(
+                ["git", "cat-file", "blob", f"{revision}:{relative}"], cwd=repository,
+            )
+            require(digest(frozen) == hashes[key], ("selection freeze revision", relative))
+    return hashes
+
+
 def verify_entry_allowlist(archive: ZipFile, expected: set[str]) -> None:
     entries = archive.namelist()
     require(len(entries) == len(expected) and set(entries) == expected, "archive entry allowlist")
 
 
-def protocol_path(public: Path) -> Path:
-    return PHASE / "FRESH_LIVE_LOOKUP_PROTOCOL.md" if public == PUBLIC else public / "PROTOCOL.md"
-
-
-def verify_archives(root: Path, receipt: Path, public: Path = PUBLIC) -> Record:
+def verify_archives(root: Path, receipt: Path, protocol: CustodyProtocol = LIVE_LOOKUP_PROTOCOL) -> Record:
     published = load(receipt.read_bytes())
     require(set(published["archives"]) == {"runner/inputs.zip", "scorer/expected.zip"}, "archive paths")
-    require(published["issue"] == (109 if public == WHOLE_FILING else 103), "cohort issue")
+    require(published["issue"] == protocol.issue, "cohort issue")
     for path, expected in published["archives"].items():
         require(archive_hash(root / path) == expected, path)
-    prior, histories = whole_filing_history() if public == WHOLE_FILING else history()
+    prior, histories = protocol.history()
     require(published["prior_inventory_sha256"] == histories, "historical inventory hashes")
-    require(published["order_sha256"] == archive_hash(public / "order.json"), "frozen selection order")
-    require(published["protocol_sha256"] == archive_hash(protocol_path(public)),
-            "frozen selection protocol")
+    for key, sha in selection_hashes(protocol, published["selection_revision"]).items():
+        require(published[key] == sha, ("frozen eligibility and order", key))
     with ZipFile(root / "runner/inputs.zip") as runner, ZipFile(root / "scorer/expected.zip") as scorer:
-        regenerated = validate_members(runner, scorer, prior, public)
+        regenerated = validate_members(runner, scorer, prior, protocol)
     require(regenerated == published["audit"], "independent audit")
     return published
 
 
-def validate_members(runner: ZipFile, scorer: ZipFile, prior: dict[str, list[Record]], public: Path = PUBLIC) -> Record:
+def validate_members(
+    runner: ZipFile, scorer: ZipFile, prior: dict[str, list[Record]],
+    protocol: CustodyProtocol = LIVE_LOOKUP_PROTOCOL,
+) -> Record:
     manifest = load(runner.read("manifest.json"))
     reference = load(scorer.read("review.json"))
     choices = load(scorer.read("selection.json"))
@@ -410,7 +444,7 @@ def validate_members(runner: ZipFile, scorer: ZipFile, prior: dict[str, list[Rec
     require(reference["cohort"] == "held_out", "scorer cohort")
     require(len(sources) == len(reference["reviews"]) == 12, "12 accepted issuers")
     require(len(manifest["questions"]) == len(reference["expected"]) == 40, "40 questions")
-    order = load((public / "order.json").read_bytes())
+    order = load((protocol.directory / "order.json").read_bytes())
     planned = [(ticker, f"{cik:010}") for ticker, cik in order["primary"] + order["reserves"]]
     exclusions = choices["excluded"]
     require(set(exclusions) <= {ticker for ticker, _ in planned}
@@ -446,7 +480,7 @@ def validate_members(runner: ZipFile, scorer: ZipFile, prior: dict[str, list[Rec
     for archive, expected in ((runner, expected_runner), (scorer, expected_scorer)):
         verify_entry_allowlist(archive, expected)
     report = audit_sources(prior, audited_sources)
-    if public == PUBLIC:
+    if protocol is LIVE_LOOKUP_PROTOCOL:
         qualification_path = PHASE / "opened-live-lookup/freeze.json"
         opened = load(qualification_path.read_bytes())["opened_originals"]
         opened_overlaps = {source["ticker"] for source in sources} & opened.keys()
@@ -478,7 +512,7 @@ def validate_members(runner: ZipFile, scorer: ZipFile, prior: dict[str, list[Rec
         "unresolved_judgments": sum(len(review["unresolved_judgments"]) for review in reviews),
         "exclusions": choices["excluded"],
     }
-    if public == WHOLE_FILING:
+    if protocol is WHOLE_FILING_PROTOCOL:
         captions = Counter(review["caption_layout"] for review in reviews)
         headers = Counter(review["fiscal_header_layout"] for review in reviews)
         require(set(captions) == {"inside statement table", "outside statement table"}
@@ -567,15 +601,18 @@ def cases(source: Record, review: Record, absence: bool) -> tuple[list[Record], 
     return questions, expected
 
 
-def seal(downloads: Path, selection: Path, root: Path, revision: str, public: Path = PUBLIC) -> Record:
+def seal(
+    downloads: Path, selection: Path, root: Path, revision: str,
+    protocol: CustodyProtocol = LIVE_LOOKUP_PROTOCOL,
+) -> Record:
     choices = load(selection.read_bytes())
-    order = load((public / "order.json").read_bytes())
+    order = load((protocol.directory / "order.json").read_bytes())
     sources: list[Record] = []
     reviews: list[Record] = []
     questions: list[Record] = []
     expected: list[Record] = []
-    whole_filing = public == WHOLE_FILING
-    prior, hashes = whole_filing_history() if whole_filing else history()
+    freeze_hashes = selection_hashes(protocol, revision)
+    prior, hashes = protocol.history()
     (root / "runner").mkdir(parents=True)
     (root / "scorer").mkdir()
     with ZipFile(root / "runner/inputs.zip", "x") as runner, ZipFile(root / "scorer/expected.zip", "x") as scorer:
@@ -609,14 +646,11 @@ def seal(downloads: Path, selection: Path, root: Path, revision: str, public: Pa
         write_member(scorer, "selection.json", json_bytes(choices))
     archive_paths = ("runner/inputs.zip", "scorer/expected.zip")
     with ZipFile(root / archive_paths[0]) as runner, ZipFile(root / archive_paths[1]) as scorer:
-        audit = validate_members(runner, scorer, prior, public)
+        audit = validate_members(runner, scorer, prior, protocol)
     receipt = {
-        "issue": 109 if whole_filing else 103, "selection_revision": revision,
-        "qualification": "issue108" if whole_filing else "issue102",
-        "release": ("held pending qualification and the freeze of both arms and the scorer"
-                    if whole_filing else "held pending the #104 scorer and acceptance freeze"),
-        "order_sha256": archive_hash(public / "order.json"),
-        "protocol_sha256": archive_hash(protocol_path(public)),
+        "issue": protocol.issue, "selection_revision": revision,
+        "qualification": protocol.qualification, "release": protocol.release,
+        **freeze_hashes,
         "prior_inventory_sha256": hashes,
         "archives": {name: archive_hash(root / name) for name in archive_paths},
         "audit": audit,
@@ -638,12 +672,12 @@ def main() -> None:
     verify.add_argument("root", type=Path)
     verify.add_argument("--receipt", type=Path)
     args = parser.parse_args()
-    public = WHOLE_FILING if args.whole_filing else PUBLIC
+    protocol = WHOLE_FILING_PROTOCOL if args.whole_filing else LIVE_LOOKUP_PROTOCOL
     sys.addaudithook(block_sockets)
     if args.command == "seal":
-        receipt = seal(args.downloads, args.selection, args.root, args.selection_revision, public)
+        receipt = seal(args.downloads, args.selection, args.root, args.selection_revision, protocol)
     else:
-        receipt = verify_archives(args.root, args.receipt or public / "receipt.json", public)
+        receipt = verify_archives(args.root, args.receipt or protocol.directory / "receipt.json", protocol)
     sys.stdout.buffer.write(json_bytes(receipt))
 
 

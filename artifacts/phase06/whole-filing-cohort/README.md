@@ -36,9 +36,10 @@ found a disclosure regression that prevents freezing the current scan candidate.
 ## Offline verification
 
 From the repository root in Windows PowerShell, use the existing locked
-Python environment. The command requires the local #109 custody archives
-and the original sealed #103 archives under `../fresh-live-lookup/custody`
-relative to this folder.
+Python environment and the selection freeze commit in local Git history.
+The command requires the local #109 custody archives and the original
+sealed #103 archives under `../fresh-live-lookup/custody` relative to
+this folder.
 
 ```powershell
 $custody = 'artifacts/phase06/whole-filing-cohort/custody'
@@ -48,7 +49,8 @@ if ($LASTEXITCODE -ne 0) { throw 'The whole-filing cohort did not verify.' }
 ```
 
 Verification blocks Python sockets, checks the seals and archive member
-allowlists, reopens reviewed original evidence and period inventories, and
+allowlists, confirms the protocol and order match the selection freeze
+commit, reopens reviewed original evidence and period inventories, and
 recomputes the historical comparisons and coverage totals. It checks #103's
 archive seals against #104's freeze and published original list, and ties
 the #108 ledgers to the identities of their original filings.

@@ -13,15 +13,16 @@ def test_review_checks_annual_columns_and_rejects_an_unreviewed_period() -> None
 from prepare_fresh_live_lookup import OriginalEvidence, verify_fiscal_inventory
 
 source = b'''<table>
+<tr><td>December 31, 2024</td></tr>
 <tr><td>Revenue in millions</td><td colspan="2">2024</td><td colspan="2">2023</td><td colspan="2">2022</td></tr>
 <tr><td>Revenue</td><td>$</td><td>9</td><td>$</td><td>7</td><td>$</td><td>5</td></tr>
 </table>'''
 observations = [
-    {"fiscal_year": year, "dom_cell": cell, "header_cells": [{"row": 1, "cell": header}]}
+    {"fiscal_year": year, "dom_cell": cell, "header_cells": [{"row": 2, "cell": header}, {"row": 1, "cell": 1}]}
     for year, cell, header in [(2024, 3, 2), (2023, 5, 3), (2022, 7, 4)]
 ]
-review = {"dom_table": 1, "dom_row": 2, "observations": observations}
-assert verify_fiscal_inventory(OriginalEvidence(source), review) == [2024, 2023, 2022]
+review = {"dom_table": 1, "dom_row": 3, "observations": observations}
+assert verify_fiscal_inventory(OriginalEvidence(source), review) == ([2024, 2023, 2022], "printed year labels")
 
 for bad_source, bad_review in [
     (source.replace(b'5</td>', b'5</td><td>$</td><td>3</td>'), review),
@@ -73,7 +74,7 @@ observations = [
     for year, end, cell in [(2024, "2025-02-01", 2), (2023, "2024-02-03", 3), (2022, "2023-01-28", 4)]
 ]
 review = {"dom_table": 1, "dom_row": 3, "observations": observations}
-assert verify_fiscal_inventory(OriginalEvidence(source), review) == [2024, 2023, 2022]
+assert verify_fiscal_inventory(OriginalEvidence(source), review) == ([2024, 2023, 2022], "printed dates")
 
 try:
     verify_fiscal_inventory(OriginalEvidence(source.replace(b'February 3', b'February 2')), review)

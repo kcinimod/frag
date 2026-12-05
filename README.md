@@ -694,3 +694,17 @@ if ($LASTEXITCODE -ne 0) { throw 'Opened lookup scoring failed.' }
 ```
 
 [Autodesk slice, paired baseline, and qualification results](artifacts/phase06/OPENED_LIVE_LOOKUP.md)
+
+## Phase 6 whole-filing cohort verification
+
+Run from the repository root in Windows PowerShell with the locked Python
+environment and both the #103 and #109 custody archives.
+
+```powershell
+$custody = 'artifacts/phase06/whole-filing-cohort/custody'
+$verifier = 'artifacts/phase06/prepare_fresh_live_lookup.py'
+.venv/Scripts/python.exe $verifier --whole-filing verify "$custody/sealed"
+if ($LASTEXITCODE -ne 0) { throw 'The whole-filing cohort did not verify.' }
+```
+
+[Cohort seals, custody paths, and rebuild command](artifacts/phase06/whole-filing-cohort/README.md)
