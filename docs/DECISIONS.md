@@ -1,5 +1,15 @@
 # Decision log
 
+## Qualify original-span discovery on the opened filings (#111)
+
+Use original disclosure starts to supplement the whole-filing scan and pass
+model nominations that flag corrections or possible revenue reconciliations to
+the frozen applicability verifier. Keep original model replies for review.
+The revised policy passes the opened gate. Its warning rules can still miss
+unfamiliar wording and evidence split across entries. Leave candidate freeze and
+the paired measurement to #110.
+[Qualification, evidence trace and replay](../artifacts/phase06/whole-filing-disclosures/README.md)
+
 ## Hold the whole-filing scan cohort in custody (#109)
 
 Freeze issuer order and review eligibility before collection. Preserve

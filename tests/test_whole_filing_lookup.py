@@ -28,7 +28,7 @@ def test_original_span_discovery_restores_autodesk_lookup(monkeypatch: pytest.Mo
         assert request == attempt["request"]
         return dict(attempt["reply"])
 
-    scan = scanner.scan_filing(original, reply, discovery="original-spans-v2")
+    scan = scanner.scan_filing(original, reply, discovery="original-spans-v3")
     assert next(attempts, None) is None
     case = lookup.lookup_filing(filing_inventory(original), original, source, questions, scan)["ADSK-2025"]
     assert case["lookup"]["answer"]["status"] == "answered"
@@ -131,8 +131,9 @@ def test_oversized_paragraph_is_retained_as_skipped(monkeypatch: pytest.MonkeyPa
 @pytest.mark.parametrize(("control", "discovery"), [
     ("positive", None), ("missing_note", None), ("conflicting_note", None),
     ("unclassified_note", None), ("failed_chunk", None), ("foreign_caption", None),
-    ("conflicting_note", "original-spans-v2"), ("unclassified_note", "original-spans-v2"),
-    ("duplicate_notes_title", "original-spans-v2"), ("failed_chunk", "original-spans-v2"),
+    ("conflicting_note", "original-spans-v3"), ("unclassified_note", "original-spans-v3"),
+    ("duplicate_notes_title", "original-spans-v3"), ("failed_chunk", "original-spans-v3"),
+    ("unclassified_scope", "original-spans-v3"),
 ])
 def test_nominations_through_standalone_lookup(
     monkeypatch: pytest.MonkeyPatch, control: str, discovery: str | None,
@@ -144,6 +145,7 @@ def test_nominations_through_standalone_lookup(
     autodesk = importlib.import_module("autodesk_notes_replay")
     original, source, questions = autodesk.filing_inputs()
     if control == "duplicate_notes_title":
+        # Synthetic control with an extra notes title before the statements.
         original = b"<h1>Notes to Consolidated Financial Statements</h1>\n" + original
     if control == "conflicting_note":
         original = original.replace(
@@ -154,6 +156,12 @@ def test_nominations_through_standalone_lookup(
             b"</body>", b"<p>18. Revenue Reconciliation: Fiscal 2025 consolidated revenue of $6,131 million includes "
             b"$1,000 million mistakenly attributed to Autodesk. The amount attributable to Autodesk was "
             b"$5,131 million.</p></body>", 1,
+        )
+    if control == "unclassified_scope":
+        original = original.replace(
+            b"</body>", b"<p>18. Revenue Reconciliation: Fiscal 2025 consolidated revenue of $6,131 million "
+            b"includes $1,000 million attributable to an unconsolidated joint venture. The amount attributable "
+            b"to Autodesk was $5,131 million.</p></body>", 1,
         )
     inventory = filing_inventory(original)
     if control == "conflicting_note":
@@ -169,7 +177,7 @@ def test_nominations_through_standalone_lookup(
     starts = {lookup.point(entry["locator"]): key for key, entry in entries.items()}
     notes = {starts[lookup.point(record["locator"]["start"])] for record in records
              if record["topic"] != "recognition" or control != "missing_note"}
-    if control == "unclassified_note":
+    if control in {"unclassified_note", "unclassified_scope"}:
         notes.add(next(key for key, entry in entries.items() if entry["text"].startswith("18. Revenue Reconciliation")))
     unrelated = next(key for key, entry in entries.items()
                      if entry["kind"] == "paragraph" and "in millions" in entry["text"].casefold()
@@ -214,7 +222,7 @@ def test_nominations_through_standalone_lookup(
             assert "applicable_notes" in case["lookup"]["fact"]["unresolved_requirements"]
             if control == "conflicting_note":
                 assert any(decision["topic"] == "basis_qualification" for decision in case["assessment"]["decisions"])
-            if control == "unclassified_note":
+            if control in {"unclassified_note", "unclassified_scope"}:
                 assert len(case["unresolved_note_links"]) == 1
                 link, = case["unresolved_note_links"]
                 assert entries[link["id"]]["text"].startswith("18. Revenue Reconciliation")

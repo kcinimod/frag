@@ -18,7 +18,8 @@ MAX_REPLY = 320
 MODEL_ALIAS = "frag-whole-filing"
 ORIGINAL_SPANS_V1 = "original-spans-v1"
 ORIGINAL_SPANS_V2 = "original-spans-v2"
-DISCOVERY_POLICIES = (ORIGINAL_SPANS_V1, ORIGINAL_SPANS_V2)
+ORIGINAL_SPANS_V3 = "original-spans-v3"
+DISCOVERY_POLICIES = (ORIGINAL_SPANS_V1, ORIGINAL_SPANS_V2, ORIGINAL_SPANS_V3)
 Model = Callable[[Record], Record]
 NOTES_TITLE = re.compile(
     r"notes to (?:the )?(?:consolidated )?financial statements(?: \(continued\))?", re.I,
@@ -33,6 +34,8 @@ FISCAL_DATE = re.compile(
 )
 MONEY = re.compile(r"\b(?:in|amounts in)\s+(?:\$\s*)?(?:thousands|millions|billions)\b", re.I)
 REVENUE = re.compile(r"\b(?:revenues?|net sales)\b", re.I)
+AGGREGATE_REVENUE = re.compile(r"\b(?:consolidated|reported|total) (?:net )?(?:revenues?|sales)\b", re.I)
+MONETARY_AMOUNT = re.compile(r"(?:[$€£]\s*\d[\d,.]*\b|\b\d[\d,.]*\s+(?:thousands|millions|billions)\b)", re.I)
 CORRECTION = re.compile(
     r"\b(?:misstat\w*|misclassif\w*|misattribut\w*|mistak\w*|erroneous\w*|incorrect\w*|"
     r"overstat\w*|understat\w*|restat\w*|recast\w*|corrected|corrections?)\b", re.I,
@@ -173,7 +176,7 @@ def disclosure_links(
     inventory: FilingInventory, entries: dict[str, Record], discovery: str,
 ) -> dict[str, list[Record]]:
     blocks = inventory.document.blocks
-    if discovery == ORIGINAL_SPANS_V2:
+    if discovery != ORIGINAL_SPANS_V1:
         # A matching title in front matter can precede the notes themselves.
         last_title = next((i for i in range(len(blocks) - 1, -1, -1)
                            if blocks[i].text.casefold() == NOTES_HEADING), 0)
@@ -191,6 +194,14 @@ def disclosure_links(
         identifier = ids[site["kind"], start["line"], start["character"]]
         links[identifier].append(site)
     return dict(links)
+
+
+def possible_revenue_conflict(text: str, discovery: str) -> bool:
+    if REVENUE.search(text) and CORRECTION.search(text):
+        return True
+    # A reconciliation can qualify consolidated scope without using correction language.
+    return bool(discovery == ORIGINAL_SPANS_V3 and AGGREGATE_REVENUE.search(text)
+                and len(MONETARY_AMOUNT.findall(text)) > 1)
 
 
 def scan_filing(original: bytes, model: Model, *, budget: int = BUDGET, discovery: str | None = None) -> Record:
@@ -237,13 +248,12 @@ def scan_inventory(
             model_notes = chunk["links"]["notes"]
             notes = [key for key in chunk["body"] if key in original_links]
             chunk["model_note_links"] = model_notes
-            if discovery == ORIGINAL_SPANS_V2:
+            if discovery != ORIGINAL_SPANS_V1:
                 # A possible revenue correction needs the frozen verifier even
                 # when its original text does not match a retrieval rule.
-                warnings = [key for key in model_notes if (
-                    REVENUE.search(entries[key]["text"]) and CORRECTION.search(entries[key]["text"])
-                )]
-                chunk["revenue_correction_links"] = warnings
+                warnings = [key for key in model_notes if possible_revenue_conflict(entries[key]["text"], discovery)]
+                warning_field = "revenue_correction_links" if discovery == ORIGINAL_SPANS_V2 else "model_warning_links"
+                chunk[warning_field] = warnings
                 notes = list(dict.fromkeys([*notes, *warnings]))
             chunk["links"]["notes"] = notes
         chunk["status"] = "completed"

@@ -1,5 +1,12 @@
 # Project status
 
+Issue #111 restored the verified Autodesk FY2025 lookup at USD 6.131 billion
+with 11 original citations. The five opened scans covered all 12,437 planned
+entries, preserved the nine #106 mappings and Nike FY2022's grounded absence,
+and emitted zero incorrect or unsupported numeric answers. The selected
+disclosure policy passes the opened gate. Issue #110 owns candidate freeze and
+the paired measurement. [Qualification, evidence trace and replay](../artifacts/phase06/whole-filing-disclosures/README.md)
+
 Issue #109 sealed the whole-filing scan cohort with 12 new issuer families,
 36 present-period questions, and four independently verified absence
 controls. The audit found zero overlaps across the recorded development
