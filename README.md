@@ -708,3 +708,19 @@ if ($LASTEXITCODE -ne 0) { throw 'The whole-filing cohort did not verify.' }
 ```
 
 [Cohort seals, custody paths, and rebuild command](artifacts/phase06/whole-filing-cohort/README.md)
+
+## Phase 6 applicable-note gap trace
+
+Run from the repository root in Windows PowerShell with Python 3.12.14 from
+the locked environment, the local #109 custody archives, and the historical
+Git revisions. The command replays all 40 question-driven #110 lookups with
+sockets blocked and checks the published trace.
+
+```powershell
+$trace = 'artifacts/phase06/applicable-note-gap-trace/trace.json.gz'
+$out = Join-Path build ('applicable-note-gap-trace-' + [guid]::NewGuid())
+.venv/Scripts/python.exe scripts/trace_applicable_notes.py $out --compare $trace
+if ($LASTEXITCODE -ne 0) { throw 'Applicable-note trace replay failed' }
+```
+
+[Case findings and original evidence](artifacts/phase06/applicable-note-gap-trace/README.md)

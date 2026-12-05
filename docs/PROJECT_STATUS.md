@@ -1,5 +1,11 @@
 # Project status
 
+Issue #113 replayed all 40 question-driven #110 lookups with sockets blocked
+and traced 48 required disclosure group-years across the 12 note-blocked
+lookups. Discovery was the first gap in all 12 cases. Hershey FY2022 and FY2023
+each lacked the original segment and geographic net-sales reconciliation.
+[Evidence trace and PowerShell replay](../artifacts/phase06/applicable-note-gap-trace/README.md)
+
 Issue #110 completed the sealed whole-filing measurement and replay. The
 scan completed all 726 chunks and mapped 21 of 36 present periods exactly.
 Question-driven search mapped 24 and grounded one absence. The scan lost

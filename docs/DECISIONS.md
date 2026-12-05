@@ -1,5 +1,14 @@
 # Decision log
 
+## Start Hershey recovery at disclosure discovery (#113)
+
+The opened FY2022 and FY2023 lookups have supported consolidation and
+recognition evidence. Their required net-sales reconciliation was absent
+from the baseline shortlist. Test targeted discovery of the annual segment
+tables and geographic reconciliation before changing applicability rules.
+Track the separate FY2024 acquisition requirement.
+[Original evidence and replay](../artifacts/phase06/applicable-note-gap-trace/README.md)
+
 ## Retain question-driven discovery after the paired measurement (#110)
 
 The whole-filing scan did not meet the paired preservation and improvement
