@@ -55,3 +55,5 @@ artifacts/phase06/FRESH_LIVE_LOOKUP_EVALUATION.md -text diff
 artifacts/phase06/autodesk_notes_replay.py -text diff
 artifacts/phase06/live_revenue_lookup.py -text diff
 artifacts/phase06/opened_note_replay.py -text diff
+artifacts/phase06/whole-filing-cohort/*.json -text diff
+artifacts/phase06/whole-filing-cohort/PROTOCOL.md -text diff
