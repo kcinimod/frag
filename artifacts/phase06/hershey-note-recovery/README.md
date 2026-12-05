@@ -11,7 +11,8 @@ Discovery found three annual segment tables and the geographic net-sales reconci
 
 | Control | Observed result |
 | --- | --- |
-| Geographic passage withheld | FY2022 stayed provisional with a missing-disclosure gap. |
+| Geographic passage omitted from discovery | FY2022 stayed provisional with a missing-disclosure gap. |
+| Requested segment table omitted from discovery | FY2022 stayed provisional even though the geographic table and other annual segment tables opened. |
 | Only the FY2023 segment table available | FY2022 stayed provisional. The table was inapplicable. |
 | FY2022 segment total tagged with a segment context | FY2022 stayed provisional with a consolidated-scope evidence gap. |
 | FY2022 segment total changed by USD 1,000 | FY2022 stayed provisional with a conflict against the consolidated statement. |
@@ -19,7 +20,7 @@ Discovery found three annual segment tables and the geographic net-sales reconci
 
 The wrong-scope and conflicting-amount controls are synthetic derivatives of the original. The control ledger retains their exact byte edits and the scorer reopens against each derivative's own hash. The acquisition control also found the Weaver business combination in FY2023. Its passage supported only the FY2023 acquisition control and earned no credit in the paired recovery score. [Control ledgers](controls.json.gz) · [Scored controls and excerpts](score.json.gz)
 
-All 40 baseline cases replayed. The two variants replaced only the two targeted results in the paired score. Both retained all 24 exact annual mappings and Lam Research FY2022's grounded absence, with zero incorrect or unsupported numeric answers. The 12 opened positive lookups from #100 retained their original answers and evidence. Ten of the 12 #113 lookups still stop at applicable notes in the paired score, including Hershey FY2024. The outcome supports proceeding to broader opened-cohort testing. [Paired score and remaining gaps](score.json.gz)
+All 40 baseline cases replayed. The paired scorer verified the exact #110 score for the 38 lookups outside the recovery slice. Both variants retained all 24 exact annual mappings and Lam Research FY2022's grounded absence, with zero incorrect or unsupported numeric answers. With the applicability variant active, the 12 opened positive lookups from #100 retained their original answers and evidence. Ten of the 12 #113 lookups still stop at applicable notes in the paired score, including Hershey FY2024. The outcome supports proceeding to broader opened-cohort testing. [Paired score and remaining gaps](score.json.gz)
 
 ## Offline replay on Windows
 

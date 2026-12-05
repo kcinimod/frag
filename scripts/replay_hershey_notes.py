@@ -1,7 +1,7 @@
 """Run the #114 standalone lookup experiment from retained #110 requests."""
 
 import argparse
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 import sys
 from unittest.mock import patch
@@ -31,42 +31,60 @@ def verify_fixed(previous, candidate):
             "The original statement cell or its context changed.")
 
 
-def lookup_variant(source, original, questions, retained, freeze, *, applicability=False,
-                   acquisition=False, available=None):
-    import live_revenue_lookup as live
+@contextmanager
+def disclosure_variant(harness, *, applicability=False, acquisition=False, available=None, nominate=None):
     import opened_note_applicability as verification
     from hershey_note_discovery import acquisition_nominees, reopened, segment_nominees
 
+    last_inventory = None
     nominees = []
-    baseline_discover = live.discover
-    baseline_required = live.candidate_sites
+    baseline_discover = harness.discover
+    baseline_required = harness.candidate_sites
+
+    def nominees_for(inventory):
+        nonlocal last_inventory, nominees
+        if inventory is not last_inventory:
+            last_inventory = inventory
+            nominees = [item for item in segment_nominees(inventory) if nominate is None or nominate(item)]
+            if acquisition:
+                nominees.extend(acquisition_nominees(inventory))
+        return nominees
 
     def discover(inventory, selection):
-        nominees[:] = segment_nominees(inventory)
-        if acquisition:
-            nominees.extend(acquisition_nominees(inventory))
         return [*baseline_discover(inventory, selection), *(
-            reopened(inventory, nominee) for nominee in nominees
+            reopened(inventory, nominee) for nominee in nominees_for(inventory)
             if available is None or available(nominee)
         )]
 
     def required(inventory):
-        return [*baseline_required(inventory), *(item.record for item in nominees)]
+        return [*baseline_required(inventory), *(item.record for item in nominees_for(inventory))]
 
     if applicability:
         from hershey_note_applicability import targeted_judgment
 
         def judgment(passage, fact, inventory, passages):
-            nominee = next((item for item in nominees if item.record["locator"] == passage.locator), None)
+            candidates = nominees_for(inventory)
+            nominee = next((item for item in candidates if item.record["locator"] == passage.locator), None)
             if nominee is None:
                 return baseline_judgment(passage, fact, inventory, passages)
-            return targeted_judgment(nominee, passage, fact, inventory)
+            other_layout = "geography" if nominee.layout == "segment" else "segment"
+            counterparts = [other for other in passages if any(
+                item.layout == other_layout and item.record["locator"] == other.locator for item in candidates
+            )]
+            return targeted_judgment(nominee, passage, fact, inventory, counterparts)
 
         baseline_judgment = verification.judgment
         verifier = patch.object(verification, "judgment", judgment)
     else:
         verifier = nullcontext()
-    with patch.object(live, "discover", discover), patch.object(live, "candidate_sites", required), verifier:
+    with patch.object(harness, "discover", discover), patch.object(harness, "candidate_sites", required), verifier:
+        yield
+
+
+def lookup_variant(source, original, questions, retained, freeze, **variant):
+    import live_revenue_lookup as live
+
+    with disclosure_variant(live, **variant):
         ledger, _ = run_filing("baseline", source, original, questions, retained, None, freeze)
     for case_id, case in ledger["cases"].items():
         verify_fixed(retained["cases"][case_id], case)

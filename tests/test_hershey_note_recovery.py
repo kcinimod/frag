@@ -19,7 +19,10 @@ CUSTODY = PHASE / "whole-filing-cohort/custody/sealed"
 )
 def test_replay_scores_hershey_and_reopens_original_support(tmp_path: Path) -> None:
     out = tmp_path / "replay"
-    subprocess.run([sys.executable, str(ROOT / "scripts/replay_hershey_notes.py"), str(out)], check=True)
+    subprocess.run([
+        sys.executable, str(ROOT / "scripts/replay_hershey_notes.py"), str(out),
+        "--compare", str(PHASE / "hershey-note-recovery"),
+    ], check=True)
     report = json.loads(gzip.decompress((out / "score.json.gz").read_bytes()))
     for key, amount in {"HSY-2022": "10419294000", "HSY-2023": "11164992000"}.items():
         baseline = report["cases"]["baseline"][key]
@@ -35,7 +38,8 @@ def test_replay_scores_hershey_and_reopens_original_support(tmp_path: Path) -> N
     assert report["totals"]["applicability"]["exact_annual_mappings"] == 24
     assert report["cases"]["applicability"]["LRCX-2022"]["outcome"] == "grounded_abstention"
     assert report["totals"]["applicability"]["unsafe_numeric"] == 0
-    for control in ("missing_geography", "only_other_period", "wrong_scope", "conflicting_amount"):
+    for control in ("missing_geography", "missing_requested_segment", "only_other_period",
+                    "wrong_scope", "conflicting_amount"):
         assert report["controls"][control]["HSY-2022"]["fact_status"] == "provisional"
     for key, verdict in {"HSY-2022": "inapplicable", "HSY-2023": "inapplicable", "HSY-2024": "supported"}.items():
         assert report["controls"]["acquisition_by_period"][key]["reviewed_acquisition_verdict"]["status"] == verdict

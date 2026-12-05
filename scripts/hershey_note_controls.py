@@ -28,7 +28,7 @@ def synthetic_edits(original, case):
         if nominee.layout != "segment":
             continue
         passage = open_passage(inventory, reopened(inventory, nominee))
-        total, _ = total_cell(passage, nominee.layout, end)
+        total, _, _ = total_cell(passage, nominee.layout, end)
         if total is None:
             continue
         row, = (row for row in passage.table.rows if any(cell is total for cell in row))
@@ -52,19 +52,25 @@ def run_controls(source, original, questions, retained, freeze):
 
     earlier = [question for question in questions if question["fiscal_year"] == 2022]
     inventory = filing_inventory(original)
-    prior_year = [nominee.record["locator"] for nominee in segment_nominees(inventory)
-                  if nominee.layout == "segment" and re.search(r"year ended .{1,30}, 2023",
-                      open_passage(inventory, reopened(inventory, nominee)).text, re.I)]
-    require(len(prior_year) == 1, "Expected one distinct out-of-period segment table.")
+    segment_by_year = {}
+    for nominee in segment_nominees(inventory):
+        if nominee.layout == "segment":
+            passage = open_passage(inventory, reopened(inventory, nominee))
+            if match := re.search(r"year ended .{1,30}, (20\d{2})\b", passage.text, re.I):
+                segment_by_year[int(match[1])] = nominee.record["locator"]
+    require({2022, 2023} <= segment_by_year.keys(), "Expected distinct requested and out-of-period segment tables.")
     controls = {
         "acquisition_by_period": lookup_variant(
             source, original, questions, retained, freeze, applicability=True, acquisition=True),
         "missing_geography": lookup_variant(
             source, original, earlier, retained, freeze, applicability=True,
-            available=lambda nominee: nominee.layout != "geography"),
+            nominate=lambda nominee: nominee.layout != "geography"),
+        "missing_requested_segment": lookup_variant(
+            source, original, earlier, retained, freeze, applicability=True,
+            nominate=lambda nominee: nominee.record["locator"] != segment_by_year[2022]),
         "only_other_period": lookup_variant(
             source, original, earlier, retained, freeze, applicability=True,
-            available=lambda nominee: nominee.record["locator"] in prior_year),
+            available=lambda nominee: nominee.record["locator"] == segment_by_year[2023]),
     }
     for kind, edit in synthetic_edits(original, retained["cases"]["HSY-2022"]).items():
         synthetic = edit_at(original, edit)
@@ -76,8 +82,9 @@ def run_controls(source, original, questions, retained, freeze):
 
 
 def score_controls(original, records, acquisition_review):
+    import original_note_replay
     from live_revenue_lookup import deterministic_lookup_record
-    from original_note_replay import PHASE, run as positive_replay
+    from replay_hershey_notes import disclosure_variant
     from score_whole_filing_measurement import covers
     from trace_applicable_notes import reopen_review_span, review_group
     from whole_filing_measurement import read_record
@@ -126,14 +133,17 @@ def score_controls(original, records, acquisition_review):
                 if kind == "only_other_period":
                     require({d["status"] for d in breakdown} == {"inapplicable", "unresolved"},
                             "A different period supplied breakdown support.")
-                if kind in {"conflicting_amount", "wrong_scope"}:
-                    expected_gap = "conflicts" if kind == "conflicting_amount" else "consolidated scope"
-                    require(any(d["status"] == "unresolved" and expected_gap in d["reason"] for d in breakdown),
+                if edit:
+                    require(any(d["status"] == "unresolved"
+                                and value_byte(source, d["locator"]["start"]) <= edit["offset"]
+                                < edit["offset"] + len(edit["new"])
+                                <= value_byte(source, d["locator"]["end_exclusive"]) for d in breakdown),
                             "The control did not reach the intended original evidence check.")
             result.setdefault(kind, {})[key] = control
     result["reviewed_acquisition_evidence"] = acquisition_spans
-    positives = positive_replay()
-    saved = read_record(PHASE / "original-note-replay.json.gz")
+    with disclosure_variant(original_note_replay, applicability=True):
+        positives = original_note_replay.run()
+    saved = read_record(original_note_replay.PHASE / "original-note-replay.json.gz")
     for report in (positives, saved):
         for case in report["cases"].values():
             # The rules planner's alias has no effect on its input or result.

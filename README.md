@@ -724,3 +724,18 @@ if ($LASTEXITCODE -ne 0) { throw 'Applicable-note trace replay failed' }
 ```
 
 [Case findings and original evidence](artifacts/phase06/applicable-note-gap-trace/README.md)
+
+## Phase 6 Hershey disclosure recovery
+
+Run from the repository root with the same Windows environment and archives
+as the applicable-note gap trace. The command checks all four experiment
+outputs byte for byte with sockets blocked.
+
+```powershell
+$out = Join-Path build ('hershey-note-recovery-' + [guid]::NewGuid())
+$record = 'artifacts/phase06/hershey-note-recovery'
+.venv/Scripts/python.exe scripts/replay_hershey_notes.py $out --compare $record
+if ($LASTEXITCODE -ne 0) { throw 'Hershey disclosure replay failed' }
+```
+
+[Paired results, original citations, and controls](artifacts/phase06/hershey-note-recovery/README.md)
