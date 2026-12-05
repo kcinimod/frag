@@ -1,5 +1,11 @@
 # Project status
 
+The follow-up disclosure prompt diagnostic recovered zero of the four provisional
+lookups with either prompt. Both surfaced Intuitive Surgical's immateriality
+disclosure. An overlapping nomination withheld the Gilead positive-control
+answer. The saved report records the offline replay and the proposed head-to-head
+verification test. [Prompt diagnostic](../artifacts/phase06/model-disclosure-prompt/README.md)
+
 Issue #115 recovered six of the ten remaining note-blocked annual revenue
 lookups across the opened cohort. Four stayed provisional on hedging or
 acquisition evidence. The replay retained 24 exact mappings, Lam Research's
