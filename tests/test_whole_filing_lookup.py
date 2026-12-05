@@ -28,7 +28,7 @@ def test_original_span_discovery_restores_autodesk_lookup(monkeypatch: pytest.Mo
         assert request == attempt["request"]
         return dict(attempt["reply"])
 
-    scan = scanner.scan_filing(original, reply, discovery="original-spans-v1")
+    scan = scanner.scan_filing(original, reply, discovery="original-spans-v2")
     assert next(attempts, None) is None
     case = lookup.lookup_filing(filing_inventory(original), original, source, questions, scan)["ADSK-2025"]
     assert case["lookup"]["answer"]["status"] == "answered"
@@ -128,16 +128,23 @@ def test_oversized_paragraph_is_retained_as_skipped(monkeypatch: pytest.MonkeyPa
     assert scan["entries"]["P2:1"]["locator"] == {"line": 2, "character": 1}
 
 
-@pytest.mark.parametrize("control", [
-    "positive", "missing_note", "conflicting_note", "unclassified_note", "failed_chunk", "foreign_caption",
+@pytest.mark.parametrize(("control", "discovery"), [
+    ("positive", None), ("missing_note", None), ("conflicting_note", None),
+    ("unclassified_note", None), ("failed_chunk", None), ("foreign_caption", None),
+    ("conflicting_note", "original-spans-v2"), ("unclassified_note", "original-spans-v2"),
+    ("duplicate_notes_title", "original-spans-v2"), ("failed_chunk", "original-spans-v2"),
 ])
-def test_nominations_through_standalone_lookup(monkeypatch: pytest.MonkeyPatch, control: str) -> None:
+def test_nominations_through_standalone_lookup(
+    monkeypatch: pytest.MonkeyPatch, control: str, discovery: str | None,
+) -> None:
     monkeypatch.syspath_prepend(str(PHASE))
     scanner = importlib.import_module("whole_filing_scan")
     lookup = importlib.import_module("whole_filing_verification")
     original_note = importlib.import_module("original_note_replay")
     autodesk = importlib.import_module("autodesk_notes_replay")
     original, source, questions = autodesk.filing_inputs()
+    if control == "duplicate_notes_title":
+        original = b"<h1>Notes to Consolidated Financial Statements</h1>\n" + original
     if control == "conflicting_note":
         original = original.replace(
             b"</body>", b"<p>Reported consolidated revenue for fiscal 2025 was misstated.</p></body>", 1,
@@ -183,11 +190,11 @@ def test_nominations_through_standalone_lookup(monkeypatch: pytest.MonkeyPatch, 
             "notes": sorted(prompt & notes),
         })}
 
-    scan = scanner.scan_filing(original, reply)
+    scan = scanner.scan_filing(original, reply, discovery=discovery)
     year = [question for question in questions if question["case_id"] == "ADSK-2025"]
     case = lookup.lookup_filing(inventory, original, source, year, scan)["ADSK-2025"]
     assert case["lookup"]["fact"]["normalized_amount"] == "6131000000"
-    if control in {"positive", "foreign_caption"}:
+    if control in {"positive", "foreign_caption", "duplicate_notes_title"}:
         assert case["lookup"]["answer"]["status"] == "answered"
         assert "6,131" in case["citation_excerpts"]["revenue"]
         if control == "foreign_caption":

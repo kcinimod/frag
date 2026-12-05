@@ -21,7 +21,7 @@ from monetary_caption_replay import TARGETS
 from revenue_extraction_fresh_replay import block_sockets, hashed_bytes
 from revenue_selection_model import LocalSelector, RUNTIME_FINGERPRINT, digest
 from reviewed_extraction_pilot import ROOT, RUNNER, RUNNER_SHA, Record, metadata
-from whole_filing_scan import MAX_REPLY, MODEL_ALIAS, ORIGINAL_SPANS, Model, scan_filing
+from whole_filing_scan import DISCOVERY_POLICIES, MAX_REPLY, MODEL_ALIAS, Model, scan_filing
 from frag.revenue_model_selection import InvalidModelResponse, ModelUnavailable
 
 ABSENCE = ("NKE", 2022)
@@ -169,7 +169,7 @@ def main() -> None:
     parser.add_argument("output", type=Path)
     parser.add_argument("--custody", type=Path, default=PUBLIC / "custody")
     parser.add_argument("--ticker", choices=sorted(TARGETS.keys() | {ABSENCE[0], VERIFIED[0]}))
-    parser.add_argument("--disclosure-discovery", choices=[ORIGINAL_SPANS], help="Discovery policy for live capture.")
+    parser.add_argument("--disclosure-discovery", choices=DISCOVERY_POLICIES, help="Discovery policy for live capture.")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--replay", type=Path)
     modes.add_argument("--reuse", type=Path, help="Reuse exact completed requests from an opened live run.")

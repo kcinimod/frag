@@ -19,7 +19,7 @@ TOPICS = {"sales_model", "acquisition", "revenue_breakdown", "hedge"}
 HISTORICAL = PHASE / "whole-filing-lookup"
 
 
-def evidence(scan: Record, decision: Record) -> Record:
+def trace_disclosure_links(scan: Record, decision: Record) -> Record:
     entries = scan["entries"]
     span = decision["locator"]
     start, end = point(span["start"]), point(span["end_exclusive"])
@@ -56,7 +56,9 @@ def trace(candidate: Path, custody: Path) -> Record:
         disclosures = []
         for item in decisions:
             citation = {"id": item["topic"], "title": item["topic"], "locator": item["locator"]}
-            disclosures.append(evidence(scan, item) | {"original_excerpt": citation_text(original, digest, citation)})
+            disclosures.append(trace_disclosure_links(scan, item) | {
+                "original_excerpt": citation_text(original, digest, citation),
+            })
         records[name] = {"scan_sha256": sha256(path.read_bytes()).hexdigest(), "disclosures": disclosures,
                          "assessment": lookup["assessment"], "lookup": lookup["lookup"],
                          "unresolved_note_links": lookup["unresolved_note_links"],
