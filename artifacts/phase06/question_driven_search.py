@@ -99,16 +99,19 @@ def words(text):
     return {word.casefold().removesuffix("s") for word in re.findall(r"[A-Za-z]{4,}", text)}
 
 
-def expanded_table_summary(table, question_terms):
+def expanded_table_summary(table, question_terms, *, document_order_labels=False):
     titles = headings(table)
     statement_titles = [title for title in titles if re.match(r"^consolidated\s+(?:statements?|income|cash|balance)", title, re.I)]
     title = " | ".join(dict.fromkeys([*statement_titles, *reversed(titles)]))
     labels = list(dict.fromkeys(
         values[0][:75] for row in table.rows if (values := visible(row)) and re.search(r"[A-Za-z]", values[0])
     ))
+    header = "; ".join(labels[:6])[:170]
+    if document_order_labels:
+        remaining = ("; ".join(labels[6:]))[:320]
+        return f"{title[:240]} | Opening labels: {header} | Further labels: {remaining}"
     relevant = [label for label in labels if words(label) & question_terms]
     relevant.sort(key=lambda label: -len(words(label) & question_terms))
-    header = "; ".join(labels[:6])[:170]
     matches = "; ".join(relevant[:8])[:320]
     return f"{title[:240]} | Opening labels: {header} | Matching labels: {matches}"
 
@@ -148,11 +151,13 @@ ws ::= [ \n\t]*
             "grammar": grammar, "max_tokens": 80, "temperature": 0, "seed": 0}
 
 
-def search(inventory, question, ask, *, expanded_inventory=False):
+def search(inventory, question, ask, *, expanded_inventory=False, document_order_labels=False):
     tables = {f"T{table.number}": table for table in inventory.document.visible_tables}
-    terms = words(question)
+    expanded_inventory = expanded_inventory or document_order_labels
+    terms = words(question) if expanded_inventory and not document_order_labels else set()
     inventory_text = {
-        identifier: expanded_table_summary(table, terms) if expanded_inventory else table_summary(table)
+        identifier: expanded_table_summary(table, terms, document_order_labels=document_order_labels)
+        if expanded_inventory else table_summary(table)
         for identifier, table in tables.items()
     }
     table_prompt = EXPANDED_TABLE_PROMPT if expanded_inventory else TABLE_PROMPT
@@ -530,7 +535,7 @@ def field_results(original, checked, reference):
     }
 
 
-def evaluate(run, spec, *, expanded_inventory=False, baseline=False, caption_check=None):
+def evaluate(run, spec, *, expanded_inventory=False, document_order_labels=False, baseline=False, caption_check=None):
     originals = load_originals(spec["cases"])
     outcomes = {}
     for case in spec["cases"]:
@@ -538,7 +543,7 @@ def evaluate(run, spec, *, expanded_inventory=False, baseline=False, caption_che
         original = originals[case_id]
         inventory = filing_inventory(original)
         result = search(inventory, case["question"], lambda stage, payload: run(case_id, stage, payload),
-                        expanded_inventory=expanded_inventory)
+                        expanded_inventory=expanded_inventory, document_order_labels=document_order_labels)
         score_periods = spec.get("score_full_revenue_rows") and "review" not in case
         references = independent_reference(case, original, inventory, all_periods=bool(score_periods))
         reference = references[case["year"]] if score_periods else references
@@ -572,10 +577,10 @@ def evaluate(run, spec, *, expanded_inventory=False, baseline=False, caption_che
     return outcomes
 
 
-def evaluate_question(run, original, question, year, definition, *, baseline=False):
+def evaluate_question(run, original, question, year, definition, *, baseline=False, document_order_labels=False):
     inventory = filing_inventory(original)
     result = search(inventory, question, lambda stage, payload: run("question", stage, payload),
-                    expanded_inventory=True)
+                    expanded_inventory=True, document_order_labels=document_order_labels)
     if definition is not None:
         result.update(check_nominations(inventory, result, year, definition, baseline=baseline))
     else:
@@ -627,6 +632,8 @@ def main():
     parser.add_argument("--rescore", action="store_true",
                         help="Use the candidate checker on recorded nominations or reviewed rows.")
     parser.add_argument("--expanded-inventory", action="store_true", help="Include matching labels across all rows.")
+    parser.add_argument("--document-order-labels", action="store_true",
+                        help="Use expanded previews with further labels in filing order.")
     parser.add_argument("--filing", type=Path, help="Original local filing HTML for a custom question.")
     parser.add_argument("--question", help="A custom question, with --filing.")
     parser.add_argument("--year", type=int, help="Fiscal year to check, with --metric.")
@@ -659,6 +666,8 @@ def main():
         parser.error("Unsupported metric definition. Available checks: " + ", ".join(spec["metrics"]))
     if args.expanded_inventory:
         meta["expanded_inventory"] = True
+    if args.document_order_labels:
+        meta["document_order_labels"] = True
     if args.filing:
         original = args.filing.read_bytes()
         meta["question"] = {"source_sha256": sha256(original).hexdigest(), "text": args.question,
@@ -669,8 +678,9 @@ def main():
     def execute(run):
         if args.filing:
             return evaluate_question(run, original, args.question, args.year, spec["metrics"].get(args.metric),
-                                     baseline=baseline)
-        return evaluate(run, spec, expanded_inventory=args.expanded_inventory, baseline=baseline)
+                                     baseline=baseline, document_order_labels=args.document_order_labels)
+        return evaluate(run, spec, expanded_inventory=args.expanded_inventory,
+                        document_order_labels=args.document_order_labels, baseline=baseline)
 
     args.output.mkdir(parents=True, exist_ok=False)
     if args.reference_rows:

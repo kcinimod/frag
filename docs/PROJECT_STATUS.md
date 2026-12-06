@@ -1,5 +1,12 @@
 # Project status
 
+The filing-order table preview removed keyword matching from Qwen's input
+preparation. On the 13 opened filings, both previews opened 12 reviewed
+tables and nominated 11 reviewed rows. Filing order ranked eight reviewed
+rows first versus nine with keyword highlights and used 132 model requests
+versus 117. Both traces replayed byte for byte offline. Keyword highlights
+remain the default. [Results and replay](../artifacts/phase06/TABLE_PREVIEW_LABELS.md)
+
 The follow-up disclosure prompt diagnostic recovered zero of the four provisional
 lookups with either prompt. Both surfaced Intuitive Surgical's immateriality
 disclosure. An overlapping nomination withheld the Gilead positive-control
