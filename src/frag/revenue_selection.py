@@ -9,6 +9,7 @@ from hashlib import sha256
 import re
 from typing import Any
 
+from frag.annual_periods import interpret_periods
 from frag.dated_revenue import (
     ADJACENT_STATEMENT_PERIODS, COMPANY_CAPTION, CONTRACT_REVENUE_CONCEPTS, SHARED_REVENUE_LABELS, TOTAL_REVENUE_NOTE,
     compare_original_revenue, displayed_money_scale, inspect_original_revenue, is_monetary_caption,
@@ -18,6 +19,7 @@ from frag.income_html import (
     Cell, EvidenceText, GridCell, GridRow, StatementHTML, Table, UnsupportedLayout,
     is_statement_heading, table_grid,
 )
+from frag.filing_claims import Model
 from frag.revenue import CURRENCY_MARKERS, _normalize
 from frag.revenue_notes import comparison_disclosures, retail_net_sales_comparison
 
@@ -180,6 +182,7 @@ def standalone_revenue_evidence(
 def extract_selection(
     inventory: FilingInventory, source: dict[str, Any], selection: Selection,
     *, verify_lettered_notes: bool = True, include_statement_periods: bool = False,
+    period_model: Model | None = None,
 ) -> dict[str, Any]:
     """Resolve a selector's IDs and apply the original-evidence checks to the chosen cells."""
     table = next((table for table in inventory.document.visible_tables
@@ -200,6 +203,16 @@ def extract_selection(
         return selection_stop("unsupported_layout", str(exc), selection)
     label = revenue_row_label(rows[row - 1].cells)
     statement = replace(table, heading=heading)
+    if period_model is not None:
+        try:
+            result, interpretation = interpret_periods(
+                inventory, statement, [row.cells for row in rows], label,
+                {**source, "source_id": source.get("source_id", f"sha256:{inventory.original_sha256}")},
+                period_model,
+            )
+        except UnsupportedLayout as exc:
+            return selection_stop("unsupported_layout", str(exc), selection)
+        return selection_result(selection, result) | {"period_interpretation": interpretation}
     result = inspect_original_revenue(
         inventory.document, [statement], inventory.lines,
         {**source, "source_id": f"sha256:{inventory.original_sha256}"},

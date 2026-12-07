@@ -1,0 +1,148 @@
+"""Run or replay model-led fiscal periods through the annual revenue lookup."""
+
+import argparse
+from collections.abc import Callable
+import gzip
+from io import BytesIO
+import json
+from pathlib import Path
+import sys
+from typing import Any
+from zipfile import ZipFile
+
+from frag.citations import revenue_cell_citation
+from frag.filing_claims import replay_claim_call
+from frag.local_model import InvalidModelResponse
+from frag.lookup import ask_revenue, resolve_request
+from frag.revenue_selection import Selection, extract_selection, filing_inventory, selection_stop
+
+PHASE = Path(__file__).resolve().parents[1] / "artifacts/phase06"
+sys.path.insert(0, str(PHASE))
+
+from expanded_extraction_holdout import json_bytes, lookup_plan, write_new
+from expanded_note_discovery import candidate_sites
+from live_revenue_lookup import (
+    REVENUE_ROW_QUESTION, SETTINGS_PATH, SETTINGS_SHA, reopen_citation,
+)
+from opened_note_applicability import assess
+from original_note_replay import discover
+from question_driven_search import NUMBERED_ROW, live_run, search
+from revenue_extraction_fresh_replay import block_sockets, hashed_bytes
+from reviewed_extraction_pilot import metadata
+
+Record = dict[str, Any]
+Model = Callable[[str, str, Record], str]
+
+
+def run(archive_bytes: bytes, model: Model) -> Record:
+    cases: Record = {}
+    with ZipFile(BytesIO(archive_bytes)) as archive:
+        manifest = json.loads(archive.read("manifest.json"))
+        sources = {source["accession"]: source for source in manifest["sources"]}
+        for question in manifest["questions"]:
+            case_id, year = question["case_id"], question["fiscal_year"]
+            request = resolve_request(question["question"])
+            if (case_id in cases or request is None or request["operation"] != "lookup"
+                    or request["fiscal_year"] != year):
+                raise ValueError(f"{case_id} is not a unique resolved annual lookup for fiscal year {year}.")
+            filing = sources[question["accession"]]
+            original = archive.read(filing["path"])
+            source = metadata(filing)
+            digest = source["source_hash"]
+            inventory = filing_inventory(original)
+            if inventory.original_sha256 != digest:
+                raise ValueError(f"The original for {filing['accession']} differs from its manifest.")
+
+            def ask(stage: str, payload: Record) -> str:
+                return model(case_id, stage, payload)
+
+            print(case_id, flush=True)
+            nomination = search(inventory, REVENUE_ROW_QUESTION, ask, expanded_inventory=True)
+            row = nomination["row"]
+            if row is None:
+                selection = selection_stop("no_candidate", "Search did not nominate a revenue row.")
+            else:
+                match = NUMBERED_ROW.fullmatch(row)
+                if match is None or f"T{match[1]}" not in nomination["tables_opened"]:
+                    raise ValueError(f"The nominated row is outside the opened tables for {case_id}.")
+                table = f"table-{match[1]}"
+                chosen = Selection(table, f"{table}/row-{match[2]}")
+                selection = extract_selection(inventory, source, chosen, period_model=ask)
+                if selection["observations"]:
+                    selection, _ = assess(
+                        inventory, selection, discover(inventory, chosen), list(candidate_sites(inventory)),
+                    )
+            evidence = source | {"facts": selection["observations"], **{
+                key: selection[key] for key in (
+                    "parser_version", "evidence_version", "diagnostics", "period_interpretation",
+                ) if key in selection
+            }}
+            planning = {}
+
+            def planner(payload: Record) -> str:
+                reply = lookup_plan(payload)
+                planning.update({"request": payload, "reply": reply})
+                return reply
+
+            answer = ask_revenue(evidence, question["question"], planner)
+            matches = [fact for fact in evidence["facts"] if fact["reporting_period"]["fiscal_year"] == year]
+            fact = matches[0] if len(matches) == 1 else None
+            citation = revenue_cell_citation(fact, "revenue", include_inline_concept=True) if fact else None
+            cases[case_id] = {
+                "ticker": filing["ticker"], "fiscal_year": year, "original_sha256": digest,
+                "search": nomination, "selection": selection["selected"],
+                "period_interpretation": selection.get("period_interpretation"),
+                "lookup": {"answer": answer, "fact": fact, "plan": planning or None, "original_cell": {
+                    "citation": citation, "excerpt": reopen_citation(original, digest, citation),
+                } if citation else None},
+                "citation_excerpts": {item["id"]: reopen_citation(original, digest, item)
+                                      for item in answer.get("citations", [])},
+            }
+    return cases
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--inputs", required=True, type=Path)
+    parser.add_argument("--inputs-sha256", required=True)
+    parser.add_argument("--replay", type=Path)
+    args = parser.parse_args()
+    archive = hashed_bytes(args.inputs, args.inputs_sha256)
+    settings = json.loads(gzip.decompress(hashed_bytes(SETTINGS_PATH, SETTINGS_SHA)))["settings"]
+    identity = {"runner_sha256": args.inputs_sha256, "model_settings": settings, "search_question": REVENUE_ROW_QUESTION}
+    args.output.mkdir(parents=True, exist_ok=False)
+    if args.replay:
+        sys.addaudithook(block_sockets)
+        retained = args.replay.read_bytes()
+        saved = json.loads(gzip.decompress(retained))
+        if saved["inputs"] != identity:
+            raise ValueError("Replay inputs differ from the retained run.")
+
+        def recorded(case_id: str, stage: str, request: Record) -> str:
+            case = saved["cases"][case_id]
+            calls = (case["period_interpretation"]["calls"] if stage.startswith("period-")
+                     else case["search"]["calls"])
+            return replay_claim_call(calls, stage, request)
+
+        cases = run(archive, recorded)
+    else:
+        def capture(model: Model) -> Record:
+            def live(case_id: str, stage: str, request: Record) -> str:
+                try:
+                    return model(case_id, stage, request)
+                except ValueError as exc:
+                    if stage.startswith("period-"):
+                        raise InvalidModelResponse(str(exc)) from exc
+                    raise
+            return run(archive, live)
+
+        cases = live_run(settings, args.output, capture)
+    canonical = gzip.compress(json_bytes({"inputs": identity, "cases": cases}), mtime=0)
+    if args.replay and canonical != retained:
+        raise ValueError("Replay differs from the retained run.")
+    write_new(args.output / "run.json.gz", canonical)
+
+
+if __name__ == "__main__":
+    main()

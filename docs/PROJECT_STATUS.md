@@ -1,5 +1,13 @@
 # Project status
 
+## Model-led annual fiscal periods (#120)
+
+The question-driven revenue candidate records issuer fiscal-year names
+alongside the original tagged interval and physical statement cell.
+The offline controls cover CrowdStrike FY2025, Dollar Tree FY2024,
+cover-tag disagreement, missing names, conflicts, and invalid citations.
+[Original filings, results, and replay](../artifacts/phase06/model-periods/README.md)
+
 Issue #119 inventories filing-language decisions in the annual revenue lookup
 and assigns migration owners for statement selection, fiscal periods, monetary
 captions, and applicable notes. The opened rules and model lookups replayed

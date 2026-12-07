@@ -1,5 +1,14 @@
 # Decision log
 
+## Bind fiscal-year names to dated statement cells (#120)
+
+The model interprets annual statement headers and issuer naming passages.
+Python checks physical column containment and links the cited date to the
+original Inline XBRL interval. The cover fiscal focus is retained as a
+cross-check. The candidate withholds an unresolved fiscal-year lookup and
+keeps the dated cell and its evidence available for inspection.
+[Original evidence and replay](../artifacts/phase06/model-periods/README.md)
+
 ## Qualify the disclosed annual context on fresh issuers before adoption (#115)
 
 The opened replay recovered six additional annual lookups without a mapping,

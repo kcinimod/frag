@@ -115,10 +115,16 @@ def lookup_citation(source: dict[str, Any], year: int, citation_id: str) -> dict
 
 
 def _lookup_citations(fact: dict[str, Any], *, legacy: bool = False) -> list[dict[str, Any]]:
-    include_context = fact["parser_version"] == LEGACY_STATEMENT_PARSER and not legacy
+    naming_sources = fact.get("fiscal_year_sources", [])
+    include_context = bool(naming_sources) or (fact["parser_version"] == LEGACY_STATEMENT_PARSER and not legacy)
     citations = [revenue_cell_citation(fact, "revenue", include_statement_context=include_context)]
     if include_context or fact["parser_version"] in dated_revenue.FILING_SCOPED_PARSERS:
         citations.extend(disclosure_citations([fact], {}).values())
+    for index, locator in enumerate(naming_sources, 1):
+        citations.append({
+            "id": f"fiscal-year-name-{index}", "title": f'Issuer naming evidence for FY{fact["reporting_period"]["fiscal_year"]}',
+            "locator": locator, **({"context_locators": {}} if "cell" in locator else {}),
+        })
     return citations
 
 
@@ -357,10 +363,23 @@ def _lookup_gap(source: dict[str, Any], eligible: list[dict[str, Any]], year: in
         for field in ("inline_xbrl_gap", "fiscal_calendar_gap", "applicable_notes_gap"):
             if detail := candidates[0].get(field):
                 message = f"{message} {detail}"
-    return {
+    gap: dict[str, Any] = {
         "status": "evidence_unavailable", "fiscal_year": year, "reason": reason, "message": message,
         "citations": [statement_period_citation(source)] if reason == "absent" else [],
     }
+    if interpretation := source.get("period_interpretation"):
+        observations = interpretation["dated_observations"]
+        gap["dated_observations"] = observations
+        if candidates:
+            gap["citations"] = _lookup_citations(candidates[0]) if len(candidates) == 1 else []
+        elif not any(item.get("fiscal_year") == year for item in observations):
+            gap["message"] = message + " The filing evidence did not establish a unique fiscal-year name for this lookup."
+        if not gap["citations"]:
+            gap["citations"] = [{
+                "id": f"dated-revenue-{index}", "title": f'Revenue cell for interval ending {item["end"]}',
+                "locator": item["value"], "context_locators": {"inline_context": item["inline_context"]},
+            } for index, item in enumerate(observations, 1)]
+    return gap
 
 
 def _question_gap(
