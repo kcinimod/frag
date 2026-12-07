@@ -1,5 +1,11 @@
 # Project status
 
+Issue #119 inventories filing-language decisions in the annual revenue lookup
+and assigns migration owners for statement selection, fiscal periods, monetary
+captions, and applicable notes. The opened rules and model lookups replayed
+byte for byte, including 12 cited model answers and the LMT FY2021 evidence gap.
+[Inventory and offline replay](../artifacts/phase06/ANNUAL_REVENUE_LANGUAGE_INVENTORY.md)
+
 The filing-order table preview removed keyword matching from Qwen's input
 preparation. On the 13 opened filings, both previews opened 12 reviewed
 tables and nominated 11 reviewed rows. Filing order ranked eight reviewed
