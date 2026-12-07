@@ -1,4 +1,4 @@
-﻿# Annual fiscal-year naming replay
+# Annual fiscal-year naming replay
 
 The candidate in [issue #120](https://github.com/kcinimod/frag/issues/120)
 runs the question-driven table and row search, interprets annual period headers
@@ -11,10 +11,11 @@ assessment and the annual revenue answer gate.
 | [Dollar Tree](https://www.sec.gov/Archives/edgar/data/935703/000093570325000015/dltr-20250201.htm) | 2024-02-04 through 2025-02-01 | FY2024 | Table 31, row 6, cell 3 | 2024 |
 
 The live Qwen3-4B-Instruct-2507 Q4_K_M run linked both current periods and
-all four comparative periods. Each filing used six table and row requests and
-two period claim requests. Both lookups returned an applicable-notes evidence
-gap with the original naming and amount citations. The numeric answer gate
-still requires verified applicable notes.
+all four comparative periods. Each filing used six table and row requests.
+CrowdStrike used four period claim requests, and Dollar Tree used five.
+Both lookups returned an applicable-notes evidence gap with the original
+naming and amount citations. The numeric answer gate still requires verified
+applicable notes.
 
 Python binds model-approved naming passages to the selected row with original
 date tokens and tagged intervals. A passage can pair one year and date or
@@ -30,7 +31,7 @@ and a manifest with individually pinned source hashes. The
 [live record](live-run.json.gz) contains the model fingerprint, requests,
 replies, validation outcomes, original locators, and reopened excerpts.
 Its SHA-256 is
-`9fb7c64c597267ada9bdc81f409cc4a1090ca14b3ec041bac8664effbd1f9281`.
+`4360d6bed156ab0e583220d9f304791053328343175a291de11f0a7f9a763a98`.
 
 ## Reproduce offline
 
@@ -46,9 +47,9 @@ $output = 'build/issue120-replay-' + [guid]::NewGuid()
     --replay artifacts/phase06/model-periods/live-run.json.gz
 ```
 
-The regression tests also exercise missing names, an inserted synthetic
-conflicting definition, unknown references, and a header from the wrong
-column.
+The regression tests also exercise missing names, a synthetic conflicting
+definition with an extra year in its sentence, unknown references, a header
+from the wrong column, an omitted duration header, and an unfamiliar caption.
 
 ```powershell
 .venv/Scripts/python.exe -m pytest -q -p no:cacheprovider tests/test_model_periods.py

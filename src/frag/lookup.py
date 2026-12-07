@@ -10,6 +10,7 @@ from frag import dated_revenue
 from frag.citations import (
     FISCAL_CALENDAR_CITATION, has_citable_amount, revenue_cell_citation, statement_period_citation,
 )
+from frag.filing_claims import unique_json_keys
 from frag.growth import METRIC as METRIC
 from frag.growth import annual_revenue_facts, assess_growth, calculate_growth, disclosure_citations, observation_gap
 from frag.local_model import MODEL_ALIAS, MODEL_SETTINGS, InvalidModelResponse, ModelUnavailable
@@ -105,6 +106,10 @@ def _facts_for_year(facts: list[dict[str, Any]], year: int) -> list[dict[str, An
 
 def lookup_citation(source: dict[str, Any], year: int, citation_id: str) -> dict[str, Any] | None:
     eligible = _eligible_facts(source)
+    if source.get("period_interpretation"):
+        gap = _lookup_gap(source, eligible, year)
+        if gap is not None:
+            return next((item for item in gap["citations"] if item["id"] == citation_id), None)
     if citation_id == "statement-periods":
         gap = _lookup_gap(source, eligible, year)
         return gap["citations"][0] if gap and gap["reason"] == "absent" else None
@@ -234,16 +239,9 @@ def _planner_input(
     return evidence, _growth_payload(request, evidence)
 
 
-def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    result = dict(pairs)
-    if len(result) != len(pairs):
-        raise ValueError("Duplicate plan key")
-    return result
-
-
 def _parse_plan(proposal: str) -> Any:
     try:
-        return json.loads(proposal, object_pairs_hook=_unique_keys) if len(proposal) <= 4096 else None
+        return json.loads(proposal, object_pairs_hook=unique_json_keys) if len(proposal) <= 4096 else None
     except (ValueError, RecursionError):
         return None
 
@@ -463,7 +461,7 @@ def _matches_legacy_dated_payload(saved: dict[str, Any], expected: dict[str, Any
         messages = saved["messages"]
         user_message = messages[1]
         content = expected["messages"][1]["content"]
-        if json.loads(user_message["content"], object_pairs_hook=_unique_keys) != json.loads(content):
+        if json.loads(user_message["content"], object_pairs_hook=unique_json_keys) != json.loads(content):
             return False
         normalized = [*messages[:1], user_message | {"content": content}, *messages[2:]]
     except (ValueError, TypeError, KeyError, IndexError, RecursionError):

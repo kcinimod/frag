@@ -10,10 +10,10 @@ from frag.store import SourceError
 Model = Callable[[str, dict[str, Any]], str]
 
 
-def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+def unique_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     result = dict(pairs)
     if len(result) != len(pairs):
-        raise ValueError("Duplicate claim key.")
+        raise ValueError("Duplicate model response key.")
     return result
 
 
@@ -34,7 +34,7 @@ class ClaimCalls:
             return None
         record["reply"] = reply
         try:
-            decoded = json.loads(reply, object_pairs_hook=_unique_keys) if len(reply) <= 16_384 else None
+            decoded = json.loads(reply, object_pairs_hook=unique_json_keys) if len(reply) <= 16_384 else None
         except (ValueError, RecursionError):
             return None
         if not isinstance(decoded, dict) or set(decoded) != {"claims"} or not isinstance(decoded["claims"], list):

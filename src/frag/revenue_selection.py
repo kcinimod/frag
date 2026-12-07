@@ -193,7 +193,13 @@ def extract_selection(
                 if _selection(table, row) == selection), None)
     if row is None:
         return selection_stop("invalid_selection", "The selected row ID is absent from the table.", selection)
-    heading = _statement_heading(table)
+    verified_heading = _statement_heading(table)
+    heading = verified_heading
+    if heading is None and period_model is not None:
+        # Keep period interpretation available when the legacy scope gate cannot
+        # classify a caption or a period affix beside a statement title.
+        heading = next((item for item in (table.caption, table.heading, *reversed(table.nearby))
+                        if item is not None and STATEMENT_TITLE.search(item.text)), None)
     if heading is None or not _supports_consolidated_total(inventory.document, table, row):
         return selection_stop("unsupported_scope", "The selection does not establish a consolidated revenue total.",
                         selection)
@@ -212,6 +218,10 @@ def extract_selection(
             )
         except UnsupportedLayout as exc:
             return selection_stop("unsupported_layout", str(exc), selection)
+        if verified_heading is None:
+            result["unresolved_requirements"].append("statement_scope_verification")
+            for fact in result["facts"]:
+                fact["unresolved_requirements"].append("statement_scope_verification")
         return selection_result(selection, result) | {"period_interpretation": interpretation}
     result = inspect_original_revenue(
         inventory.document, [statement], inventory.lines,

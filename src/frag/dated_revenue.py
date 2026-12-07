@@ -384,6 +384,7 @@ def _inline_period(
 
 def _visible_fact(
     statement: DatedStatement, header: GridCell, end: date, base: dict[str, Any],
+    *, preserve_physical_cells: bool = False,
 ) -> tuple[dict[str, Any], GridCell]:
     table, rows, label, scale = statement.table, statement.rows, statement.label, statement.scale
     revenue_row = rows[label.row - 1]
@@ -411,21 +412,23 @@ def _visible_fact(
         markers = [entry for entry in rows[label.row - 1]
                    if entry.cell.text.startswith("$") and _normalize(entry.cell.text, 1) is not None
                    and set(entry.columns) <= set(header.columns)]
-    explicit_label = EXPLICIT_FISCAL_YEAR.fullmatch(statement.annual.cell.text) is not None
-    currency_locator = (markers[0].locator(table, original_position=explicit_label)
+    explicit_label = (not preserve_physical_cells
+                      and EXPLICIT_FISCAL_YEAR.fullmatch(statement.annual.cell.text) is not None)
+    physical = preserve_physical_cells or explicit_label
+    currency_locator = (markers[0].locator(table, original_position=physical)
                         if markers else statement.currency_declaration)
     if currency_locator is None:
         raise UnsupportedLayout("The visible statement currency could not be established.")
     assert table.heading is not None
     locators = {
         "table": table.locator(), "statement_heading": table.heading.locator(),
-        "metric_label": label.locator(table, original_position=explicit_label),
+        "metric_label": label.locator(table, original_position=physical),
         "annual_header": (statement.external_annual_header.locator() if statement.external_annual_header
                           else (header if explicit_label else statement.annual).locator(
-                              table, original_position=explicit_label,
+                              table, original_position=physical,
                           )),
-        "year_header": header.locator(table, original_position=explicit_label),
-        "value": value.locator(table, original_position=explicit_label),
+        "year_header": header.locator(table, original_position=physical),
+        "value": value.locator(table, original_position=physical),
         "unit_header": statement.unit_header, "currency_symbol": currency_locator,
     }
     if (statement.uses_original_evidence and not statement.expanded_columns
