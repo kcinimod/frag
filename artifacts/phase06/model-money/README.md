@@ -34,10 +34,13 @@ Both captions except per-share data. Each observation also cites the
 dollar marker in its column and the Inline XBRL currency measure.
 The verified Autodesk lookup control returns USD 6,131,000,000 with a
 synthetic fiscal-year naming passage. Its labeled monetary variants
-exercise unfamiliar wording both in and outside the table, unresolved or
-conflicting captions, a preceding table's caption, a currency marker in
-another column, invalid references and quotes, and disagreement with
-Inline XBRL scale or currency. These controls use authored replies.
+exercise unfamiliar wording both in and outside the table, including before
+the statement title and in an explicitly associated span. The model sees
+table footer declarations alongside headers. The controls withhold answers
+for conflicting and unresolved captions, a preceding table's caption or
+explicit description, a year used as a unit, a currency marker in another
+column, invalid references and quotes, and conflicting Inline XBRL scale
+or currency. These controls use authored replies.
 
 The candidate considers captions in the selected table and preceding
 inter-table text. External ownership and the interpretation of the quoted
@@ -49,7 +52,7 @@ original reference. Repeated wording requires a specific reference ID.
 Run from the repository root in PowerShell. Both runs use the same
 [original input archive](../model-periods/inputs.zip). The retained
 [candidate run](live-run.json.gz) has SHA-256
-`44d2bebffedba51b7d5aeb4e0d5eed7ea6711ba5d501fa5f82d087a266a4fb8d`.
+`0be1105cd30ec53875ea46525587b255b3291ac4e9d2443a9a72e1c419b6c0fa`.
 Replay blocks Python sockets, validates each model request and checks the
 result byte for byte. The retained runtime uses Python 3.12.14 and zlib 1.3.2.
 

@@ -10,6 +10,10 @@ from frag.store import SourceError
 Model = Callable[[str, dict[str, Any]], str]
 
 
+def position_reference(locator: dict[str, int]) -> str:
+    return f'{locator["line"]}:{locator["character"]}'
+
+
 def unique_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     result = dict(pairs)
     if len(result) != len(pairs):

@@ -93,6 +93,8 @@ class EvidenceText:
 @dataclass
 class TextBlock(EvidenceText):
     end: tuple[int, int] | None = None
+    html_id: str | None = None
+    containers: tuple[tuple[int, int], ...] = ()
 
 
 @dataclass
@@ -133,6 +135,8 @@ class Table:
     html_id: str | None = None
     nearby: list[TextBlock] = field(default_factory=list)
     preceding_blocks: list[TextBlock] = field(default_factory=list)
+    description_ids: tuple[str, ...] = ()
+    footer_rows: set[int] = field(default_factory=set)
     row_sources: list[tuple[tuple[int, int], str | None]] = field(default_factory=list)
     preceding_title: Cell | None = None
 
@@ -154,6 +158,13 @@ class StatementHTML(HTMLParser):
         self._row_cell_number = 0
         self._blocks_before_table = 0
         self._previous_table_end = (0, 0)
+        self._containers: list[tuple[str, tuple[int, int]]] = []
+        self._table_containers: set[tuple[int, int]] = set()
+        self._previous_table_containers: set[tuple[int, int]] = set()
+        self._footer_tables: set[int] = set()
+        self._standalone_spans: list[TextBlock] = []
+        self._span: TextBlock | None = None
+        self._span_depth = 0
         self.unit_measures: dict[str, list[EvidenceText]] = {}
         self.contexts: dict[str, list[InlineContext]] = {}
         self.cover_facts: dict[str, list[EvidenceText]] = {}
@@ -229,6 +240,14 @@ class StatementHTML(HTMLParser):
             self._count += 1
         if self._visibility.hidden:
             return
+        if self._inventory and self._depth == 0 and tag in CONTAINER_TAGS:
+            self._containers.append((tag, self.getpos()))
+        if self._inventory and self._depth == 0 and tag == "span":
+            if self._span is None and self._block is None and attrs.get("id"):
+                self._span = TextBlock(self.getpos(), html_id=attrs["id"],
+                                       containers=tuple(position for _, position in self._containers))
+            if self._span is not None:
+                self._span_depth += 1
         if tag == "table":
             self._depth += 1
             if self._depth == 1:
@@ -238,9 +257,18 @@ class StatementHTML(HTMLParser):
                 if self._inventory:
                     preceding_blocks = [block for block in self.blocks[self._blocks_before_table:]
                                         if block.position > self._previous_table_end]
+                    preceding_blocks.extend(self._standalone_spans)
+                    preceding_blocks.sort(key=lambda block: block.position)
                 if (self._inventory and self._block and self._block.text
                         and self._block.position > self._previous_table_end):
-                    preceding_blocks.append(TextBlock(self._block.position, [self._block.text]))
+                    preceding_blocks.append(TextBlock(
+                        self._block.position, [self._block.text],
+                        html_id=self._block.html_id, containers=self._block.containers,
+                    ))
+                self._table_containers = {position for _, position in self._containers}
+                previous_only = self._previous_table_containers - self._table_containers
+                preceding_blocks = [block for block in preceding_blocks
+                                    if previous_only.isdisjoint(block.containers)]
                 if self._block and (is_statement_heading(self._block.text)
                                     or (self._heading and self._is_preamble(self._block))):
                     self._finish_block()
@@ -265,6 +293,7 @@ class StatementHTML(HTMLParser):
                     self._cell = self._caption = self._inline_fact = None
             if self._inventory and self._table:
                 self._table.html_id = attrs.get("id")
+                self._table.description_ids = tuple((attrs.get("aria-describedby") or "").split())
                 if self._depth == 1:
                     self._table.nearby = self.blocks[max(self._blocks_before_table, len(self.blocks) - 4):]
                     if self._block and self._block.text:
@@ -276,18 +305,23 @@ class StatementHTML(HTMLParser):
         if self._depth == 0:
             if tag in BLOCK_TAGS:
                 self._finish_block()
-                self._block = TextBlock(self.getpos())
+                self._block = TextBlock(self.getpos(), html_id=attrs.get("id"),
+                                        containers=tuple(position for _, position in self._containers))
             return
         table = self._table
         if (self._depth != 1 and not self._inventory) or table is None:
             return
         if tag == "caption":
             self._caption = table.caption = EvidenceText(self.getpos())
+        elif tag == "tfoot" and self._inventory:
+            self._footer_tables.add(table.number)
         elif tag == "tr":
             self._cell = None
             table.rows.append([])
             if self._inventory:
                 table.row_sources.append((self.getpos(), attrs.get("id")))
+                if table.number in self._footer_tables:
+                    table.footer_rows.add(len(table.rows))
         elif tag in {"td", "th"} and table.rows:
             self._cell = Cell(self.getpos(), attrs=attrs, original_number=self._row_cell_number or None,
                               original_row=self._row_number or None)
@@ -323,6 +357,19 @@ class StatementHTML(HTMLParser):
                 self._hidden_table_depth -= 1
             self._visibility.end(tag)
             return
+        if self._inventory and self._depth == 0 and tag in CONTAINER_TAGS:
+            for index in range(len(self._containers) - 1, -1, -1):
+                if self._containers[index][0] == tag:
+                    del self._containers[index:]
+                    break
+        if tag == "span" and self._depth == 0 and self._span is not None:
+            self._span_depth -= 1
+            if self._span_depth == 0:
+                if self._span.text:
+                    self._standalone_spans.append(self._span)
+                self._span = None
+        if tag == "tfoot" and self._table is not None:
+            self._footer_tables.discard(self._table.number)
         if tag == "table" and self._depth:
             self._depth -= 1
             if self._outer_tables and self._table:
@@ -334,6 +381,8 @@ class StatementHTML(HTMLParser):
                 self._finish_table()
                 self._blocks_before_table = len(self.blocks)
                 self._previous_table_end = self.getpos()
+                self._previous_table_containers = self._table_containers
+                self._standalone_spans.clear()
         elif self._depth == 1 or (self._inventory and self._depth):
             if tag in {"ix:nonfraction", "td", "th", "tr"}:
                 self._inline_fact = None
@@ -358,6 +407,8 @@ class StatementHTML(HTMLParser):
             self._context_field.parts.append(data)
         if self._visibility.hidden:
             return
+        if self._depth == 0 and self._span:
+            self._span.parts.append(data)
         if self._depth == 1 or (self._inventory and self._depth):
             if self._inline_fact:
                 self._inline_fact.parts.append(data)
@@ -428,6 +479,7 @@ class StatementHTML(HTMLParser):
 
 
 BLOCK_TAGS = {"div", "p", "h1", "h2", "h3", "h4", "h5", "h6"}
+CONTAINER_TAGS = {"div", "section", "article", "main", "figure", "aside", "center", "body"}
 VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta",
              "param", "source", "track", "wbr"}
 HIDDEN_STYLE = re.compile(r"(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\b", re.I)

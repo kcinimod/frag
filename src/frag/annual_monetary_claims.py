@@ -5,10 +5,10 @@ import json
 import re
 from typing import Any
 
-from frag.dated_revenue import _caption_covers_value
-from frag.filing_claims import ClaimCalls
-from frag.income_html import GridCell, Table
-from frag.revenue import _normalize
+from frag.dated_revenue import DATE_HEADER, _caption_covers_value
+from frag.filing_claims import ClaimCalls, position_reference
+from frag.income_html import GridCell, StatementHTML, Table
+from frag.revenue import NUMBER, _normalize
 
 DISCOVER = (
     "Identify the visible monetary scale and currency governing each target in this annual income statement. "
@@ -46,14 +46,11 @@ class MonetaryClaim:
     currency_source: dict[str, int]
 
 
-def _reference(locator: dict[str, int]) -> str:
-    return f'{locator["line"]}:{locator["character"]}'
-
-
 def _resolve_reference(
     citation: Any, quote: Any, eligible: list[str], sources: dict[str, dict[str, Any]],
 ) -> str | None:
-    if not isinstance(citation, str) or not isinstance(quote, str):
+    if (not isinstance(citation, str) or not isinstance(quote, str) or NUMBER.fullmatch(quote)
+            or DATE_HEADER.fullmatch(quote) or re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", quote)):
         return None
     if citation in sources:
         return citation if citation in eligible and sources[citation]["text"] == quote else None
@@ -65,7 +62,7 @@ def _resolve_reference(
 
 
 def interpret_money(
-    table: Table, rows: list[list[GridCell]], label: GridCell,
+    document: StatementHTML, table: Table, rows: list[list[GridCell]], label: GridCell,
     targets: dict[str, tuple[GridCell, GridCell]], calls: ClaimCalls,
 ) -> tuple[dict[str, MonetaryClaim], str | None]:
     """Return reviewed claims with locators resolved against this statement and its columns."""
@@ -76,23 +73,30 @@ def interpret_money(
     sources: dict[str, dict[str, Any]] = {}
 
     def add(text: str, locator: dict[str, int], placement: str, cell: GridCell | None = None) -> str:
-        key = _reference(locator)
+        key = position_reference(locator)
         locators[key] = locator
         sources[key] = {"text": text, "placement": placement}
         if cell is not None:
             sources[key].update(row=cell.row, columns=[cell.columns.start, cell.columns.stop - 1])
         return key
 
+    other_descriptions = {source for neighbor in document.visible_tables if neighbor.number != table.number
+                          for source in neighbor.description_ids}
     captions = []
+    before_title = [block for block in table.preceding_blocks if block.position < table.heading.position]
+    adjoining = {block.position for block in before_title[-2:]}
     for block in table.preceding_blocks:
-        if block.position < table.position and block.text:
+        if (block.position < table.position and block.text
+                and (block.position >= table.heading.position or block.position in adjoining
+                     or block.html_id in table.description_ids)):
             key = add(block.text, block.locator(), "before_table")
-            if block.position >= table.heading.position or table.heading.position >= table.position:
+            if block.html_id not in other_descriptions:
                 captions.append(key)
     if table.caption and table.caption.text:
         captions.append(add(table.caption.text, table.caption.locator(), "table_caption"))
 
     headers: dict[str, GridCell] = {}
+    footers: dict[str, GridCell] = {}
     body: list[list[tuple[str, GridCell]]] = []
     for row in rows[:label.row]:
         cells = [cell for cell in row if cell.cell.text]
@@ -103,11 +107,18 @@ def interpret_money(
             for cell in cells:
                 key = add(cell.cell.text, cell.locator(table, original_position=True), "table_header", cell)
                 headers[key] = cell
+    for row_number in sorted(table.footer_rows):
+        if row_number <= label.row:
+            continue
+        for cell in rows[row_number - 1]:
+            if cell.cell.text:
+                key = add(cell.cell.text, cell.locator(table, original_position=True), "table_footer", cell)
+                footers[key] = cell
 
     observations: dict[str, dict[str, Any]] = {}
     for key, (value, period) in targets.items():
         scale_sources = [
-            *captions, *(ref for ref, cell in headers.items() if _caption_covers_value(cell, label, value)),
+            *captions, *(ref for ref, cell in (headers | footers).items() if _caption_covers_value(cell, label, value)),
         ]
         column = set(period.columns)
         currency_sources = list(scale_sources)

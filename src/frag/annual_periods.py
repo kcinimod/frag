@@ -13,7 +13,7 @@ from frag.dated_revenue import (
     CONTRACT_REVENUE_CONCEPTS, DatedStatement, _cover, _expanded_context, _original_cover_end,
     _scoped_statement_scale, _shared_source_requirements, _statement_inline_dates, _verify_inline, _visible_fact,
 )
-from frag.filing_claims import ClaimCalls, Model
+from frag.filing_claims import ClaimCalls, Model, position_reference
 from frag.income_html import EvidenceText, GridCell, InlineFact, Table, UnsupportedLayout
 from frag.revenue import _normalize
 from frag.store import SourceError
@@ -100,10 +100,6 @@ def _dates(text: str) -> list[date]:
         except ValueError:
             continue
     return dates
-
-
-def _reference_id(locator: dict[str, int]) -> str:
-    return f'{locator["line"]}:{locator["character"]}'
 
 
 def _claim_refs(
@@ -204,7 +200,7 @@ def _prose_batches(inventory: FilingInventory, ends: set[date]) -> list[dict[str
             years = [int(year) for year in YEAR_TOKEN.findall(DATE.sub(" ", sentence))]
             if not ends.intersection(dates) or not years:
                 continue
-            key = f"{_reference_id(start)}:{number}"
+            key = f"{position_reference(start)}:{number}"
             ordered = len(dates) == len(years) and len(dates) == len(set(dates)) and len(years) == len(set(years))
             if ordered:
                 alternatives = {key: tuple(zip(dates, years, strict=True))}
@@ -343,7 +339,7 @@ def interpret_periods(
             issues.append(str(exc))
         else:
             locator = cell.cell.locator()
-            observations[_reference_id(locator)] = Observation(
+            observations[position_reference(locator)] = Observation(
                 cell, start, end, EvidenceText(document.contexts[context_id][0].position).locator(),
             )
     calls = ClaimCalls(model)
@@ -351,7 +347,7 @@ def interpret_periods(
     ends = {item.end for item in observations.values()}
     if observations:
         refs = {
-            _reference_id(cell.cell.locator()): Reference(
+            position_reference(cell.cell.locator()): Reference(
                 cell.cell.text, cell.locator(table, original_position=True), cell,
             )
             for row in rows[:label.row - 1] for cell in row if cell.cell.text
@@ -379,7 +375,7 @@ def interpret_periods(
             annual_claim = next((claim for claim in claims[key] if claim.kind == "annual_period"), None)
             if annual_claim is not None and (header := annual_claim.references[-1].header) is not None:
                 targets[key] = (observation.cell, header)
-        money_claims, money_gap = interpret_money(table, rows, label, targets, calls)
+        money_claims, money_gap = interpret_money(document, table, rows, label, targets, calls)
 
     facts, dated = [], []
     focus = document.cover_facts.get("dei:documentfiscalyearfocus", [])

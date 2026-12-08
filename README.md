@@ -754,3 +754,20 @@ if ($LASTEXITCODE -ne 0) { throw 'Disclosure recovery replay failed' }
 ```
 
 [Case outcomes, reopened evidence, and controls](artifacts/phase06/disclosure-recovery/README.md)
+
+## Phase 6 original monetary caption replay
+
+From the repository root, replay the candidate's saved local-model replies
+against the original CrowdStrike and Dollar Tree filings. The runner blocks
+sockets and verifies the output byte for byte.
+
+```powershell
+$out = Join-Path build ('issue122-replay-' + [guid]::NewGuid())
+.venv/Scripts/python.exe scripts/lookup_model_periods.py $out `
+    --inputs artifacts/phase06/model-periods/inputs.zip `
+    --inputs-sha256 97857029f28dfb02c95d55c1c5bbe09064575ed7e61f8e3043a2db326d99996d `
+    --model-statements --model-money --replay artifacts/phase06/model-money/live-run.json.gz
+if ($LASTEXITCODE -ne 0) { throw 'Monetary caption replay failed' }
+```
+
+[Baseline comparison and original citations](artifacts/phase06/model-money/README.md)

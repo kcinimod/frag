@@ -12,7 +12,7 @@ from zipfile import ZipFile
 
 import pytest
 
-from frag.filing_claims import replay_claim_call
+from frag.filing_claims import position_reference, replay_claim_call
 from frag.income_html import table_grid
 from frag.lookup import lookup_citation
 from frag.revenue_selection import Selection, extract_selection, filing_inventory
@@ -360,8 +360,9 @@ def test_unfamiliar_original_title_and_row_are_linked(monkeypatch: pytest.Monkey
 
 
 @pytest.mark.parametrize("control", [
-    "baseline", "original", "external", "inline", "unresolved", "conflicting", "adjacent",
-    "wrong_column", "wrong_scale", "wrong_currency", "invalid_reference", "wrong_quote",
+    "baseline", "original", "external", "before_title", "described_span", "inline", "unresolved", "conflicting", "footer_conflict",
+    "adjacent", "adjacent_description", "wrong_column", "wrong_scale", "wrong_currency",
+    "invalid_reference", "wrong_quote", "year_as_unit",
 ])
 def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.MonkeyPatch, control: str) -> None:
     monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
@@ -386,14 +387,47 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
             inventory = filing_inventory(changed)
             table_number = 33 if control == "inline" else 32
             table = next(table for table in inventory.document.visible_tables if table.number == table_number)
-            lines = changed.split(b"\n")
+            lines = changed.decode().split("\n")
             line, column = table.position
             # Parser columns are character offsets into the decoded original.
-            table_line = lines[line - 1].decode()
+            table_line = lines[line - 1]
             end = table_line.index(">", column) + 1
-            lines[line - 1] = (table_line[:end] + f"<caption>{caption}</caption>" + table_line[end:]).encode()
+            lines[line - 1] = table_line[:end] + f"<caption>{caption}</caption>" + table_line[end:]
             adjacent_reference = f"{line}:{end + 1}"
-            changed = b"\n".join(lines).replace(old_caption, b"", 1)
+            changed = "\n".join(lines).encode().replace(old_caption, b"", 1)
+        elif control == "before_title":
+            inventory = filing_inventory(changed)
+            table = next(table for table in inventory.document.visible_tables if table.number == 33)
+            title = next(block for block in table.nearby if block.text == "CONSOLIDATED STATEMENTS OF OPERATIONS")
+            lines = changed.decode().split("\n")
+            line, column = title.position
+            lines[line - 1] = lines[line - 1][:column] + f"<div>{caption}</div>" + lines[line - 1][column:]
+            changed = "\n".join(lines).encode().replace(old_caption, b"", 1)
+        elif control in {"adjacent_description", "described_span", "footer_conflict"}:
+            inventory = filing_inventory(changed)
+            table_number = 32 if control == "adjacent_description" else 33
+            associated = next(table for table in inventory.document.visible_tables if table.number == table_number)
+            lines = changed.decode().split("\n")
+            line, column = associated.position
+            chunk = lines[line - 1]
+            if control == "footer_conflict":
+                insertion = chunk.index("</table>", column)
+                footer = '<tfoot><tr><td colspan="18">Figures for the entire table are in thousands of USD</td></tr></tfoot>'
+                lines[line - 1] = chunk[:insertion] + footer + chunk[insertion:]
+            else:
+                start_tag_end = column + len("<table")
+                span = (f'<span id="owned-units">{caption}</span>' if control == "described_span" else "")
+                lines[line - 1] = (chunk[:column] + span + chunk[column:start_tag_end]
+                                   + ' aria-describedby="owned-units"' + chunk[start_tag_end:])
+            changed = "\n".join(lines).encode()
+            if control == "adjacent_description":
+                caption_block = changed.rfind(b"<div", 0, changed.index(old_caption))
+                assert caption_block >= 0
+                insert_at = caption_block + len(b"<div")
+                changed = (changed[:insert_at] + b' id="owned-units"' + changed[insert_at:]
+                           ).replace(old_caption, caption.encode(), 1)
+            elif control == "described_span":
+                changed = changed.replace(old_caption, b"", 1)
         elif control in {"external", "unresolved", "conflicting"}:
             changed = changed.replace(old_caption, caption.encode(), 1)
         source["file_sha256"]["original.htm"] = sha256(changed).hexdigest()
@@ -403,14 +437,11 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
              "question": "What was reported consolidated revenue in FY2025?"}
         ]}))
 
-    def reference(locator: dict[str, int]) -> str:
-        return f'{locator["line"]}:{locator["character"]}'
-
     table = next(table for table in filing_inventory(changed).document.visible_tables if table.number == 33)
     rows = table_grid(table)
-    target = reference(rows[9].cells[1].cell.locator())
+    target = position_reference(rows[9].cells[1].cell.locator())
     headers = [
-        reference(cell.cell.locator()) for index, value in [(1, "Fiscal year ended January 31,"), (2, "2025")]
+        position_reference(cell.cell.locator()) for index, value in [(1, "Fiscal year ended January 31,"), (2, "2025")]
         for cell in rows[index].cells if cell.cell.text == value
     ]
 
@@ -436,14 +467,22 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
                 scale_ref = adjacent_reference
             else:
                 scale_ref, = matches
+            if control == "adjacent_description":
+                assert scale_ref not in evidence["targets"][target]["scale_sources"]
+            if control == "footer_conflict":
+                assert any(item["placement"] == "table_footer" and "thousands" in item["text"]
+                           for item in sources.values())
             if control == "unresolved":
                 return '{"claims":[]}'
             if control == "invalid_reference":
                 scale_ref = "1:1"
             markers = [key for key, item in sources.items() if item["text"] == "$"]
             currency_ref = markers[1] if control == "wrong_column" else markers[0]
-            if control in {"external", "inline", "conflicting", "adjacent"}:
+            if control in {"external", "before_title", "described_span", "inline", "conflicting", "adjacent",
+                           "adjacent_description"}:
                 currency_ref = scale_ref
+            if control == "year_as_unit":
+                scale_ref = currency_ref = headers[-1]
             scale_text = sources.get(scale_ref, {}).get("text", caption)
             currency_text = sources.get(currency_ref, {}).get("text", caption)
             return json.dumps({"claims": [{
@@ -455,19 +494,19 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
                 "currency_text": currency_text,
             }]})
         if stage == "money-review":
-            return json.dumps({"claims": [] if control == "conflicting" else [target]})
+            return json.dumps({"claims": [] if control in {"conflicting", "footer_conflict"} else [target]})
         return '{"claims":[]}'
 
     case = runner.run(output.getvalue(), reply, model_statements=True, model_money=control != "baseline")["ADSK"]
     answer = case["lookup"]["answer"]
-    if control not in {"baseline", "original", "external", "inline"}:
+    if control not in {"baseline", "original", "external", "before_title", "described_span", "inline"}:
         assert answer["status"] == "evidence_unavailable"
         assert case["lookup"]["fact"] is None
         assert "6,131" in case["citation_excerpts"]["dated-revenue-1"]
         gap = case["period_interpretation"]["dated_observations"][0]["gap"]
         expected = {"wrong_scale": "Inline XBRL scale", "wrong_currency": "inline XBRL unit"}
         assert expected.get(control, "monetary caption") in gap
-        if control in {"adjacent", "wrong_column", "invalid_reference", "wrong_quote"}:
+        if control in {"adjacent", "adjacent_description", "wrong_column", "invalid_reference", "wrong_quote", "year_as_unit"}:
             assert "money-review" not in case["period_interpretation"]["calls"]
         return
     assert answer["status"] == "answered", answer.get("message")
@@ -476,5 +515,5 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
     citation = next(item for item in answer["citations"] if item["id"] == "revenue")
     assert tuple(citation["locator"][key] for key in ("table", "row", "cell")) == (33, 10, 2)
     assert "Total net revenue" in case["citation_excerpts"]["revenue"]
-    assert (caption if control in {"external", "inline"} else old_caption.decode()
+    assert (caption if control in {"external", "before_title", "described_span", "inline"} else old_caption.decode()
             ) in case["citation_excerpts"]["revenue"]

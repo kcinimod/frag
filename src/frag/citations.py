@@ -220,7 +220,7 @@ def _context_text(lines: list[str], key: str, locator: dict[str, int]) -> str:
     tags = {"currency_measure": "xbrli:measure", "inline_context": "xbrli:context",
             "cover_registrant": "ix:nonnumeric", "cover_incorporation": "ix:nonnumeric",
             "fiscal_year_focus": "ix:nonnumeric"}.get(
-        key, "div|p|h[1-6]|caption",
+        key, "div|p|h[1-6]|caption|span",
     )
     start = re.match(rf"<({tags})[\s>]", fragment, re.IGNORECASE)
     boundary = r"|(?=<table[\s>])" if key in {"unit_header", "statement_heading"} else ""
