@@ -140,6 +140,7 @@ class Table:
     footer_rows: set[int] = field(default_factory=set)
     row_sources: list[tuple[tuple[int, int], str | None]] = field(default_factory=list)
     preceding_title: Cell | None = None
+    original_nearby: list[TextBlock] = field(default_factory=list)
 
     def locator(self) -> dict[str, int]:
         return {"table": self.number, **EvidenceText(self.position).locator()}
@@ -281,7 +282,7 @@ class StatementHTML(HTMLParser):
                 self._table = Table(self._count, self.getpos(), self._heading,
                                     preamble=self._preamble, issuer=self._issuer, separate_title=self._separate_title,
                                     wrapper=self._block.position if self._block and not self._block.text else None,
-                                    nearby=nearby, preceding_blocks=preceding_blocks)
+                                    original_nearby=nearby, preceding_blocks=preceding_blocks)
                 self._row_number = self._row_cell_number = 0
                 self._heading = None
                 self._preamble = None
@@ -300,6 +301,10 @@ class StatementHTML(HTMLParser):
             if self._inventory and self._table:
                 self._table.html_id = attrs.get("id")
                 self._table.description_ids = tuple((attrs.get("aria-describedby") or "").split())
+                if self._depth == 1:
+                    self._table.nearby = self.blocks[max(self._blocks_before_table, len(self.blocks) - 4):]
+                    if self._block and self._block.text:
+                        self._table.nearby = [*self._table.nearby[-3:], TextBlock(self._block.position, [self._block.text])]
                 self.visible_tables.append(self._table)
             return
         if self._depth == 0:

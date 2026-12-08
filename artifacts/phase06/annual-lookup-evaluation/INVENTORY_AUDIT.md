@@ -4,7 +4,7 @@ This source audit traces the [#119 inventory](../ANNUAL_REVENUE_LANGUAGE_INVENTO
 
 | Inventory | Candidate path and result |
 | --- | --- |
-| D1 | `annual_statement_claims._context` reads `Table.nearby`, captured before the legacy heading and preamble checks can close a partially open block. `Table.preceding_blocks` already supplies the original physical context for monetary interpretation. An interrupted-heading control exercises the statement prompt and answer. |
+| D1 | `annual_statement_claims._context` reads `Table.original_nearby`, captured before the legacy heading and preamble checks can close a partially open block. `Table.preceding_blocks` supplies the original physical context for monetary interpretation. An interrupted-heading control exercises the statement prompt and answer. |
 | D2 | The model nominates and reviews the primary statement title against original table cells and surrounding context. Python requires a unique matching original title and an unambiguous statement. |
 | D3 | The model nominates and reviews the consolidated total. `_annual_cells` limits the structural candidates using visible numeric values and annual, issuer-matching Inline XBRL. |
 | D4 | The candidate uses table cell and physical context records from `_interpret_table`. The question-word preferences, label filters and table preview ranking are bypassed. |

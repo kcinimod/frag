@@ -76,7 +76,7 @@ def _annual_cells(
 
 
 def _context(table: Table, previous: Table | None) -> dict[str, EvidenceText]:
-    sources: list[EvidenceText] = list(table.nearby)
+    sources: list[EvidenceText] = list(table.original_nearby)
     if previous and previous.number + 1 == table.number and previous.complete and not previous.nested:
         cells = [cell for row in previous.rows for cell in row if cell.text]
         if len(cells) == 1:
