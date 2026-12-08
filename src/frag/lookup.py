@@ -125,11 +125,17 @@ def _lookup_citations(fact: dict[str, Any], *, legacy: bool = False) -> list[dic
     citations = [revenue_cell_citation(fact, "revenue", include_statement_context=include_context)]
     if include_context or fact["parser_version"] in dated_revenue.FILING_SCOPED_PARSERS:
         citations.extend(disclosure_citations([fact], {}).values())
-    for index, locator in enumerate(naming_sources, 1):
-        citations.append({
-            "id": f"fiscal-year-name-{index}", "title": f'Issuer naming evidence for FY{fact["reporting_period"]["fiscal_year"]}',
-            "locator": locator, **({"context_locators": {}} if "cell" in locator else {}),
-        })
+    return citations + _naming_citations([(fact["reporting_period"]["fiscal_year"], naming_sources)])
+
+
+def _naming_citations(year_sources: list[tuple[int | str, list[dict[str, Any]]]]) -> list[dict[str, Any]]:
+    citations: list[dict[str, Any]] = []
+    for year, locators in year_sources:
+        for locator in locators:
+            citations.append({
+                "id": f"fiscal-year-name-{len(citations) + 1}", "title": f"Issuer naming evidence for FY{year}",
+                "locator": locator, **({"context_locators": {}} if "cell" in locator else {}),
+            })
     return citations
 
 
@@ -370,6 +376,8 @@ def _lookup_gap(source: dict[str, Any], eligible: list[dict[str, Any]], year: in
         gap["dated_observations"] = observations
         if candidates:
             gap["citations"] = _lookup_citations(candidates[0]) if len(candidates) == 1 else []
+        elif reason == "absent":
+            gap["citations"].extend(_naming_citations(sorted(source["statement_periods"].get("fiscal_year_sources", {}).items())))
         elif not any(item.get("fiscal_year") == year for item in observations):
             gap["message"] = message + " The filing evidence did not establish a unique fiscal-year name for this lookup."
         if not gap["citations"]:

@@ -272,6 +272,7 @@ def verify_fiscal_inventory(original: OriginalEvidence, review: Record) -> tuple
 
 
 def verify_monetary_scale(caption: str, scales: list[int]) -> int:
+    caption = caption.strip().removeprefix("(")
     matches = [scale for word, scale in (("thousands", 1000), ("millions", 1000000))
                if re.search(rf"\bin {word}\b|^{word}\b", caption, re.I)]
     require(len(matches) == 1 and bool(scales) and all(scale == matches[0] for scale in scales),

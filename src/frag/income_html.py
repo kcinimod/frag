@@ -256,11 +256,15 @@ class StatementHTML(HTMLParser):
                 # Capture the original inter-table blocks before the legacy
                 # heading and preamble rules consume a partially open block.
                 preceding_blocks = []
+                nearby = []
                 if self._inventory:
                     preceding_blocks = [block for block in self.blocks[self._blocks_before_table:]
                                         if block.position > self._previous_table_end]
                     preceding_blocks.extend(self._standalone_spans)
                     preceding_blocks.sort(key=lambda block: block.position)
+                    nearby = self.blocks[max(self._blocks_before_table, len(self.blocks) - 4):]
+                    if self._block and self._block.text:
+                        nearby = [*nearby[-3:], TextBlock(self._block.position, [self._block.text])]
                 if (self._inventory and self._block and self._block.text
                         and self._block.position > self._previous_table_end):
                     preceding_blocks.append(TextBlock(
@@ -277,7 +281,7 @@ class StatementHTML(HTMLParser):
                 self._table = Table(self._count, self.getpos(), self._heading,
                                     preamble=self._preamble, issuer=self._issuer, separate_title=self._separate_title,
                                     wrapper=self._block.position if self._block and not self._block.text else None,
-                                    preceding_blocks=preceding_blocks)
+                                    nearby=nearby, preceding_blocks=preceding_blocks)
                 self._row_number = self._row_cell_number = 0
                 self._heading = None
                 self._preamble = None
@@ -296,12 +300,6 @@ class StatementHTML(HTMLParser):
             if self._inventory and self._table:
                 self._table.html_id = attrs.get("id")
                 self._table.description_ids = tuple((attrs.get("aria-describedby") or "").split())
-                if self._depth == 1:
-                    self._table.nearby = self.blocks[max(self._blocks_before_table, len(self.blocks) - 4):]
-                    if self._block and self._block.text:
-                        self._table.nearby = [
-                            *self._table.nearby[-3:], TextBlock(self._block.position, [self._block.text]),
-                        ]
                 self.visible_tables.append(self._table)
             return
         if self._depth == 0:

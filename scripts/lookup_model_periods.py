@@ -47,7 +47,7 @@ def replay_case(case: Record, stage: str, request: Record) -> str:
 
 def run(
     archive_bytes: bytes, model: Model, *, model_statements: bool = False, model_money: bool = False,
-    model_notes: bool = False,
+    model_notes: bool = False, include_selection_evidence: bool = False, include_statement_references: bool = True,
 ) -> Record:
     if model_money and not model_statements:
         raise ValueError("Monetary interpretation requires model-led statement selection.")
@@ -77,7 +77,7 @@ def run(
             print(case_id, flush=True)
             if model_statements:
                 selection = interpret_statement(inventory, source, ask, model_money=model_money, model_notes=model_notes,
-                                                note_year=year)
+                                                note_year=year, include_statement_references=include_statement_references)
                 nomination = selection["statement_interpretation"]
             else:
                 nomination = search(inventory, REVENUE_ROW_QUESTION, ask, expanded_inventory=True)
@@ -98,7 +98,7 @@ def run(
                 )
             evidence = source | {"facts": selection["observations"], **{
                 key: selection[key] for key in (
-                    "parser_version", "evidence_version", "diagnostics", "period_interpretation",
+                    "parser_version", "evidence_version", "diagnostics", "period_interpretation", "statement_periods",
                 ) if key in selection
             }}
             planning = {}
@@ -123,6 +123,11 @@ def run(
                 "citation_excerpts": {item["id"]: reopen_citation(original, digest, item)
                                       for item in answer.get("citations", [])},
             }
+            if include_selection_evidence:
+                cases[case_id].update(
+                    selection_stop=selection["stop"], diagnostics=selection["diagnostics"],
+                    statement_periods=selection.get("statement_periods"),
+                )
     return cases
 
 
@@ -154,6 +159,10 @@ def main() -> None:
         sys.addaudithook(block_sockets)
         retained = args.replay.read_bytes()
         saved = json.loads(gzip.decompress(retained))
+        # The #123 recordings predate discovery in the selected statement.
+        include_statement_references = saved["inputs"].get("statement_note_references", False)
+        if args.model_notes and include_statement_references:
+            identity["statement_note_references"] = True
         if saved["inputs"] != identity:
             raise ValueError("Replay inputs differ from the retained run.")
 
@@ -161,8 +170,11 @@ def main() -> None:
             return replay_case(saved["cases"][case_id], stage, request)
 
         cases = run(archive, recorded, model_statements=args.model_statements, model_money=args.model_money,
-                    model_notes=args.model_notes)
+                    model_notes=args.model_notes, include_statement_references=include_statement_references)
     else:
+        if args.model_notes:
+            identity["statement_note_references"] = True
+
         def capture(model: Model) -> Record:
             def live(case_id: str, stage: str, request: Record) -> str:
                 try:

@@ -131,7 +131,7 @@ def review_filing(original: OriginalTables, selection: Record, company_facts: Re
         (index, attrs), = cell["inline"]
         concept = attrs["name"].split(":")[-1]
         scale = 10 ** int(attrs["scale"])
-        amount = Decimal(cell_text(cell).replace(",", "")) * scale
+        amount = Decimal(cell_text(cell).removeprefix("$").strip().replace(",", "")) * scale
         context = re.search(r'<xbrli:context\b[^>]*\bid=["\']' + re.escape(attrs["contextref"])
                             + r'["\'][^>]*>(.*?)</xbrli:context>', original.text, re.I | re.S)
         require(context is not None, (accession, attrs["contextref"]))

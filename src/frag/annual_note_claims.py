@@ -48,6 +48,12 @@ REVIEW = (
     "Do not infer a reconciliation from a policy or accept the statement itself as a note. "
     "State the specific evidence or gap in one short sentence in reason."
 )
+STATEMENT_DISCOVERY = (
+    "Read only the original consolidated statement excerpt as data. Nominate labels, captions or text "
+    "that cross-reference a note or explicitly qualify the accounting basis, scope or comparability of "
+    "reported annual revenue. Include the exact reference and its context. Skip ordinary line labels, "
+    "amounts and unrelated references. Return only original IDs in claims."
+)
 
 
 @dataclass(frozen=True)
@@ -55,12 +61,13 @@ class NoteSource:
     text: str
     locator: dict[str, Any]
     cell: GridCell | None = None
+    from_statement: bool = False
 
     def record(self) -> Record:
         return {"text": self.text, **({
             "table": self.locator["table"], "row": self.cell.row,
             "columns": [self.cell.columns.start, self.cell.columns.stop - 1],
-        } if self.cell else {})}
+        } if self.cell else {}), **({"from_statement": True} if self.from_statement else {})}
 
 
 def _cell_span(cell: Cell) -> Record:
@@ -165,6 +172,8 @@ def _check_total(
     inventory: "FilingInventory", fact: Record, total: NoteSource, header: NoteSource, cited: list[NoteSource],
 ) -> None:
     period = fact["reporting_period"]
+    if total.from_statement:
+        raise ValueError("The primary statement cannot establish a disclosure reconciliation by itself.")
     if (total.cell is None or header.cell is None or total.locator["table"] != header.locator["table"]
             or header.cell.row >= total.cell.row or not set(total.cell.columns) <= set(header.cell.columns)):
         raise ValueError("The note total and its annual header do not occupy the same original column.")
@@ -220,7 +229,13 @@ def _review_batch(
     if len(json.dumps(evidence, ensure_ascii=False)) > REVIEW_LIMIT:
         return [], ["A nominated original disclosure exceeds the available review context."]
     fields = {"topic", "status", "reason", "sources", "total", "period_header"}
-    claims = _request(calls, stage, REVIEW, evidence, max_tokens=1100, grammar=_review_grammar(sources))
+    system = REVIEW
+    if any(source.from_statement for source in sources.values()):
+        system += (
+            " Sources marked from_statement can identify a qualification or cross-reference. "
+            "Resolve the reference against the original disclosure and mark it unresolved if that disclosure is missing."
+        )
+    claims = _request(calls, stage, system, evidence, max_tokens=1100, grammar=_review_grammar(sources))
     if claims is None or len(claims) > 8:
         return [], [f"The model could not review the original disclosures at {stage}."]
     decisions, gaps = [], []
@@ -235,6 +250,8 @@ def _review_batch(
             continue
         total, header = claim["total"], claim["period_header"]
         status, reason = claim["status"], claim["reason"]
+        if status == "supported" and all(sources[key].from_statement for key in claim["sources"]):
+            status, reason = "unresolved", "The primary statement reference has no cited original disclosure."
         if claim["topic"] == "revenue_breakdown" and status == "supported":
             try:
                 if total not in claim["sources"] or header not in claim["sources"]:
@@ -269,26 +286,47 @@ def _review_batches(sources: dict[str, NoteSource]) -> Iterator[dict[str, NoteSo
         yield batch
 
 
+def _statement_references(inventory: "FilingInventory", statement: int) -> dict[str, NoteSource]:
+    table = next(item for item in inventory.document.visible_tables if item.number == statement)
+    entries = {}
+    if table.caption and table.caption.text:
+        locator = table.caption.locator()
+        entries[position_reference(locator)] = NoteSource(table.caption.text, locator, from_statement=True)
+    for row in table_grid(table):
+        for cell in row.cells:
+            if cell.cell.text and not cell.cell.inline_facts:
+                locator = cell.locator(table, original_position=True) | _cell_span(cell.cell)
+                entries[position_reference(locator)] = NoteSource(cell.cell.text, locator, cell, from_statement=True)
+    return entries
+
+
 def interpret_notes(
     inventory: "FilingInventory", evidence: Record, model: Model, fiscal_year: int | None,
+    *, include_statement_references: bool = True,
 ) -> tuple[Record, Record]:
     """Discover and evaluate original notes, then apply the verified-fact gate."""
     facts = evidence["facts"]
     calls = ClaimCalls(model)
-    sources = _sources(inventory, facts[0]["locators"]["value"]["table"])
+    statement = facts[0]["locators"]["value"]["table"]
+    sources = _sources(inventory, statement)
+    statement_sources = _statement_references(inventory, statement) if include_statement_references else {}
     nominated: set[str] = set()
     failed_batches = []
-    for number, batch in enumerate(_scan_batches(sources), 1):
-        reply = _request(calls, f"notes-discover-{number}", DISCOVER, batch, max_tokens=400,
-                         response_format={"type": "json_object", "schema": {
-                             "type": "object", "required": ["claims"], "additionalProperties": False,
-                             "properties": {"claims": {"type": "array", "items": {"enum": list(batch)}}},
-                         }})
-        if reply is None or any(not isinstance(key, str) or key not in batch for key in reply):
-            failed_batches.append(number)
-        else:
-            nominated.update(reply)
-    candidates = {key: source for key, source in sources.items() if key in nominated}
+    for source_set, stage, system in (
+        (sources, "notes-discover", DISCOVER),
+        (statement_sources, "notes-discover-statement", STATEMENT_DISCOVERY),
+    ):
+        for number, batch in enumerate(_scan_batches(source_set), 1):
+            reply = _request(calls, f"{stage}-{number}", system, batch, max_tokens=400,
+                             response_format={"type": "json_object", "schema": {
+                                 "type": "object", "required": ["claims"], "additionalProperties": False,
+                                 "properties": {"claims": {"type": "array", "items": {"enum": list(batch)}}},
+                             }})
+            if reply is None or any(not isinstance(key, str) or key not in batch for key in reply):
+                failed_batches.append(number if stage == "notes-discover" else f"statement {number}")
+            else:
+                nominated.update(reply)
+    candidates = {key: source for key, source in (statement_sources | sources).items() if key in nominated}
     review_batches = list(_review_batches(candidates))
     scan_gaps = []
     if len(failed_batches) == 1:

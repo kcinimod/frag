@@ -114,6 +114,35 @@ def test_filing_lookup_replays_issuer_names_against_original_cells(monkeypatch: 
     assert "cover_discrepancy" not in dollar_tree
 
 
+def test_model_lookup_cites_complete_original_inventory_for_absent_year(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
+    runner = importlib.import_module("lookup_model_periods")
+    saved = json.loads(gzip.decompress((PHASE / "model-notes/live-run.json.gz").read_bytes()))["cases"]["CRWD"]
+    output = BytesIO()
+    with ZipFile(INPUTS) as source, ZipFile(output, "w") as archive:
+        manifest = json.loads(source.read("manifest.json"))
+        question = manifest["questions"][0]
+        question.update(fiscal_year=2022, question="What was revenue in FY2022?")
+        manifest["questions"] = [question]
+        archive.writestr("manifest.json", json.dumps(manifest))
+        original_path = manifest["sources"][0]["path"]
+        archive.writestr(original_path, source.read(original_path))
+
+    def replay(case: str, stage: str, request: dict[str, Any]) -> str:
+        assert case == "CRWD"
+        return str(runner.replay_case(saved, stage, request))
+
+    result = runner.run(output.getvalue(), replay, model_statements=True, model_money=True, model_notes=True)["CRWD"]
+    answer = result["lookup"]["answer"]
+    assert answer["status"] == "evidence_unavailable"
+    assert answer["reason"] == "absent", answer["message"]
+    excerpt = result["citation_excerpts"]["statement-periods"]
+    assert "CONSOLIDATED STATEMENTS OF OPERATIONS" in excerpt.upper()
+    assert all(str(year) in excerpt for year in (2023, 2024, 2025))
+    assert any("fiscal 2025" in text for key, text in result["citation_excerpts"].items()
+               if key.startswith("fiscal-year-name-") and isinstance(text, str))
+
+
 @pytest.mark.parametrize(("control", "expected_gap"), [
     ("missing", "did not establish a fiscal-year name"),
     ("conflict", "Direct filing sources disagree"),
@@ -360,11 +389,13 @@ def test_unfamiliar_original_title_and_row_are_linked(monkeypatch: pytest.Monkey
 
 
 @pytest.mark.parametrize("control", [
-    "baseline", "original", "external", "before_title", "described_span", "inline", "unresolved", "conflicting", "footer_conflict",
+    "baseline", "original", "external", "before_title", "described_span", "inline", "interrupted_context", "external_annual",
+    "calendar_convention",
+    "unresolved", "conflicting", "footer_conflict",
     "adjacent", "adjacent_description", "wrong_column", "wrong_scale", "wrong_currency",
     "invalid_reference", "wrong_quote", "year_as_unit", "notes_missing", "notes_supported", "notes_conflict",
     "notes_wrong_period", "notes_wrong_scope", "notes_wrong_amount", "notes_invalid_source", "notes_scan_failure",
-    "notes_stale_header", "notes_total_only", "notes_review_batches",
+    "notes_stale_header", "notes_total_only", "notes_review_batches", "notes_statement_reference",
 ])
 def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.MonkeyPatch, control: str) -> None:
     monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
@@ -377,6 +408,8 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
         assert sha256(original).hexdigest() == "8f8296f88b288b775baf5f8b312d44201ad339f401493eba726e9d5430e98de1"
         # Synthetic naming passage. Retain the original statement and disclosures used for verification.
         naming = "Fiscal 2025 closed on January 31, 2025 and Fiscal 2024 closed on January 31, 2024."
+        if control == "calendar_convention":
+            naming = "We name each financial year after the calendar year in which that reporting period ends."
         old_caption = b"(In millions, except per share data)"
         caption = "Monetary figures represent 10^6 USD"
         if control == "conflicting":
@@ -388,12 +421,21 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
         recognition = "We record consideration as we deliver the promised services to customers."
         lead_in = "The following company-wide figures show how customer receipts add up."
         qualification = "We cannot reconcile the revised 2025 receipts to the published figure."
+        statement_reference = "Total net revenue (presentation qualified by Note 23)"
         nested_policy = "The acquisition proceeds are included from the date we obtained control."
         irrelevant_prefix = "Synthetic office lease detail"
         if control.startswith("notes_"):
             # Labeled synthetic note and XBRL controls appended to the preserved filing derivative.
             document = filing_inventory(original).document
             statement = next(table for table in document.visible_tables if table.number == 33)
+            if control == "notes_statement_reference":
+                row_label = table_grid(statement)[9].cells[0].cell
+                line, column = row_label.position
+                lines = changed.decode().split("\n")
+                chunk = lines[line - 1]
+                text_start = chunk.index("Total net revenue", column)
+                lines[line - 1] = chunk[:text_start] + statement_reference + chunk[text_start + len("Total net revenue"):]
+                changed = "\n".join(lines).encode()
             inline = table_grid(statement)[9].cells[1].cell.inline_facts[0].attrs
             context = inline["contextref"]
             if control == "notes_wrong_scope":
@@ -441,6 +483,25 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
             lines[line - 1] = table_line[:end] + f"<caption>{caption}</caption>" + table_line[end:]
             adjacent_reference = f"{line}:{end + 1}"
             changed = "\n".join(lines).encode().replace(old_caption, b"", 1)
+        elif control == "external_annual":
+            statement = next(table for table in filing_inventory(changed).document.visible_tables if table.number == 33)
+            lines = changed.decode().split("\n")
+            line, column = statement.position
+            annual_label = "Fiscal year ended January 31,"
+            original_line = lines[line - 1]
+            assert annual_label in original_line[column:]
+            lines[line - 1] = (original_line[:column] + f"<div>{annual_label}</div>"
+                               + original_line[column:].replace(annual_label, "", 1))
+            changed = "\n".join(lines).encode()
+        elif control == "interrupted_context":
+            # Synthetic wrapper text cut short by the original table start.
+            statement = next(table for table in filing_inventory(changed).document.visible_tables if table.number == 33)
+            lines = changed.decode().split("\n")
+            line, column = statement.position
+            end = lines[line - 1].index("</table>", column) + len("</table>")
+            lines[line - 1] = (lines[line - 1][:column] + "<div>Consolidated Statements of Income"
+                               + lines[line - 1][column:end] + "</div>" + lines[line - 1][end:])
+            changed = "\n".join(lines).encode()
         elif control == "before_title":
             inventory = filing_inventory(changed)
             table = next(table for table in inventory.document.visible_tables if table.number == 33)
@@ -500,7 +561,7 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
             entries = json.loads(payload["messages"][1]["content"])
             return json.dumps({"claims": [key for key, item in entries.items()
                                           if item["text"] in (note_heading, policy, recognition,
-                                                              lead_in, qualification, nested_policy)
+                                                              lead_in, qualification, nested_policy, statement_reference)
                                           or item["text"].startswith(irrelevant_prefix)
                                           or item.get("table", -1) == note_table]})
         if stage.startswith("notes-review-"):
@@ -519,7 +580,11 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
             unrelated_refs = [key for passage, key in refs.items() if passage.startswith(irrelevant_prefix)]
             unrelated_claims = ([claim("revenue_qualification", "inapplicable", unrelated_refs,
                                        reason="Office leases do not qualify the reported revenue.")] if unrelated_refs else [])
+            statement_ref = next((key for key, item in entries.items() if item["text"] == statement_reference), None)
             if not table_refs:
+                if statement_ref:
+                    return json.dumps({"claims": [claim("revenue_qualification", "unresolved", [statement_ref],
+                                                       reason="Note 23 lacks original support.")]})
                 assert control == "notes_review_batches" and unrelated_refs
                 return json.dumps({"claims": unrelated_claims})
             total_row = next(entries[key]["row"] for key in table_refs if entries[key]["text"] == "Sum across the group")
@@ -538,22 +603,41 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
             if control == "notes_conflict":
                 claims.append(claim("revenue_qualification", "conflicting", [refs[qualification]],
                                     reason="The revised receipts cannot be reconciled."))
+            if statement_ref:
+                claims.append(claim("revenue_qualification", "unresolved", [statement_ref],
+                                    reason="Note 23 lacks original support."))
             if control == "notes_supported":
                 nested_ref = next(key for key, item in entries.items() if item["text"] == nested_policy)
                 claims.append(claim("revenue_qualification", "supported", [nested_ref]))
             return json.dumps({"claims": [*claims, *unrelated_claims]})
         if stage == "statement-33":
+            if control == "interrupted_context":
+                evidence = json.loads(payload["messages"][1]["content"])
+                assert "Consolidated Statements of Income" in evidence["context"].values()
             return json.dumps({"claims": [{"kind": "consolidated_annual_revenue", "row": "table-33/row-10",
                                            "title": "CONSOLIDATED STATEMENTS OF OPERATIONS",
-                                           "label": "Total net revenue"}]})
+                                           "label": statement_reference if control == "notes_statement_reference"
+                                           else "Total net revenue"}]})
         if stage == "statement-review-33":
             return '{"claims":["supported"]}'
         if stage == "period-headers":
+            if control == "external_annual":
+                return '{"claims":[]}'
             return json.dumps({"claims": [{"kind": "annual_period", "target": target,
                                            "sources": headers, "fiscal_year": None}]})
+        if stage == "period-external-headers" and control == "external_annual":
+            sources = json.loads(payload["messages"][1]["content"])["sources"]
+            heading, = (key for key, entry in sources.items() if entry.get("outside_table")
+                        and entry["text"] == "Fiscal year ended January 31,")
+            return json.dumps({"claims": [{"kind": "annual_period", "target": target,
+                                           "sources": [heading, *headers], "fiscal_year": None}]})
         if stage.startswith("period-names-"):
             evidence = json.loads(payload["messages"][1]["content"])
             return json.dumps({"claims": [key for key, item in evidence.items() if item["text"] == naming]})
+        if stage.startswith("period-calendar-") and control == "calendar_convention":
+            evidence = json.loads(payload["messages"][1]["content"])
+            return json.dumps({"claims": [{"convention": "end_calendar_year", "sources": [ref]}
+                               for ref, text in evidence["sources"].items() if text == naming]})
         if stage == "money-captions":
             evidence = json.loads(payload["messages"][1]["content"])
             sources = evidence["sources"]
@@ -606,6 +690,7 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
             "notes_scan_failure": "Original disclosure discovery failed in batch 1.",
             "notes_stale_header": "An intervening annual header",
             "notes_total_only": "without any original breakdown amounts",
+            "notes_statement_reference": "Note 23 lacks original support.",
         }
         if control in expected_gaps:
             assert answer["status"] == "evidence_unavailable"
@@ -636,7 +721,8 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
         return
     case = runner.run(output.getvalue(), reply, model_statements=True, model_money=control != "baseline")["ADSK"]
     answer = case["lookup"]["answer"]
-    if control not in {"baseline", "original", "external", "before_title", "described_span", "inline"}:
+    if control not in {"baseline", "original", "external", "before_title", "described_span", "inline",
+                       "interrupted_context", "external_annual", "calendar_convention"}:
         assert answer["status"] == "evidence_unavailable"
         assert case["lookup"]["fact"] is None
         assert "6,131" in case["citation_excerpts"]["dated-revenue-1"]

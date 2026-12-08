@@ -1,0 +1,149 @@
+{
+  "archives": {
+    "runner/inputs.zip": "b6df1468e5ad45b35be85f6c1d04ca1e1f89b4c14961105c10f7c89b4547b882",
+    "scorer/expected.zip": "4efbd647c233810abe8d94f7392e3b0187b3aeded04d11bd51390b7f5e40acb4"
+  },
+  "audit": {
+    "absent_period_questions": 4,
+    "calendars": {
+      "52/53-week year": 5,
+      "calendar year": 4,
+      "fixed noncalendar year": 3
+    },
+    "disjointness": {
+      "earlier": {
+        "accession": 0,
+        "cik": 0,
+        "issuer_family": 0,
+        "original_sha256": 0,
+        "prior_originals": 44
+      },
+      "expanded_development": {
+        "accession": 0,
+        "cik": 0,
+        "issuer_family": 0,
+        "original_sha256": 0,
+        "prior_originals": 12
+      },
+      "issue102": {
+        "accession": 0,
+        "cik": 0,
+        "issuer_family": 0,
+        "original_sha256": 0,
+        "prior_originals": 4
+      },
+      "issue103_issue104": {
+        "accession": 0,
+        "cik": 0,
+        "issuer_family": 0,
+        "original_sha256": 0,
+        "prior_originals": 12
+      },
+      "issue108": {
+        "accession": 0,
+        "cik": 0,
+        "issuer_family": 0,
+        "original_sha256": 0,
+        "prior_originals": 5
+      },
+      "issue109_issue110": {
+        "accession": 0,
+        "cik": 0,
+        "issuer_family": 0,
+        "original_sha256": 0,
+        "prior_originals": 12
+      },
+      "issue120_issue123": {
+        "accession": 0,
+        "cik": 0,
+        "issuer_family": 0,
+        "original_sha256": 0,
+        "prior_originals": 2
+      },
+      "issue65_development": {
+        "accession": 0,
+        "cik": 0,
+        "issuer_family": 0,
+        "original_sha256": 0,
+        "prior_originals": 12
+      },
+      "issue65_holdout": {
+        "accession": 0,
+        "cik": 0,
+        "issuer_family": 0,
+        "original_sha256": 0,
+        "prior_originals": 12
+      },
+      "issue77": {
+        "accession": 0,
+        "cik": 0,
+        "issuer_family": 0,
+        "original_sha256": 0,
+        "prior_originals": 12
+      },
+      "issue85": {
+        "accession": 0,
+        "cik": 0,
+        "issuer_family": 0,
+        "original_sha256": 0,
+        "prior_originals": 12
+      },
+      "later_development": {
+        "accession": 0,
+        "cik": 0,
+        "issuer_family": 0,
+        "original_sha256": 0,
+        "prior_originals": 35
+      },
+      "within_cohort": {
+        "accession": 0,
+        "cik": 0,
+        "issuer_family": 0,
+        "original_sha256": 0,
+        "prior_originals": 0
+      }
+    },
+    "exclusions": {
+      "BBY": "Historical expanded-extraction prior inventory includes CIK 0000764478 and accession 0000764478-25-000007.",
+      "HPE": "CIK 0001645590 belongs to the historical #103/#104 HPQ issuer family.",
+      "OTIS": "Former United Technologies subsidiary spun off in 2020. The historical #85 RTX issuer family includes United Technologies."
+    },
+    "issuer_families": 12,
+    "present_period_questions": 36,
+    "required_disclosure_group_years": 120,
+    "required_disclosure_groups": {
+      "acquisition": 3,
+      "disaggregation": 7,
+      "gross_vs_net": 3,
+      "held_for_sale": 2,
+      "recognition": 14,
+      "scope": 12
+    },
+    "unresolved_judgments": 0
+  },
+  "issue": 124,
+  "order_sha256": "ce84766bcf9abf428eda2f85baca62dcf092d586248f91c169f725721c232b09",
+  "prior_inventory_sha256": {
+    "expanded-extraction/development-inputs.zip": "a9ed6adf11e220ee71d501cd063f23f17794d9248c45205479c7e6c27b248b57",
+    "expanded-extraction/prior-inventory.json": "2c3073bf42b9d1d210635a5c7c0f711678c2a5cc09501646e12bda56fd20b4c2",
+    "fresh-live-lookup/evaluation-freeze.json": "e49a5c84af193686bb0d86b6fe01430e281a3440e162b720f3b8b2d5ceb3a9ab",
+    "fresh-live-lookup/measurement/hashes.json": "71c7125a4781f17de8c08e665084a144facbb741ec32b150b9d937e598bccfc2",
+    "fresh-live-lookup/receipt.json": "c3afc36949ab68a1ca443285dc98d79691e051568b696db8df8bff7b7d4860e5",
+    "fresh-lookup/freeze.json": "e1dade6e7486b34e73b38167a7c41f922fd25616c9dca0fffe4b3964ba78f070",
+    "fresh-verification/freeze.json": "3a9eae5b87b096a6bfde3265768b367b05e4088b732ee493b359fa9f2837c848",
+    "fresh-verification/prior-inventory.json": "4595031105dfe63ebfc380af97bbb3d496fc5148ddc416f1a98074c16d93c60d",
+    "model-periods/inputs.zip": "97857029f28dfb02c95d55c1c5bbe09064575ed7e61f8e3043a2db326d99996d",
+    "opened-live-lookup/freeze.json": "814c19952fa508e77de0c91e7e9c4aa015f3f25050049e00ef29732df000c7c8",
+    "revenue-selection-acceptance/final-development-inventory.json": "47a1cf2fc0aa930e55e0bc815cb197a10cd3821f619c1312a398266a0691c60d",
+    "whole-filing-cohort/custody/sealed/runner/inputs.zip": "36443c20cf5de75121cff57ba233c669a72bd8078c4fcbfe22b426b3526f3603",
+    "whole-filing-lookup/ADSK.json.gz": "636e2e39cfc3a6101f285629afac3fff0f48a6740cd0b5ceb0fd8ecbc392e276",
+    "whole-filing-lookup/LYFT.json.gz": "9467825b2669ab4283c72f5f643f01de1bfe33dfe989e4ab0ab76599bbea1cde",
+    "whole-filing-lookup/NKE.json.gz": "be16da8cf7e0981804cc5fd057fe0611dfd666781e422f9dab04ac6f623519ae",
+    "whole-filing-lookup/UBER.json.gz": "abdfb26f4f546671a357ae439df093ae999a68124e51f38e8fab0c29f08e58c3",
+    "whole-filing-lookup/WDAY.json.gz": "cfd3d18bf5dea6e375738ea1e40b6fca94f76b0ec23aa6855fa563b52e6ed8e5"
+  },
+  "protocol_sha256": "3b54131ed852e14fbd7d04acbbb11f34ffba6c87f94c078e14f22497b444035f",
+  "qualification": "issue124_migration_audit",
+  "release": "runner archive only after freezing both lookup arms and the scorer",
+  "selection_revision": "f2375a60136c0dd7b3bd64ebaf3c635c29a8cd5b"
+}
