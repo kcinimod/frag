@@ -52,6 +52,7 @@ def capture(arm, runner, output, retained, live):
     evaluate = baseline_case if arm == "baseline" else single_lookup
     with ZipFile(runner) as archive:
         for source, original, questions in file_inputs(archive):
+            used_requests = {}
             for question in questions:
                 case_id = question["case_id"]
                 path = output / f"{case_id}.json.gz"
@@ -60,7 +61,15 @@ def capture(arm, runner, output, retained, live):
                 started = perf_counter()
 
                 def ask(_case_id, _stage, request):
-                    reply = calls(request)
+                    key = json.dumps(request, sort_keys=True, ensure_ascii=False)
+                    if live and key in used_requests:
+                        reused = used_requests[key] | {"reused": True}
+                        calls.calls.append(reused)
+                        calls.timings.append({"wall_seconds": 0, "server": {}, "reused": True})
+                        reply = reused["reply"]
+                    else:
+                        reply = calls(request)
+                    used_requests[key] = calls.calls[-1]
                     if reply.get("finish_reason") != "stop":
                         error = reply.get("error", "The local model did not finish the request.")
                         raise (BaselineRequestFailed if arm == "baseline" else InvalidModelResponse)(error)
@@ -77,11 +86,13 @@ def capture(arm, runner, output, retained, live):
                 print(arm, case_id, flush=True)
 
 
-def frozen_config():
+def frozen_config(revision):
     from whole_filing_measurement import check_hash, git, read_json
 
     freeze_path = PUBLIC / "freeze.json"
     freeze = read_json(freeze_path)
+    require(freeze_path.read_bytes() == git("cat-file", "blob", f"{revision}:{freeze_path.relative_to(ROOT).as_posix()}"),
+            "The evaluation freeze differs from its committed revision.")
     require(freeze["environment"] == [platform.python_version(), zlib.ZLIB_RUNTIME_VERSION],
             "Python or zlib differs from the run freeze.")
     for file in freeze["files"]:
@@ -92,12 +103,12 @@ def frozen_config():
     return freeze, read_json(PUBLIC / "receipt.json")["archives"]
 
 
-def run_arm(arm, runner, output, retained):
+def run_arm(arm, runner, output, retained, revision):
     from live_revenue_lookup import SETTINGS_PATH, SETTINGS_SHA
     from revenue_selection_acceptance import runtime_hashes
     from whole_filing_measurement import check_hash, git, local_server, read_record
 
-    freeze, archives = frozen_config()
+    freeze, archives = frozen_config(revision)
     check_hash(runner, archives["runner/inputs.zip"])
     check_hash(SETTINGS_PATH, SETTINGS_SHA)
     settings = read_record(SETTINGS_PATH)["settings"]
@@ -126,6 +137,7 @@ def main():
     parser.add_argument("runner", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--replay", type=Path)
+    parser.add_argument("--freeze-revision")
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     runner, output = args.runner.resolve(), args.output.resolve()
@@ -135,7 +147,9 @@ def main():
         sys.path.remove(str(PHASE))
         capture(args.arm, runner, output, retained, retained is None)
     else:
-        run_arm(args.arm, runner, output, retained)
+        if not args.freeze_revision:
+            parser.error("--freeze-revision is required")
+        run_arm(args.arm, runner, output, retained, args.freeze_revision)
 
 
 if __name__ == "__main__":

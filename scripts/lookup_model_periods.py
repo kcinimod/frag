@@ -47,7 +47,7 @@ def replay_case(case: Record, stage: str, request: Record) -> str:
 
 def run(
     archive_bytes: bytes, model: Model, *, model_statements: bool = False, model_money: bool = False,
-    model_notes: bool = False, include_selection_evidence: bool = False, include_statement_references: bool = True,
+    model_notes: bool = False, include_selection_evidence: bool = False, expanded_original_evidence: bool = True,
 ) -> Record:
     if model_money and not model_statements:
         raise ValueError("Monetary interpretation requires model-led statement selection.")
@@ -77,7 +77,7 @@ def run(
             print(case_id, flush=True)
             if model_statements:
                 selection = interpret_statement(inventory, source, ask, model_money=model_money, model_notes=model_notes,
-                                                note_year=year, include_statement_references=include_statement_references)
+                                                note_year=year, expanded_original_evidence=expanded_original_evidence)
                 nomination = selection["statement_interpretation"]
             else:
                 nomination = search(inventory, REVENUE_ROW_QUESTION, ask, expanded_inventory=True)
@@ -159,10 +159,10 @@ def main() -> None:
         sys.addaudithook(block_sockets)
         retained = args.replay.read_bytes()
         saved = json.loads(gzip.decompress(retained))
-        # The #123 recordings predate discovery in the selected statement.
-        include_statement_references = saved["inputs"].get("statement_note_references", False)
-        if args.model_notes and include_statement_references:
-            identity["statement_note_references"] = True
+        # Earlier archives replay their original model boundary and request set.
+        expanded = saved["inputs"].get("expanded_original_evidence", False)
+        if args.model_statements and expanded:
+            identity["expanded_original_evidence"] = True
         if saved["inputs"] != identity:
             raise ValueError("Replay inputs differ from the retained run.")
 
@@ -170,10 +170,10 @@ def main() -> None:
             return replay_case(saved["cases"][case_id], stage, request)
 
         cases = run(archive, recorded, model_statements=args.model_statements, model_money=args.model_money,
-                    model_notes=args.model_notes, include_statement_references=include_statement_references)
+                    model_notes=args.model_notes, expanded_original_evidence=expanded)
     else:
-        if args.model_notes:
-            identity["statement_note_references"] = True
+        if args.model_statements:
+            identity["expanded_original_evidence"] = True
 
         def capture(model: Model) -> Record:
             def live(case_id: str, stage: str, request: Record) -> str:

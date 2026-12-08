@@ -33,6 +33,11 @@ def statement_period_citation(source: dict[str, Any]) -> dict[str, Any]:
         period_context[f"date_prefix_{last[0]}"] = prefixes[last[0]]
     annual = statement["annual_header"]
     focus = statement.get("fiscal_year_focus")
+    additional = {
+        f"annual_header_{year}_{index}": locator
+        for year, headers in sorted(statement.get("additional_annual_headers", {}).items())
+        for index, locator in enumerate(headers, 1)
+    }
     return {
         "id": "statement-periods", "title": "Consolidated revenue statement periods",
         "locator": last[1],
@@ -41,6 +46,7 @@ def statement_period_citation(source: dict[str, Any]) -> dict[str, Any]:
             "metric_label": statement["metric_label"],
             **({"annual_header": annual} if annual not in statement["period_headers"].values() else {}),
             **({"fiscal_year_focus": focus} if focus else {}),
+            **additional,
             **period_context,
         },
     }
@@ -75,7 +81,11 @@ def revenue_cell_citation(
         "id": citation_id,
         "title": f'FY{year} {fact["metric_label"]} cell',
         "locator": fact["locators"]["value"],
-        "context_locators": {key: locators.get(key) for key in keys},
+        "context_locators": {
+            **{key: locators.get(key) for key in keys},
+            **{f"annual_header_part_{index}": locator
+               for index, locator in enumerate(fact.get("additional_annual_headers", ()), 1)},
+        },
     }
 
 

@@ -39,7 +39,10 @@ HEADER_SYSTEM = (
 EXTERNAL_HEADER_SYSTEM = (
     HEADER_SYSTEM + " A source marked outside_table belongs to the original table's adjacent context. "
     "Use an outside source only when it governs this statement's full-year duration. Cite that source first "
-    "and the original end-date or year cell from the observation's physical column last."
+    "and the original end-date or year cell from the observation's physical column last. "
+    "If the original outside header governs the selected statement and identifies this column as subannual "
+    "or a different reporting interval, return annual_conflict with the outside header ID as its sole source "
+    "and null fiscal_year. Ignore captions for other statements."
 )
 NAMING_SYSTEM = (
     "Decide which candidate excerpts explicitly define an issuer fiscal-year name and end date. "
@@ -135,7 +138,10 @@ def _claim_refs(
     if any(ref.header and not set(observation.cell.columns) <= set(ref.header.columns) for ref in references):
         raise ValueError("The cited header belongs to another physical column.")
     year = claim["fiscal_year"]
-    if claim["kind"] == "annual_period":
+    if claim["kind"] == "annual_conflict":
+        if year is not None or len(references) != 1 or references[0].outside_header is None:
+            raise ValueError("The annual conflict must cite one original external statement header.")
+    elif claim["kind"] == "annual_period":
         displayed = set(_dates(" ".join(ref.text for ref in references)))
         external = [ref for ref in references if ref.outside_header is not None]
         date_header = references[-1].header
@@ -164,17 +170,16 @@ def _claim_refs(
 def _scan(
     calls: ClaimCalls, stage: str, table: Table, observations: dict[str, Observation],
     refs: dict[str, Reference], kinds: list[str],
-    accepted: dict[str, list[PeriodClaim]], issues: list[str], *, targets: set[str] | None = None,
+    accepted: dict[str, list[PeriodClaim]], issues: list[str],
 ) -> None:
     if not refs:
         return
-    targets = set(observations) if targets is None else targets
     schema = {
         "type": "object", "required": ["claims"], "additionalProperties": False,
         "properties": {"claims": {"type": "array", "maxItems": 12, "items": {
             "type": "object", "required": ["target", "kind", "sources", "fiscal_year"], "additionalProperties": False,
             "properties": {
-                "target": {"enum": [key for key in observations if key in targets]}, "kind": {"enum": kinds},
+                "target": {"enum": list(observations)}, "kind": {"enum": kinds},
                 "sources": {"type": "array", "items": {"enum": list(refs)}, "minItems": 1, "maxItems": 3},
                 "fiscal_year": {"type": ["integer", "null"]},
             },
@@ -186,7 +191,7 @@ def _scan(
             {"role": "system", "content": EXTERNAL_HEADER_SYSTEM if stage == "period-external-headers" else HEADER_SYSTEM},
             {"role": "user", "content": json.dumps({
                 "claim_kinds": kinds,
-                "observations": {key: item.record(table) for key, item in observations.items() if key in targets},
+                "observations": {key: item.record(table) for key, item in observations.items()},
                 "sources": {
                     key: {"text": ref.text, **({
                         "columns": [ref.header.columns.start, ref.header.columns.stop - 1],
@@ -205,12 +210,13 @@ def _scan(
     for claim in claims:
         try:
             key, period_claim = _claim_refs(claim, observations, refs, kinds)
-            if key not in targets:
-                raise ValueError("The claim identifies an observation outside this request.")
         except ValueError as exc:
             issues.append(f"{stage}: {exc}")
         else:
-            accepted[key].append(period_claim)
+            if period_claim.kind == "annual_conflict":
+                issues.append(f"The model found a conflicting annual header for the cell at {key}.")
+            else:
+                accepted[key].append(period_claim)
 
 
 def _prose_batches(inventory: FilingInventory, ends: set[date]) -> list[dict[str, Reference]]:
@@ -310,6 +316,15 @@ def _calendar_sources(inventory: FilingInventory) -> dict[str, Reference]:
             sources[block.position] = Reference(block.text, {
                 "start": start, "end_exclusive": {"line": block.end[0], "character": block.end[1] + 1},
             })
+    for item in inventory.document.unwrapped_text:
+        line, column = item.position
+        for boundary_line, text in enumerate(inventory.lines[line - 1:], line):
+            boundary = text.find("<", column if boundary_line == line else 0)
+            if boundary >= 0:
+                sources[item.position] = Reference(item.text, {
+                    "start": item.locator(), "end_exclusive": {"line": boundary_line, "character": boundary + 1},
+                })
+                break
     for table in inventory.document.visible_tables:
         try:
             rows = table_grid(table, inventory=True)
@@ -408,7 +423,7 @@ def _fact(
         "evidence_version": EVIDENCE_VERSION, "comparative": observation.end < cover_end,
         "parent_table_id": f'{source["source_id"]}#table-{table.number}',
         "status": "provisional", "applicable_notes": [],
-        "unresolved_requirements": ["applicable_notes", *_shared_source_requirements(source, company, cik, cover_end)],
+        "unresolved_requirements": ["applicable_notes", *_shared_source_requirements(source, None, cik, cover_end)],
         "include_inline_period_citation": True,
         "fiscal_year_sources": [ref.locator for ref in names],
     }
@@ -417,6 +432,8 @@ def _fact(
     if value != observation.cell:
         raise UnsupportedLayout("The cited statement column does not identify the tagged revenue cell uniquely.")
     _verify_inline(inventory.document, statement, value, observation.end, None, cik, fact, None)
+    if len(annual) > 2:
+        fact["additional_annual_headers"] = [ref.locator for ref in annual[1:-1]]
     return fact
 
 
@@ -430,15 +447,18 @@ def _complete_period_inventory(
     annual_headers: dict[int, Reference] = {}
     cited_cells: set[tuple[int, int]] = set()
     naming_sources = {}
+    additional_headers = {}
     for key, entry in zip(observations, dated, strict=True):
         year = entry.get("fiscal_year")
         annual = [claim.references for claim in claims[key] if claim.kind == "annual_period"]
-        if year is None or len(annual) != 1:
+        if year is None or not annual:
             return None
         cells = [ref.header for ref in annual[0] if ref.header is not None]
         annual_headers[year], headers[year] = annual[0][0], cells[-1]
         cited_cells.update((cell.row, cell.physical_cell) for cell in cells)
         naming_sources[str(year)] = entry["fiscal_year_claims"][0]["sources"]
+        if len(annual[0]) > 2:
+            additional_headers[str(year)] = [ref.locator for ref in annual[0][1:-1]]
         cited_cells.update(
             (ref.header.row, ref.header.physical_cell)
             for claim in claims[key] if claim.kind == "fiscal_year_name"
@@ -467,12 +487,13 @@ def _complete_period_inventory(
         "date_prefixes": {str(year): header.locator for year, header in annual_headers.items()
                           if header != common_header and header.header != headers[year]},
         "fiscal_year_sources": naming_sources,
+        **({"additional_annual_headers": additional_headers} if additional_headers else {}),
     }
 
 
 def interpret_periods(
     inventory: FilingInventory, table: Table, rows: list[list[GridCell]], label: GridCell,
-    source: dict[str, Any], model: Model, *, model_money: bool = False,
+    source: dict[str, Any], model: Model, *, model_money: bool = False, expanded_original_evidence: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     digest = inventory.original_sha256
     if source.get("source_hash") != digest or source.get("source_id", f"sha256:{digest}") != f"sha256:{digest}":
@@ -482,6 +503,9 @@ def interpret_periods(
     cover_end = _original_cover_end(document)
     if not re.fullmatch(r"[0-9]{10}", cik) or not company or _cover(document, "documenttype") != "10-K" or not cover_end:
         raise UnsupportedLayout("The original cover does not establish a 10-K issuer and reporting date.")
+    supplied_cik = source.get("cik")
+    if supplied_cik is not None and str(supplied_cik).lstrip("0") != cik.lstrip("0"):
+        raise UnsupportedLayout("The supplied CIK disagrees with the original 10-K.")
 
     observations = {}
     issues = []
@@ -514,14 +538,13 @@ def interpret_periods(
         }
         _scan(calls, "period-headers", table, observations, refs, ["annual_period", "fiscal_year_name"],
               claims, issues)
-        missing_annual = {key for key in observations if not any(claim.kind == "annual_period" for claim in claims[key])}
-        if model_money and missing_annual and not issues:
+        if expanded_original_evidence and not issues:
             external_sources = [*table.preceding_blocks, *([table.caption] if table.caption else [])]
             external_refs = {position_reference(source.locator()): Reference(source.text, source.locator(),
                              outside_header=source) for source in external_sources if source.text}
             if external_refs:
                 _scan(calls, "period-external-headers", table, observations, refs | external_refs,
-                      ["annual_period"], claims, issues, targets=missing_annual)
+                      ["annual_period", "annual_conflict"], claims, issues)
         for index, batch in enumerate(_prose_batches(inventory, ends), 1):
             nominated = _naming_sources(calls, f"period-names-{index}", batch, issues)
             for ref_id, ref in nominated.items():
@@ -533,11 +556,9 @@ def interpret_periods(
                         claims[matches[0]].append(PeriodClaim("fiscal_year_name", [ref], year))
                     elif matches:
                         issues.append("The cited end date does not identify a unique cell.")
-        has_unresolved_name = any(
-            any(claim.kind == "annual_period" for claim in linked)
-            and not any(claim.kind == "fiscal_year_name" for claim in linked) for linked in claims.values()
-        )
-        if model_money and has_unresolved_name and not issues:
+        if expanded_original_evidence and not issues and any(
+            claim.kind == "annual_period" for linked in claims.values() for claim in linked
+        ):
             _calendar_naming_claims(inventory, calls, observations, claims, issues)
 
     money_claims: dict[str, MonetaryClaim] = {}

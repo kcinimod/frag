@@ -1955,7 +1955,7 @@ def _issuer_name(name: str) -> str:
     return re.sub(r" (?:corp(?:oration)?|inc(?:orporated)?)$", "", _company_words(name))
 
 
-def _shared_source_requirements(source: dict[str, Any], company: str, cik: str, end: date) -> list[str]:
+def _shared_source_requirements(source: dict[str, Any], company: str | None, cik: str, end: date) -> list[str]:
     unresolved = []
     if source["provenance"]["kind"] == "synthetic":
         unresolved.append("original_filing")

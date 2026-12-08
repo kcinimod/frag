@@ -132,7 +132,8 @@ def test_model_lookup_cites_complete_original_inventory_for_absent_year(monkeypa
         assert case == "CRWD"
         return str(runner.replay_case(saved, stage, request))
 
-    result = runner.run(output.getvalue(), replay, model_statements=True, model_money=True, model_notes=True)["CRWD"]
+    result = runner.run(output.getvalue(), replay, model_statements=True, model_money=True, model_notes=True,
+                        expanded_original_evidence=False)["CRWD"]
     answer = result["lookup"]["answer"]
     assert answer["status"] == "evidence_unavailable"
     assert answer["reason"] == "absent", answer["message"]
