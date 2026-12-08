@@ -12,7 +12,9 @@ from zipfile import ZipFile
 
 import pytest
 
+from frag.annual_note_claims import NoteDiscoveryCache
 from frag.filing_claims import position_reference, replay_claim_call
+from frag.local_model import InvalidModelResponse
 from frag.income_html import table_grid
 from frag.lookup import lookup_citation
 from frag.revenue_selection import Selection, extract_selection, filing_inventory
@@ -56,6 +58,49 @@ def alter_original_heading(archive: bytes, start: int, printed: str, replacement
         output.writestr("manifest.json", json.dumps(manifest))
         output.writestr(filing["path"], variant)
     return mutated.getvalue()
+
+
+def test_targeted_annual_lookup_reuses_discovery_but_reviews_each_observation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
+    runner = importlib.import_module("lookup_model_periods")
+    case_ids = ("SFM-2024", "SFM-2023")
+    output = BytesIO()
+    with ZipFile(EVALUATION / "custody.zip") as custody, \
+            ZipFile(BytesIO(custody.read("runner/inputs.zip"))) as originals, ZipFile(output, "w") as selected:
+        manifest = json.loads(originals.read("manifest.json"))
+        questions = [item for item in manifest["questions"] if item["case_id"] in case_ids]
+        source, = (item for item in manifest["sources"] if item["accession"] == questions[0]["accession"])
+        selected.writestr("manifest.json", json.dumps({"sources": [source], "questions": questions}))
+        selected.writestr(source["path"], originals.read(source["path"]))
+    with ZipFile(EVALUATION / "fiscal-period-regression/captures.zip") as captures:
+        baselines = {
+            case_id: json.loads(gzip.decompress(captures.read(f"candidate/{case_id}.json.gz")))["case"]
+            for case_id in case_ids
+        }
+    reviewed = set()
+
+    def reply(case_id: str, stage: str, request: dict[str, Any]) -> str:
+        if stage.startswith("notes-review-"):
+            observation = json.loads(request["messages"][1]["content"])["observation"]
+            assert observation["reporting_period"]["fiscal_year"] == int(case_id[-4:])
+            reviewed.add(case_id)
+            raise InvalidModelResponse("The local model ran out of output tokens.")
+        return str(runner.replay_case(baselines[case_id], stage, request))
+
+    cases = runner.run(
+        output.getvalue(), reply, model_statements=True, model_money=True, model_notes=True,
+        interval_header_chains=True, recover_fiscal_year_names=True, note_discovery_cache=NoteDiscoveryCache(),
+    )
+    assert reviewed == set(case_ids)
+    for case_id, reused in zip(case_ids, (False, True), strict=True):
+        case = cases[case_id]
+        answer = case["lookup"]["answer"]
+        assert answer["status"] == "evidence_unavailable"
+        assert "could not review the original disclosures" in answer["message"]
+        assert case["notes_interpretation"]["discovery"]["reused"] is reused
+        assert case["lookup"]["original_cell"] == baselines[case_id]["lookup"]["original_cell"]
 
 
 @pytest.mark.parametrize(("case_id", "heading", "dates"), [
@@ -741,8 +786,13 @@ def test_unfamiliar_original_title_and_row_are_linked(monkeypatch: pytest.Monkey
     "invalid_reference", "wrong_quote", "year_as_unit", "notes_missing", "notes_supported", "notes_conflict",
     "notes_wrong_period", "notes_wrong_scope", "notes_wrong_amount", "notes_invalid_source", "notes_scan_failure",
     "notes_stale_header", "notes_total_only", "notes_review_batches", "notes_statement_reference",
+    "targeted_notes_clean", "targeted_notes_missing", "targeted_notes_conflict", "targeted_notes_wrong_period",
+    "targeted_notes_wrong_scope", "targeted_notes_statement_reference",
 ])
 def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.MonkeyPatch, control: str) -> None:
+    targeted = control.startswith("targeted_")
+    if targeted:
+        control = control.removeprefix("targeted_")
     monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
     runner = importlib.import_module("lookup_model_periods")
     output = BytesIO()
@@ -769,6 +819,11 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
         statement_reference = "Total net revenue (presentation qualified by Note 23)"
         nested_policy = "The acquisition proceeds are included from the date we obtained control."
         irrelevant_prefix = "Synthetic office lease detail"
+        if targeted:
+            note_heading = "Basis of Presentation"
+            policy = "The consolidated financial statements include the accounts of the parent and its subsidiaries."
+            recognition = "Revenue is recognized as we deliver promised services to customers."
+            qualification = "The restated 2025 receipts cannot be reconciled to the published figure."
         if control.startswith("notes_"):
             # Labeled synthetic note and XBRL controls appended to the preserved filing derivative.
             document = filing_inventory(original).document
@@ -795,8 +850,9 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
             total = "6,132" if control == "notes_wrong_amount" else "6,131"
             intervening = ("<tr><td>Years ended January 31</td><td>2024</td></tr>"
                            if control == "notes_stale_header" else "")
+            original_policy = "" if targeted and control == "notes_missing" else f"<div>{policy}</div>"
             note = (
-                f"<div>{note_heading}<p>Reporting policies</p></div><div>{policy}</div><div>{recognition}</div>"
+                f"<div>{note_heading}<p>Reporting policies</p></div>{original_policy}<div>{recognition}</div>"
                 f"<div>{lead_in}</div><table><tr><td>Fiscal year</td><td>{header}</td></tr>"
                 f"{intervening}"
                 '<tr><td>Subscription and other receipts</td><td>6,131</td></tr>'
@@ -913,6 +969,19 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
             evidence = json.loads(payload["messages"][1]["content"])
             assert evidence["observation"]["reporting_period"]["end"] == "2025-01-31"
             assert evidence["observation"]["scope"] == "consolidated"
+            if targeted:
+                claims = []
+                for key, candidate in evidence["candidates"].items():
+                    passages = {source["text"] for source in candidate["sources"].values()}
+                    status = "inapplicable"
+                    reason = "The source is outside the synthetic verification control."
+                    if (recognition in passages or (policy in passages and control != "notes_missing")
+                            or ("Sum across the group" in passages and candidate.get("total"))):
+                        status, reason = "supported", "The original evidence governs the observation."
+                    if qualification in passages:
+                        status, reason = "conflicting", "The restated receipts cannot be reconciled."
+                    claims.append({"candidate": key, "status": status, "reason": reason})
+                return json.dumps({"claims": claims})
             entries = evidence["sources"]
 
             def claim(topic: str, status: str, sources: list[str], *, total: str | None = None,
@@ -1029,7 +1098,8 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
         return '{"claims":[]}'
 
     if control.startswith("notes_"):
-        case = runner.run(output.getvalue(), reply, model_statements=True, model_money=True, model_notes=True)["ADSK"]
+        case = runner.run(output.getvalue(), reply, model_statements=True, model_money=True, model_notes=True,
+                          note_discovery_cache=NoteDiscoveryCache() if targeted else None)["ADSK"]
         answer = case["lookup"]["answer"]
         expected_gaps = {
             "notes_missing": "consolidation",
@@ -1043,6 +1113,13 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
             "notes_total_only": "without any original breakdown amounts",
             "notes_statement_reference": "Note 23 lacks original support.",
         }
+        if targeted:
+            expected_gaps.update(
+                notes_conflict="The restated receipts cannot be reconciled.",
+                notes_wrong_period="revenue breakdown",
+                notes_wrong_scope="revenue breakdown",
+                notes_statement_reference="The statement refers to Note 23",
+            )
         if control in expected_gaps:
             assert answer["status"] == "evidence_unavailable"
             assert "fact" not in answer
@@ -1055,7 +1132,7 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
                 assert passage in excerpts
             if control == "notes_supported":
                 assert nested_policy in excerpts
-            else:
+            elif not targeted:
                 assert irrelevant_prefix not in excerpts
                 stages = case["notes_interpretation"]["calls"]
                 assert {"notes-review-2025-1", "notes-review-2025-2"} <= stages.keys()
@@ -1068,7 +1145,7 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
                 return str(runner.replay_case(case, stage, request))
 
             assert runner.run(output.getvalue(), replay, model_statements=True, model_money=True,
-                              model_notes=True)["ADSK"] == case
+                              model_notes=True, note_discovery_cache=NoteDiscoveryCache() if targeted else None)["ADSK"] == case
         return
     case = runner.run(output.getvalue(), reply, model_statements=True, model_money=control != "baseline",
                       recover_fiscal_year_names=control == "calendar_convention_recovery")["ADSK"]

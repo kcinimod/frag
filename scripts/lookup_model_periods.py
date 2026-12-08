@@ -10,6 +10,7 @@ import sys
 from typing import Any
 from zipfile import ZipFile
 
+from frag.annual_note_claims import NoteDiscoveryCache
 from frag.annual_statement_claims import interpret_statement
 from frag.citations import revenue_cell_citation
 from frag.filing_claims import replay_claim_call
@@ -49,6 +50,7 @@ def run(
     archive_bytes: bytes, model: Model, *, model_statements: bool = False, model_money: bool = False,
     model_notes: bool = False, include_selection_evidence: bool = False, expanded_original_evidence: bool = True,
     revised_claims: bool = True, interval_header_chains: bool = False, recover_fiscal_year_names: bool = False,
+    note_discovery_cache: NoteDiscoveryCache | None = None,
 ) -> Record:
     if model_money and not model_statements:
         raise ValueError("Monetary interpretation requires model-led statement selection.")
@@ -58,6 +60,8 @@ def run(
         raise ValueError("Interval header chains require model-led statement selection.")
     if recover_fiscal_year_names and not model_statements:
         raise ValueError("Fiscal-year naming recovery requires model-led statement selection.")
+    if note_discovery_cache is not None and not model_notes:
+        raise ValueError("Targeted discovery requires note interpretation.")
     cases: Record = {}
     with ZipFile(BytesIO(archive_bytes)) as archive:
         manifest = json.loads(archive.read("manifest.json"))
@@ -84,7 +88,8 @@ def run(
                 selection = interpret_statement(inventory, source, ask, model_money=model_money, model_notes=model_notes,
                                                 note_year=year, expanded_original_evidence=expanded_original_evidence,
                                                 revised_claims=revised_claims, interval_header_chains=interval_header_chains,
-                                                recover_fiscal_year_names=recover_fiscal_year_names)
+                                                recover_fiscal_year_names=recover_fiscal_year_names,
+                                                note_discovery_cache=note_discovery_cache)
                 nomination = selection["statement_interpretation"]
             else:
                 nomination = search(inventory, REVENUE_ROW_QUESTION, ask, expanded_inventory=True)

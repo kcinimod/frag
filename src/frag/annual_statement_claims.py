@@ -7,7 +7,7 @@ import re
 from typing import Any
 
 from frag.annual_periods import EVIDENCE_VERSION, interpret_periods
-from frag.annual_note_claims import interpret_notes
+from frag.annual_note_claims import NoteDiscoveryCache, interpret_notes
 from frag.dated_revenue import CONTRACT_REVENUE_CONCEPTS, _cover, _original_cover_end, _statement_inline_dates
 from frag.filing_claims import ClaimCalls, Model
 from frag.income_html import EvidenceText, GridCell, Table, UnsupportedLayout, table_grid
@@ -198,6 +198,7 @@ def interpret_statement(
     inventory: FilingInventory, source: dict[str, Any], model: Model, *, model_money: bool = True,
     model_notes: bool = False, note_year: int | None = None, expanded_original_evidence: bool = True,
     revised_claims: bool = True, interval_header_chains: bool = False, recover_fiscal_year_names: bool = False,
+    note_discovery_cache: NoteDiscoveryCache | None = None,
 ) -> dict[str, Any]:
     """Discover and extract the unique model-selected statement through the annual evidence checks."""
     if model_notes and not model_money:
@@ -262,6 +263,7 @@ def interpret_statement(
                                    for fact in evidence["facts"]):
                 evidence, interpretation = interpret_notes(
                     inventory, evidence, model, note_year, include_statement_references=expanded_original_evidence,
+                    discovery_cache=note_discovery_cache,
                 )
                 notes["notes_interpretation"] = interpretation
             result = selection_result(match.selection, evidence) | {"period_interpretation": periods}
