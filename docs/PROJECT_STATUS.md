@@ -1,5 +1,12 @@
 # Project status
 
+## Revised annual lookup claims regression (#124)
+
+On the opened 40-question cohort, revision `e9f3224` raised exact
+original revenue-cell coverage from nine to 18. It established zero exact
+fiscal-year links and returned no numeric answers. All 40 revised cases
+and the score reproduced with sockets blocked. [Results and replay](../artifacts/phase06/annual-lookup-evaluation/claims-regression/README.md)
+
 ## Issuer-disjoint annual revenue evaluation (#124)
 
 The pinned baseline and model-led candidate completed 40 lookups across 12

@@ -1,5 +1,12 @@
 # Decision log
 
+## Retain the annual lookup baseline after the claim protocol regression (#124)
+
+Separate period claim shapes and reject structurally invalid statement
+nominations individually. The opened-cohort recheck recovered nine additional
+original cells and established zero fiscal-year links. The baseline remains the
+reference workflow. [Regression evidence and replay](../artifacts/phase06/annual-lookup-evaluation/claims-regression/README.md)
+
 ## Keep the existing annual revenue workflow after the paired evaluation (#124)
 
 The candidate met both zero-error thresholds, lost the baseline's grounded
