@@ -27,8 +27,10 @@ RETAINED = PHASE / "model-periods/live-run.json.gz"
 EVALUATION = PHASE / "annual-lookup-evaluation"
 
 
-def evaluation_case(case_id: str, *, revised: bool = False) -> tuple[bytes, dict[str, Any]]:
-    captures_path = "claims-regression/candidate-captures.zip" if revised else "captures.zip"
+def evaluation_case(
+    case_id: str, *, revised: bool = False, captures_path: str | None = None,
+) -> tuple[bytes, dict[str, Any]]:
+    captures_path = captures_path or ("claims-regression/candidate-captures.zip" if revised else "captures.zip")
     with ZipFile(EVALUATION / captures_path) as captures:
         record = json.loads(gzip.decompress(captures.read(f"candidate/{case_id}.json.gz")))["case"]
     output = BytesIO()
@@ -369,6 +371,104 @@ def test_model_statement_distinguishes_rejected_nominations_from_competing_state
         assert result["lookup"]["answer"]["status"] == "evidence_unavailable"
         if unavailable:
             assert result["search"]["calls"]["statement-53"]["status"] == "TimeoutError"
+
+
+def test_primary_statement_validation_recovers_annual_row_over_geographic_table(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
+    runner = importlib.import_module("lookup_model_periods")
+    archive, record = evaluation_case("ABBV-2024", captures_path="fiscal-period-regression/captures.zip")
+
+    def reply(_case: str, stage: str, request: dict[str, Any]) -> str:
+        if stage.startswith("statement-"):
+            return replay_claim_call(record["search"]["calls"], stage, request)
+        raise TimeoutError("Synthetic downstream verification gap.")
+
+    result = runner.run(
+        archive, reply, model_statements=True, model_money=True, model_notes=True, validate_primary_statement=True,
+    )["ABBV-2024"]
+    assert result["selection"] == {"table_id": "table-94", "row_id": "table-94/row-3"}
+    assert "table-220" in result["search"]["rejected_nominations"]
+    assert result["lookup"]["answer"]["status"] == "evidence_unavailable"
+
+
+@pytest.mark.parametrize(("control", "gap"), [
+    ("competing", "Competing annual consolidated revenue rows"),
+    ("competing_with_timeout", "Competing annual consolidated revenue rows"),
+    ("component", "not the unique consolidated revenue total"),
+    ("component_with_untagged_total", "not the unique consolidated revenue total"),
+    ("component_with_unfamiliar_total", "not the unique consolidated revenue total"),
+    ("interim", "does not name a consolidated income statement"),
+    ("segment", "does not name a consolidated income statement"),
+    ("supplemental", "does not show annual consolidated operating results and earnings"),
+])
+def test_primary_statement_validation_withholds_uncertain_rows(
+    monkeypatch: pytest.MonkeyPatch, control: str, gap: str,
+) -> None:
+    monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
+    runner = importlib.import_module("lookup_model_periods")
+    # Synthetic filing and deliberately overconfident model replies.
+    title = {
+        "interim": "Unaudited Quarterly Consolidated Statements of Income",
+        "segment": "Reportable Segment Results",
+    }.get(control, "Consolidated Statements of Income")
+    component_label = "Net sales" if control == "component_with_unfamiliar_total" else "Subscription revenue"
+    original = """<ix:header>
+      <ix:nonnumeric name="dei:DocumentType">10-K</ix:nonnumeric>
+      <ix:nonnumeric name="dei:DocumentPeriodEndDate">2024-12-31</ix:nonnumeric>
+      <ix:nonnumeric name="dei:EntityCentralIndexKey">0001234567</ix:nonnumeric>
+      <xbrli:context id="annual"><xbrli:entity>
+      <xbrli:identifier scheme="http://www.sec.gov/CIK">0001234567</xbrli:identifier>
+      </xbrli:entity><xbrli:period><xbrli:startdate>2024-01-01</xbrli:startdate>
+      <xbrli:enddate>2024-12-31</xbrli:enddate></xbrli:period></xbrli:context>
+      </ix:header>"""
+    row = '<tr><td>{}</td><td><ix:nonfraction name="us-gaap:{}" contextref="annual">{}</ix:nonfraction></td></tr>'
+    table = f"<table><caption>{title}</caption><tr><td>Year Ended December 31, 2024</td></tr>"
+    if control.startswith("component"):
+        table += row.format(component_label, "Revenues", "80")
+    if control == "component_with_untagged_total":
+        table += "<tr><td>Revenue</td><td>100</td></tr>"
+    elif control == "component_with_unfamiliar_total":
+        table += row.format("Group takings", "Revenues", "100")
+    else:
+        table += row.format("Total revenue", "Revenues", "100")
+    if control != "supplemental":
+        table += row.format("Operating income", "OperatingIncomeLoss", "20")
+    table += row.format("Net income", "NetIncomeLoss", "15")
+    table += "</table>"
+    table_count = {"competing": 2, "competing_with_timeout": 3}.get(control, 1)
+    original_bytes = (original + table * table_count).encode()
+    archive, _ = evaluation_case("ABBV-2024")
+    with ZipFile(BytesIO(archive)) as saved:
+        manifest = json.loads(saved.read("manifest.json"))
+    source, = manifest["sources"]
+    source["file_sha256"]["original.htm"] = sha256(original_bytes).hexdigest()
+    output = BytesIO()
+    with ZipFile(output, "w") as synthetic:
+        synthetic.writestr("manifest.json", json.dumps(manifest))
+        synthetic.writestr(source["path"], original_bytes)
+
+    def reply(_case: str, stage: str, request: dict[str, Any]) -> str:
+        if control == "competing_with_timeout" and stage == "statement-3":
+            raise TimeoutError("Synthetic statement timeout.")
+        if stage.startswith("statement-review-"):
+            return '{"claims":["supported"]}'
+        assert stage.startswith("statement-")
+        table_id = json.loads(request["messages"][1]["content"])["table"]
+        return json.dumps({"claims": [{
+            "kind": "consolidated_annual_revenue", "row": f"{table_id}/row-2", "title": title,
+            "label": component_label if control.startswith("component") else "Total revenue",
+        }]})
+
+    case = runner.run(output.getvalue(), reply, model_statements=True, validate_primary_statement=True)["ABBV-2024"]
+    assert case["selection"] is None
+    assert case["lookup"]["answer"]["status"] == "evidence_unavailable"
+    assert gap in case["lookup"]["answer"]["message"]
+    if control.startswith("competing"):
+        assert len(case["search"]["competing_statements"]) == 2
+    else:
+        assert gap in case["search"]["rejected_nominations"]["table-1"]
 
 
 @pytest.mark.parametrize("include_fiscal_year", [False, True])

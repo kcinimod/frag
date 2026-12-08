@@ -333,13 +333,18 @@ def _supports_consolidated_total(document: StatementHTML, table: Table, selected
                 or _has_dimensioned_context(document, row)):
             continue
         label = texts[0].casefold()
-        if (TOTAL_REVENUE_NOTE.fullmatch(label) or OPERATING_REVENUE_TOTAL.fullmatch(label)
-                or _corroborated_total(document, table, row_number, label)
-                or (label in REVENUE_LABELS and label.startswith("total "))):
+        if is_explicit_revenue_total(label) or _corroborated_total(document, table, row_number, label):
             totals.append(row_number)
         elif label in REVENUE_LABELS or _tagged_annual_revenue(document, row):
             revenue_rows.append(row_number)
     return (totals or revenue_rows) == [selected_row]
+
+
+def is_explicit_revenue_total(label: str) -> bool:
+    """Identify labels that explicitly name a revenue total."""
+    label = label.casefold()
+    return bool(TOTAL_REVENUE_NOTE.fullmatch(label) or OPERATING_REVENUE_TOTAL.fullmatch(label)
+                or (label in REVENUE_LABELS and label.startswith("total ")))
 
 
 def _revenue_rows(document: StatementHTML, table: Table) -> dict[int, bool]:

@@ -1,5 +1,14 @@
 # Decision log
 
+## Carry primary statement validation into the combined opened-cohort check (#131)
+
+Keep model nomination and review, then require original evidence for the
+statement title, annual consolidated operating results and earnings, and
+the physical consolidated revenue total. The opened comparison preserved
+all 18 baseline cells and recovered 18 more from the stopped lookups. Keep
+validation opt-in for the combined check and defer production adoption.
+[Comparison and replay](../artifacts/phase06/annual-lookup-evaluation/statement-selection/README.md)
+
 ## Carry targeted note verification into the combined opened-cohort check (#130)
 
 Reuse disclosure discovery by original filing and statement. Verify each

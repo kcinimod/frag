@@ -1,5 +1,14 @@
 # Project status
 
+## Primary annual statement and revenue row validation (#131)
+
+The socket-blocked comparison recovered 18 exact original cells on the 19
+stopped #128 lookups and preserved all 18 baseline matches. The 19 recovered
+lookups reached new period requests and returned evidence gaps because no
+historical replies were available. Selection coverage qualifies for the
+combined opened-cohort check.
+[Comparison, captures, and replay](../artifacts/phase06/annual-lookup-evaluation/statement-selection/README.md)
+
 ## Targeted applicable-note verification (#130)
 
 The opened-cohort comparison verified Sprouts FY2024 consolidated revenue at
