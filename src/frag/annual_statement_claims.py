@@ -7,6 +7,7 @@ import re
 from typing import Any
 
 from frag.annual_periods import EVIDENCE_VERSION, interpret_periods
+from frag.annual_note_claims import interpret_notes
 from frag.dated_revenue import CONTRACT_REVENUE_CONCEPTS, _cover, _original_cover_end, _statement_inline_dates
 from frag.filing_claims import ClaimCalls, Model
 from frag.income_html import EvidenceText, GridCell, Table, UnsupportedLayout, table_grid
@@ -185,8 +186,11 @@ def _interpret_table(
 
 def interpret_statement(
     inventory: FilingInventory, source: dict[str, Any], model: Model, *, model_money: bool = True,
+    model_notes: bool = False,
 ) -> dict[str, Any]:
     """Discover and extract the unique model-selected statement through the annual evidence checks."""
+    if model_notes and not model_money:
+        raise ValueError("Note interpretation requires model-led monetary evidence.")
     digest = inventory.original_sha256
     source_id = f"sha256:{digest}"
     if source.get("source_hash") != digest or source.get("source_id", source_id) != source_id:
@@ -229,5 +233,10 @@ def interpret_statement(
         except UnsupportedLayout as exc:
             result = selection_stop("unsupported_layout", str(exc), match.selection)
         else:
+            notes = {}
+            if model_notes and evidence["facts"]:
+                evidence, interpretation = interpret_notes(inventory, evidence, model)
+                notes["notes_interpretation"] = interpretation
             result = selection_result(match.selection, evidence) | {"period_interpretation": periods}
+            result.update(notes)
     return result | {"statement_interpretation": ledger}

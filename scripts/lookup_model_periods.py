@@ -35,9 +35,14 @@ Record = dict[str, Any]
 Model = Callable[[str, str, Record], str]
 
 
-def run(archive_bytes: bytes, model: Model, *, model_statements: bool = False, model_money: bool = False) -> Record:
+def run(
+    archive_bytes: bytes, model: Model, *, model_statements: bool = False, model_money: bool = False,
+    model_notes: bool = False,
+) -> Record:
     if model_money and not model_statements:
         raise ValueError("Monetary interpretation requires model-led statement selection.")
+    if model_notes and not (model_statements and model_money):
+        raise ValueError("Note interpretation requires model-led statement and monetary evidence.")
     cases: Record = {}
     with ZipFile(BytesIO(archive_bytes)) as archive:
         manifest = json.loads(archive.read("manifest.json"))
@@ -61,7 +66,7 @@ def run(archive_bytes: bytes, model: Model, *, model_statements: bool = False, m
 
             print(case_id, flush=True)
             if model_statements:
-                selection = interpret_statement(inventory, source, ask, model_money=model_money)
+                selection = interpret_statement(inventory, source, ask, model_money=model_money, model_notes=model_notes)
                 nomination = selection["statement_interpretation"]
             else:
                 nomination = search(inventory, REVENUE_ROW_QUESTION, ask, expanded_inventory=True)
@@ -75,7 +80,7 @@ def run(archive_bytes: bytes, model: Model, *, model_statements: bool = False, m
                     table = f"table-{match[1]}"
                     selection = extract_selection(inventory, source, Selection(table, f"{table}/row-{match[2]}"),
                                                   period_model=ask)
-            if selection["observations"]:
+            if selection["observations"] and not model_notes:
                 chosen = Selection(**selection["selected"])
                 selection, _ = assess(
                     inventory, selection, discover(inventory, chosen), list(candidate_sites(inventory)),
@@ -100,6 +105,7 @@ def run(archive_bytes: bytes, model: Model, *, model_statements: bool = False, m
                 "ticker": filing["ticker"], "fiscal_year": year, "original_sha256": digest,
                 "search": nomination, "selection": selection["selected"],
                 "period_interpretation": selection.get("period_interpretation"),
+                **({"notes_interpretation": selection.get("notes_interpretation")} if model_notes else {}),
                 "lookup": {"answer": answer, "fact": fact, "plan": planning or None, "original_cell": {
                     "citation": citation, "excerpt": reopen_citation(original, digest, citation),
                 } if citation else None},
@@ -117,9 +123,12 @@ def main() -> None:
     parser.add_argument("--replay", type=Path)
     parser.add_argument("--model-statements", action="store_true", help="Interpret statement and row wording with the model.")
     parser.add_argument("--model-money", action="store_true", help="Interpret original monetary captions with the model.")
+    parser.add_argument("--model-notes", action="store_true", help="Discover and interpret original disclosures with the model.")
     args = parser.parse_args()
     if args.model_money and not args.model_statements:
         parser.error("--model-money requires --model-statements")
+    if args.model_notes and not (args.model_statements and args.model_money):
+        parser.error("--model-notes requires --model-statements and --model-money")
     archive = hashed_bytes(args.inputs, args.inputs_sha256)
     settings = json.loads(gzip.decompress(hashed_bytes(SETTINGS_PATH, SETTINGS_SHA)))["settings"]
     identity = {"runner_sha256": args.inputs_sha256, "model_settings": settings, "search_question": REVENUE_ROW_QUESTION}
@@ -127,6 +136,8 @@ def main() -> None:
         identity["model_statements"] = True
     if args.model_money:
         identity["model_money"] = True
+    if args.model_notes:
+        identity["model_notes"] = True
     args.output.mkdir(parents=True, exist_ok=False)
     if args.replay:
         sys.addaudithook(block_sockets)
@@ -137,21 +148,27 @@ def main() -> None:
 
         def recorded(case_id: str, stage: str, request: Record) -> str:
             case = saved["cases"][case_id]
-            calls = (case["period_interpretation"]["calls"] if stage.startswith(("period-", "money-"))
-                     else case["search"]["calls"])
+            if stage.startswith("notes-"):
+                calls = case["notes_interpretation"]["calls"]
+            elif stage.startswith(("period-", "money-")):
+                calls = case["period_interpretation"]["calls"]
+            else:
+                calls = case["search"]["calls"]
             return replay_claim_call(calls, stage, request)
 
-        cases = run(archive, recorded, model_statements=args.model_statements, model_money=args.model_money)
+        cases = run(archive, recorded, model_statements=args.model_statements, model_money=args.model_money,
+                    model_notes=args.model_notes)
     else:
         def capture(model: Model) -> Record:
             def live(case_id: str, stage: str, request: Record) -> str:
                 try:
                     return model(case_id, stage, request)
                 except ValueError as exc:
-                    if stage.startswith(("period-", "statement-", "money-")):
+                    if stage.startswith(("period-", "statement-", "money-", "notes-")):
                         raise InvalidModelResponse(str(exc)) from exc
                     raise
-            return run(archive, live, model_statements=args.model_statements, model_money=args.model_money)
+            return run(archive, live, model_statements=args.model_statements, model_money=args.model_money,
+                       model_notes=args.model_notes)
 
         cases = live_run(settings, args.output, capture)
     canonical = gzip.compress(json_bytes({"inputs": identity, "cases": cases}), mtime=0)

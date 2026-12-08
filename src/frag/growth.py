@@ -251,6 +251,7 @@ def disclosure_citations(facts: list[dict[str, Any]], comparison: dict[str, Any]
             "id": note_citation_id(note), "title": note["title"] if note["number"] is None
             else f'Note {note["number"]} · {note["title"]}',
             "locator": note["locator"],
+            **({"original_element": True} if note.get("original_element") else {}),
         }
         for fact in facts for note in fact["applicable_notes"]
     } | {
