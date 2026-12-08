@@ -11,7 +11,8 @@ from typing import TYPE_CHECKING, Any
 
 from frag.annual_monetary_claims import MonetaryClaim, interpret_money
 from frag.dated_revenue import (
-    CONTRACT_REVENUE_CONCEPTS, DatedStatement, _check_remaining_statement_columns, _cover, _expanded_context, _original_cover_end,
+    CONTRACT_REVENUE_CONCEPTS, SUBANNUAL_CAPTION, DatedStatement, _check_remaining_statement_columns, _cover,
+    _expanded_context, _original_cover_end,
     _scoped_statement_scale, _shared_source_requirements, _statement_inline_dates, _verify_inline, _visible_fact,
 )
 from frag.filing_claims import ClaimCalls, Model, position_reference
@@ -342,6 +343,8 @@ def _header_chain_claims(
         if str(observations[key].end.year) not in YEAR_TOKEN.findall(claim.references[-1].text):
             raise ValueError("The cited final header does not identify the tagged year column.")
         duration_text = claim.references[0].text
+        if SUBANNUAL_CAPTION.match(duration_text):
+            raise ValueError("The unqualified duration heading does not establish an annual duration.")
         if not any(character.isalpha() for character in DATE.sub("", duration_text)):
             raise ValueError("The annual claim omits the governing duration heading.")
         return key, claim

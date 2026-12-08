@@ -27,8 +27,8 @@ fixed inputs. [Comparison brief](BRIEF.md)
 
 The tests exercise neighboring columns, a displayed date that disagrees with
 Inline XBRL, a missing governing heading, an unrelated caption substituted for
-the shared heading, and reversed citations. Each rejected claim preserves the
-dated cell and gives a specific gap.
+the shared heading, an unqualified weekly caption, and reversed citations.
+Each rejected claim preserves the dated cell and gives a specific gap.
 An Avnet regression control keeps all three original chains when the new
 request makes no nomination and the retained chains pass validation.
 

@@ -40,6 +40,24 @@ def evaluation_case(case_id: str, *, revised: bool = False) -> tuple[bytes, dict
     return output.getvalue(), record
 
 
+def alter_original_heading(archive: bytes, start: int, printed: str, replacement: str) -> bytes:
+    """Make a same-length synthetic change to the original heading and keep citation coordinates."""
+    assert len(printed) == len(replacement)
+    mutated = BytesIO()
+    with ZipFile(BytesIO(archive)) as source, ZipFile(mutated, "w") as output:
+        manifest = json.loads(source.read("manifest.json"))
+        filing, = manifest["sources"]
+        lines = source.read(filing["path"]).decode().split("\n")
+        first, heading = lines[7][:start], lines[7][start:]
+        assert printed in heading[:310]
+        lines[7] = first + heading.replace(printed, replacement, 1)
+        variant = "\n".join(lines).encode()
+        filing["file_sha256"]["original.htm"] = sha256(variant).hexdigest()
+        output.writestr("manifest.json", json.dumps(manifest))
+        output.writestr(filing["path"], variant)
+    return mutated.getvalue()
+
+
 @pytest.mark.parametrize(("case_id", "heading", "dates"), [
     ("SFM-2024", "8:791813", ["8:792072", "8:792380", "8:792688"]),
     ("WING-2024", "8:710590", ["8:711039", "8:711365", "8:711691"]),
@@ -99,21 +117,7 @@ def test_candidate_lookup_retains_dated_cell_after_rejecting_annual_header_chain
     runner = importlib.import_module("lookup_model_periods")
     archive, before = evaluation_case("SFM-2024", revised=True)
     if control == "wrong_date":
-        mutated = BytesIO()
-        with ZipFile(BytesIO(archive)) as source, ZipFile(mutated, "w") as output:
-            manifest = json.loads(source.read("manifest.json"))
-            filing, = manifest["sources"]
-            original = source.read(filing["path"])
-            # Change the displayed date within the selected header only. The tagged interval stays fixed.
-            lines = original.decode().split("\n")
-            head, cell = lines[7][:792071], lines[7][792071:]
-            assert "December 29, 2024" in cell[:310]
-            lines[7] = head + cell.replace("December 29, 2024", "December 28, 2024", 1)
-            variant = "\n".join(lines).encode()
-            filing["file_sha256"]["original.htm"] = sha256(variant).hexdigest()
-            output.writestr("manifest.json", json.dumps(manifest))
-            output.writestr(filing["path"], variant)
-        archive = mutated.getvalue()
+        archive = alter_original_heading(archive, 792071, "December 29, 2024", "December 28, 2024")
 
     def reply(_case: str, stage: str, request: dict[str, Any]) -> str:
         if stage == "period-interval-chains":
@@ -140,6 +144,35 @@ def test_candidate_lookup_retains_dated_cell_after_rejecting_annual_header_chain
     assert result["lookup"]["answer"]["status"] == "evidence_unavailable"
     assert result["lookup"]["fact"] is None
     assert "7,719,290" in result["citation_excerpts"]["dated-revenue-1"]
+
+
+def test_candidate_lookup_rejects_annual_header_chain_with_unqualified_weekly_duration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
+    runner = importlib.import_module("lookup_model_periods")
+    archive, before = evaluation_case("BDX-2025", revised=True)
+    archive = alter_original_heading(archive, 1154645, "Years Ended September", "Weeks Ended September")
+
+    def reply(_case: str, stage: str, request: dict[str, Any]) -> str:
+        if stage == "period-interval-chains":
+            assert "Weeks Ended September 30" in request["messages"][1]["content"]
+            return json.dumps({"claims": [
+                {"target": "8:1157028", "kind": "annual_period", "sources": ["8:1154646", "8:1155822"]},
+            ]})
+        if stage == "money-captions":
+            return '{"claims":[]}'
+        if stage.startswith("statement-"):
+            return str(before["search"]["calls"][stage]["reply"])
+        return str(runner.replay_case(before, stage, request))
+
+    result = runner.run(archive, reply, model_statements=True, model_money=True, model_notes=True,
+                        interval_header_chains=True)["BDX-2025"]
+    first = result["period_interpretation"]["dated_observations"][0]
+    assert first["value"] == before["period_interpretation"]["dated_observations"][0]["value"]
+    assert first["annual_sources"] == []
+    assert "does not establish an annual duration" in first["gap"]
+    assert result["lookup"]["answer"]["status"] == "evidence_unavailable"
 
 
 def test_candidate_lookup_keeps_validated_annual_header_chain_without_new_nomination(
