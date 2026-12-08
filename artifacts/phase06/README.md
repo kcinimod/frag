@@ -1,5 +1,7 @@
 # Phase 6 development baseline
 
+[Issue #124 model-led annual revenue evaluation and replay](annual-lookup-evaluation/README.md)
+
 [Qwen3 4B search transfer experiment](UNFAMILIAR_FILING_SEARCH.md)
 
 [Issue #42 development gate results and replay commands](DEVELOPMENT_GATE.md)

@@ -1,5 +1,12 @@
 # Decision log
 
+## Keep the existing annual revenue workflow after the paired evaluation (#124)
+
+The candidate met both zero-error thresholds, lost the baseline's grounded
+absence for CDW FY2021, and failed to preserve its exact fiscal-year links.
+The candidate remains available for evaluation. The archived cohort records
+the historical comparison. [Paired results and evidence](../artifacts/phase06/annual-lookup-evaluation/README.md)
+
 ## Bind applicable notes to an annual revenue observation (#123)
 
 Send visible filing text and physical table cells to the local model for

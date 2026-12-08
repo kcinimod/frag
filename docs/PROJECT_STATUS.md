@@ -1,5 +1,13 @@
 # Project status
 
+## Issuer-disjoint annual revenue evaluation (#124)
+
+The pinned baseline and model-led candidate completed 40 lookups across 12
+issuer families. The candidate linked nine original cells and zero exact
+fiscal years, versus 12 of each for the baseline. It missed the adoption
+thresholds. The scored run reproduced 81 files byte for byte with sockets
+blocked. [Results, retained evidence, and replay](../artifacts/phase06/annual-lookup-evaluation/README.md)
+
 ## Model-led applicable notes (#123)
 
 The annual revenue candidate discovers original disclosures and evaluates
