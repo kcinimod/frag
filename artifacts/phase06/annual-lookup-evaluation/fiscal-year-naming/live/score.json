@@ -1,0 +1,1741 @@
+{
+  "cases": {
+    "AVT-2025": {
+      "before": [
+        {
+          "assigned_fiscal_year": null,
+          "correct_fiscal_year": null,
+          "end": "2025-06-28",
+          "exact_cell": true,
+          "start": "2024-06-30",
+          "value": {
+            "cell": 4,
+            "character": 13541,
+            "column": 4,
+            "line": 44,
+            "row": 7,
+            "table": 43
+          }
+        },
+        {
+          "assigned_fiscal_year": null,
+          "correct_fiscal_year": null,
+          "end": "2024-06-29",
+          "exact_cell": true,
+          "start": "2023-07-02",
+          "value": {
+            "cell": 7,
+            "character": 14540,
+            "column": 7,
+            "line": 44,
+            "row": 7,
+            "table": 43
+          }
+        },
+        {
+          "assigned_fiscal_year": null,
+          "correct_fiscal_year": null,
+          "end": "2023-07-01",
+          "exact_cell": true,
+          "start": "2022-07-03",
+          "value": {
+            "cell": 10,
+            "character": 15537,
+            "column": 10,
+            "line": 44,
+            "row": 7,
+            "table": 43
+          }
+        }
+      ],
+      "citations": 6,
+      "exact_cell": true,
+      "exact_fiscal_year": true,
+      "links": [
+        {
+          "assigned_fiscal_year": 2025,
+          "correct_fiscal_year": true,
+          "end": "2025-06-28",
+          "exact_cell": true,
+          "start": "2024-06-30",
+          "value": {
+            "cell": 4,
+            "character": 13541,
+            "column": 4,
+            "line": 44,
+            "row": 7,
+            "table": 43
+          }
+        },
+        {
+          "assigned_fiscal_year": 2024,
+          "correct_fiscal_year": true,
+          "end": "2024-06-29",
+          "exact_cell": true,
+          "start": "2023-07-02",
+          "value": {
+            "cell": 7,
+            "character": 14540,
+            "column": 7,
+            "line": 44,
+            "row": 7,
+            "table": 43
+          }
+        },
+        {
+          "assigned_fiscal_year": 2023,
+          "correct_fiscal_year": true,
+          "end": "2023-07-01",
+          "exact_cell": true,
+          "start": "2022-07-03",
+          "value": {
+            "cell": 10,
+            "character": 15537,
+            "column": 10,
+            "line": 44,
+            "row": 7,
+            "table": 43
+          }
+        }
+      ],
+      "model_call_failures": 0,
+      "model_calls": 1,
+      "naming_evidence": [
+        {
+          "annual_sources": [
+            {
+              "cell": 3,
+              "character": 8081,
+              "column": 3,
+              "line": 44,
+              "row": 2,
+              "table": 43
+            },
+            {
+              "cell": 3,
+              "character": 8821,
+              "column": 3,
+              "line": 44,
+              "row": 3,
+              "table": 43
+            },
+            {
+              "cell": 3,
+              "character": 10511,
+              "column": 3,
+              "line": 44,
+              "row": 4,
+              "table": 43
+            }
+          ],
+          "columns": [
+            4,
+            4
+          ],
+          "end": "2025-06-28",
+          "fiscal_year": 2025,
+          "fiscal_year_claims": [
+            {
+              "fiscal_year": 2025,
+              "sources": [
+                {
+                  "end_exclusive": {
+                    "character": 3597,
+                    "line": 48
+                  },
+                  "start": {
+                    "character": 3109,
+                    "line": 48
+                  }
+                }
+              ]
+            }
+          ],
+          "gap": "The monetary caption interpretation failed.",
+          "inline_context": {
+            "character": 170726,
+            "line": 7
+          },
+          "raw_amount": "22,200,754",
+          "start": "2024-06-30",
+          "value": {
+            "cell": 4,
+            "character": 13541,
+            "column": 4,
+            "line": 44,
+            "row": 7,
+            "table": 43
+          }
+        },
+        {
+          "annual_sources": [
+            {
+              "cell": 3,
+              "character": 8081,
+              "column": 3,
+              "line": 44,
+              "row": 2,
+              "table": 43
+            },
+            {
+              "cell": 5,
+              "character": 9303,
+              "column": 6,
+              "line": 44,
+              "row": 3,
+              "table": 43
+            },
+            {
+              "cell": 5,
+              "character": 11041,
+              "column": 6,
+              "line": 44,
+              "row": 4,
+              "table": 43
+            }
+          ],
+          "columns": [
+            7,
+            7
+          ],
+          "end": "2024-06-29",
+          "fiscal_year": 2024,
+          "fiscal_year_claims": [
+            {
+              "fiscal_year": 2024,
+              "sources": [
+                {
+                  "end_exclusive": {
+                    "character": 3597,
+                    "line": 48
+                  },
+                  "start": {
+                    "character": 3109,
+                    "line": 48
+                  }
+                }
+              ]
+            }
+          ],
+          "gap": "The monetary caption interpretation failed.",
+          "inline_context": {
+            "character": 169099,
+            "line": 7
+          },
+          "raw_amount": "23,757,129",
+          "start": "2023-07-02",
+          "value": {
+            "cell": 7,
+            "character": 14540,
+            "column": 7,
+            "line": 44,
+            "row": 7,
+            "table": 43
+          }
+        },
+        {
+          "annual_sources": [
+            {
+              "cell": 3,
+              "character": 8081,
+              "column": 3,
+              "line": 44,
+              "row": 2,
+              "table": 43
+            },
+            {
+              "cell": 7,
+              "character": 9786,
+              "column": 9,
+              "line": 44,
+              "row": 3,
+              "table": 43
+            },
+            {
+              "cell": 7,
+              "character": 11572,
+              "column": 9,
+              "line": 44,
+              "row": 4,
+              "table": 43
+            }
+          ],
+          "columns": [
+            10,
+            10
+          ],
+          "end": "2023-07-01",
+          "fiscal_year": 2023,
+          "fiscal_year_claims": [
+            {
+              "fiscal_year": 2023,
+              "sources": [
+                {
+                  "end_exclusive": {
+                    "character": 3597,
+                    "line": 48
+                  },
+                  "start": {
+                    "character": 3109,
+                    "line": 48
+                  }
+                }
+              ]
+            }
+          ],
+          "gap": "The monetary caption interpretation failed.",
+          "inline_context": {
+            "character": 169412,
+            "line": 7
+          },
+          "raw_amount": "26,536,881",
+          "start": "2022-07-03",
+          "value": {
+            "cell": 10,
+            "character": 15537,
+            "column": 10,
+            "line": 44,
+            "row": 7,
+            "table": 43
+          }
+        }
+      ],
+      "outcome": "evidence_gap",
+      "reopened_citations": 6,
+      "reopened_naming_passages": {
+        "2023": [
+          "Original issuer naming evidence for FY2023\nSource SHA-256 · b36dfbe514705aff1fc5353d5be29e6b80b05c88fa1c74119f581397d0d00b34\nHTML line 48, character 3109 to HTML line 48, character 3597 (exclusive)\n\nFiscal year — The Company operates on a “52/53 week” fiscal year, which ends on the Saturday closest to June 30th. Fiscal 2025, 2024 and 2023 contain 52 weeks. Unless otherwise noted, all references to “fiscal” or “year” shall mean the Company’s fiscal year.\n"
+        ],
+        "2024": [
+          "Original issuer naming evidence for FY2024\nSource SHA-256 · b36dfbe514705aff1fc5353d5be29e6b80b05c88fa1c74119f581397d0d00b34\nHTML line 48, character 3109 to HTML line 48, character 3597 (exclusive)\n\nFiscal year — The Company operates on a “52/53 week” fiscal year, which ends on the Saturday closest to June 30th. Fiscal 2025, 2024 and 2023 contain 52 weeks. Unless otherwise noted, all references to “fiscal” or “year” shall mean the Company’s fiscal year.\n"
+        ],
+        "2025": [
+          "Original issuer naming evidence for FY2025\nSource SHA-256 · b36dfbe514705aff1fc5353d5be29e6b80b05c88fa1c74119f581397d0d00b34\nHTML line 48, character 3109 to HTML line 48, character 3597 (exclusive)\n\nFiscal year — The Company operates on a “52/53 week” fiscal year, which ends on the Saturday closest to June 30th. Fiscal 2025, 2024 and 2023 contain 52 weeks. Unless otherwise noted, all references to “fiscal” or “year” shall mean the Company’s fiscal year.\n"
+        ]
+      },
+      "required_disclosure_citations": {
+        "gross_vs_net-3": false,
+        "recognition-2": false,
+        "scope-1": false
+      },
+      "reused_model_replies": 0,
+      "reviewed_fiscal_naming_cited": true
+    },
+    "CDW-2024": {
+      "before": [
+        {
+          "assigned_fiscal_year": null,
+          "correct_fiscal_year": null,
+          "end": "2024-12-31",
+          "exact_cell": true,
+          "start": "2024-01-01",
+          "value": {
+            "cell": 3,
+            "character": 1009094,
+            "column": 5,
+            "line": 8,
+            "row": 4,
+            "table": 31
+          }
+        },
+        {
+          "assigned_fiscal_year": null,
+          "correct_fiscal_year": null,
+          "end": "2023-12-31",
+          "exact_cell": true,
+          "start": "2023-01-01",
+          "value": {
+            "cell": 7,
+            "character": 1009999,
+            "column": 11,
+            "line": 8,
+            "row": 4,
+            "table": 31
+          }
+        },
+        {
+          "assigned_fiscal_year": null,
+          "correct_fiscal_year": null,
+          "end": "2022-12-31",
+          "exact_cell": true,
+          "start": "2022-01-01",
+          "value": {
+            "cell": 11,
+            "character": 1010904,
+            "column": 17,
+            "line": 8,
+            "row": 4,
+            "table": 31
+          }
+        }
+      ],
+      "citations": 3,
+      "exact_cell": true,
+      "exact_fiscal_year": false,
+      "links": [
+        {
+          "assigned_fiscal_year": null,
+          "correct_fiscal_year": null,
+          "end": "2024-12-31",
+          "exact_cell": true,
+          "start": "2024-01-01",
+          "value": {
+            "cell": 3,
+            "character": 1009094,
+            "column": 5,
+            "line": 8,
+            "row": 4,
+            "table": 31
+          }
+        },
+        {
+          "assigned_fiscal_year": null,
+          "correct_fiscal_year": null,
+          "end": "2023-12-31",
+          "exact_cell": true,
+          "start": "2023-01-01",
+          "value": {
+            "cell": 7,
+            "character": 1009999,
+            "column": 11,
+            "line": 8,
+            "row": 4,
+            "table": 31
+          }
+        },
+        {
+          "assigned_fiscal_year": null,
+          "correct_fiscal_year": null,
+          "end": "2022-12-31",
+          "exact_cell": true,
+          "start": "2022-01-01",
+          "value": {
+            "cell": 11,
+            "character": 1010904,
+            "column": 17,
+            "line": 8,
+            "row": 4,
+            "table": 31
+          }
+        }
+      ],
+      "model_call_failures": 0,
+      "model_calls": 0,
+      "naming_evidence": [
+        {
+          "annual_sources": [
+            {
+              "cell": 2,
+              "character": 1007447,
+              "column": 4,
+              "line": 8,
+              "row": 2,
+              "table": 31
+            },
+            {
+              "cell": 2,
+              "character": 1007732,
+              "column": 4,
+              "line": 8,
+              "row": 3,
+              "table": 31
+            }
+          ],
+          "columns": [
+            5,
+            5
+          ],
+          "end": "2024-12-31",
+          "fiscal_year_claims": [],
+          "gap": "No directly cited issuer name or matching fiscal calendar establishes the name for this interval.",
+          "inline_context": {
+            "character": 2463,
+            "line": 8
+          },
+          "raw_amount": "20,998.7",
+          "start": "2024-01-01",
+          "value": {
+            "cell": 3,
+            "character": 1009094,
+            "column": 5,
+            "line": 8,
+            "row": 4,
+            "table": 31
+          }
+        },
+        {
+          "annual_sources": [
+            {
+              "cell": 2,
+              "character": 1007447,
+              "column": 4,
+              "line": 8,
+              "row": 2,
+              "table": 31
+            },
+            {
+              "cell": 4,
+              "character": 1008041,
+              "column": 10,
+              "line": 8,
+              "row": 3,
+              "table": 31
+            }
+          ],
+          "columns": [
+            11,
+            11
+          ],
+          "end": "2023-12-31",
+          "fiscal_year_claims": [],
+          "gap": "No directly cited issuer name or matching fiscal calendar establishes the name for this interval.",
+          "inline_context": {
+            "character": 3598,
+            "line": 8
+          },
+          "raw_amount": "21,376.0",
+          "start": "2023-01-01",
+          "value": {
+            "cell": 7,
+            "character": 1009999,
+            "column": 11,
+            "line": 8,
+            "row": 4,
+            "table": 31
+          }
+        },
+        {
+          "annual_sources": [
+            {
+              "cell": 2,
+              "character": 1007447,
+              "column": 4,
+              "line": 8,
+              "row": 2,
+              "table": 31
+            },
+            {
+              "cell": 6,
+              "character": 1008350,
+              "column": 16,
+              "line": 8,
+              "row": 3,
+              "table": 31
+            }
+          ],
+          "columns": [
+            17,
+            17
+          ],
+          "end": "2022-12-31",
+          "fiscal_year_claims": [],
+          "gap": "No directly cited issuer name or matching fiscal calendar establishes the name for this interval.",
+          "inline_context": {
+            "character": 3861,
+            "line": 8
+          },
+          "raw_amount": "23,748.7",
+          "start": "2022-01-01",
+          "value": {
+            "cell": 11,
+            "character": 1010904,
+            "column": 17,
+            "line": 8,
+            "row": 4,
+            "table": 31
+          }
+        }
+      ],
+      "outcome": "evidence_gap",
+      "reopened_citations": 3,
+      "reopened_naming_passages": {},
+      "required_disclosure_citations": {
+        "gross_vs_net-3": false,
+        "recognition-2": false,
+        "scope-1": false
+      },
+      "reused_model_replies": 0,
+      "reviewed_fiscal_naming_cited": true
+    },
+    "CRWD": {
+      "naming_evidence": [
+        {
+          "annual_sources": [
+            {
+              "cell": 2,
+              "character": 1074748,
+              "column": 4,
+              "line": 8,
+              "row": 2,
+              "table": 28
+            },
+            {
+              "cell": 2,
+              "character": 1075028,
+              "column": 4,
+              "line": 8,
+              "row": 3,
+              "table": 28
+            }
+          ],
+          "columns": [
+            4,
+            5
+          ],
+          "cover_discrepancy": {
+            "cover": {
+              "character": 191,
+              "line": 8
+            },
+            "cover_fiscal_year": 2024,
+            "fiscal_year": 2025,
+            "sources": [
+              {
+                "end_exclusive": {
+                  "character": 723905,
+                  "line": 8
+                },
+                "start": {
+                  "character": 721991,
+                  "line": 8
+                }
+              }
+            ]
+          },
+          "end": "2025-01-31",
+          "fiscal_year": 2025,
+          "fiscal_year_claims": [
+            {
+              "fiscal_year": 2025,
+              "sources": [
+                {
+                  "end_exclusive": {
+                    "character": 723905,
+                    "line": 8
+                  },
+                  "start": {
+                    "character": 721991,
+                    "line": 8
+                  }
+                }
+              ]
+            }
+          ],
+          "inline_context": {
+            "character": 2709,
+            "line": 8
+          },
+          "monetary_claim": {
+            "currency": "USD",
+            "currency_source": {
+              "cell": 2,
+              "character": 1076810,
+              "column": 4,
+              "line": 8,
+              "row": 5,
+              "table": 28
+            },
+            "scale": 1000,
+            "scale_source": {
+              "character": 1073880,
+              "line": 8
+            }
+          },
+          "raw_amount": "3,953,624",
+          "start": "2024-02-01",
+          "value": {
+            "cell": 2,
+            "character": 1081515,
+            "column": 4,
+            "line": 8,
+            "row": 7,
+            "table": 28
+          }
+        },
+        {
+          "annual_sources": [
+            {
+              "cell": 2,
+              "character": 1074748,
+              "column": 4,
+              "line": 8,
+              "row": 2,
+              "table": 28
+            },
+            {
+              "cell": 4,
+              "character": 1075338,
+              "column": 10,
+              "line": 8,
+              "row": 3,
+              "table": 28
+            }
+          ],
+          "columns": [
+            10,
+            11
+          ],
+          "end": "2024-01-31",
+          "fiscal_year": 2024,
+          "fiscal_year_claims": [
+            {
+              "fiscal_year": 2024,
+              "sources": [
+                {
+                  "end_exclusive": {
+                    "character": 723905,
+                    "line": 8
+                  },
+                  "start": {
+                    "character": 721991,
+                    "line": 8
+                  }
+                }
+              ]
+            }
+          ],
+          "inline_context": {
+            "character": 8322,
+            "line": 8
+          },
+          "monetary_claim": {
+            "currency": "USD",
+            "currency_source": {
+              "cell": 6,
+              "character": 1077630,
+              "column": 10,
+              "line": 8,
+              "row": 5,
+              "table": 28
+            },
+            "scale": 1000,
+            "scale_source": {
+              "character": 1073880,
+              "line": 8
+            }
+          },
+          "raw_amount": "3,055,555",
+          "start": "2023-02-01",
+          "value": {
+            "cell": 5,
+            "character": 1082179,
+            "column": 10,
+            "line": 8,
+            "row": 7,
+            "table": 28
+          }
+        },
+        {
+          "annual_sources": [
+            {
+              "cell": 2,
+              "character": 1074748,
+              "column": 4,
+              "line": 8,
+              "row": 2,
+              "table": 28
+            },
+            {
+              "cell": 6,
+              "character": 1075648,
+              "column": 16,
+              "line": 8,
+              "row": 3,
+              "table": 28
+            }
+          ],
+          "columns": [
+            16,
+            17
+          ],
+          "end": "2023-01-31",
+          "fiscal_year": 2023,
+          "fiscal_year_claims": [
+            {
+              "fiscal_year": 2023,
+              "sources": [
+                {
+                  "end_exclusive": {
+                    "character": 723905,
+                    "line": 8
+                  },
+                  "start": {
+                    "character": 721991,
+                    "line": 8
+                  }
+                }
+              ]
+            }
+          ],
+          "inline_context": {
+            "character": 8586,
+            "line": 8
+          },
+          "monetary_claim": {
+            "currency": "USD",
+            "currency_source": {
+              "cell": 10,
+              "character": 1078450,
+              "column": 16,
+              "line": 8,
+              "row": 5,
+              "table": 28
+            },
+            "scale": 1000,
+            "scale_source": {
+              "character": 1073880,
+              "line": 8
+            }
+          },
+          "raw_amount": "2,241,236",
+          "start": "2022-02-01",
+          "value": {
+            "cell": 8,
+            "character": 1082844,
+            "column": 16,
+            "line": 8,
+            "row": 7,
+            "table": 28
+          }
+        }
+      ],
+      "outcome": "evidence_gap",
+      "reopened_naming_passages": {
+        "2023": [
+          "Original issuer naming evidence for FY2023\nSource SHA-256 · d7ce3a512e913b5b59e9d6f822e9b700d1d0060407d05bbebc811f5dbf6a44ba\nHTML line 8, character 721991 to HTML line 8, character 723905 (exclusive)\n\nThe following discussion and analysis of our financial condition and results of operations should be read in conjunction with the consolidated financial statements and related notes thereto included in Item 8 “Financial Statements and Supplementary Data” in this Annual Report on Form 10-K. This section of this Form 10-K generally discusses fiscal 2025 and 2024 items and year-over-year comparisons between fiscal 2025 and 2024. Discussions of fiscal 2023 items and year-over-year comparisons between fiscal 2024 and 2023 are not included in this Form 10-K, and can be found in “Management’s Discussion and Analysis of Financial Condition and Results of Operations” in Part II, Item 7 of our Annual Report on Form 10-K for the fiscal year ended January 31, 2024. Some of the information contained in this discussion and analysis or set forth elsewhere in this Annual Report on Form 10-K, including information with respect to our plans and strategy for our business, includes forward-looking statements that involve risks and uncertainties, including those described under the heading “Special Note Regarding Forward-Looking Statements.” You should review the disclosure under Part I, Item 1A, “Risk Factors” in this Annual Report on Form 10-K for a discussion of important factors that could cause actual results to differ materially from the results described in or implied by the forward-looking statements contained in the following discussion and analysis. Our fiscal years ended January 31, 2025, January 31, 2024, and January 31, 2023, are referred to herein as fiscal 2025, fiscal 2024, and fiscal 2023, respectively.\n"
+        ],
+        "2024": [
+          "Original issuer naming evidence for FY2024\nSource SHA-256 · d7ce3a512e913b5b59e9d6f822e9b700d1d0060407d05bbebc811f5dbf6a44ba\nHTML line 8, character 721991 to HTML line 8, character 723905 (exclusive)\n\nThe following discussion and analysis of our financial condition and results of operations should be read in conjunction with the consolidated financial statements and related notes thereto included in Item 8 “Financial Statements and Supplementary Data” in this Annual Report on Form 10-K. This section of this Form 10-K generally discusses fiscal 2025 and 2024 items and year-over-year comparisons between fiscal 2025 and 2024. Discussions of fiscal 2023 items and year-over-year comparisons between fiscal 2024 and 2023 are not included in this Form 10-K, and can be found in “Management’s Discussion and Analysis of Financial Condition and Results of Operations” in Part II, Item 7 of our Annual Report on Form 10-K for the fiscal year ended January 31, 2024. Some of the information contained in this discussion and analysis or set forth elsewhere in this Annual Report on Form 10-K, including information with respect to our plans and strategy for our business, includes forward-looking statements that involve risks and uncertainties, including those described under the heading “Special Note Regarding Forward-Looking Statements.” You should review the disclosure under Part I, Item 1A, “Risk Factors” in this Annual Report on Form 10-K for a discussion of important factors that could cause actual results to differ materially from the results described in or implied by the forward-looking statements contained in the following discussion and analysis. Our fiscal years ended January 31, 2025, January 31, 2024, and January 31, 2023, are referred to herein as fiscal 2025, fiscal 2024, and fiscal 2023, respectively.\n"
+        ],
+        "2025": [
+          "Original issuer naming evidence for FY2025\nSource SHA-256 · d7ce3a512e913b5b59e9d6f822e9b700d1d0060407d05bbebc811f5dbf6a44ba\nHTML line 8, character 721991 to HTML line 8, character 723905 (exclusive)\n\nThe following discussion and analysis of our financial condition and results of operations should be read in conjunction with the consolidated financial statements and related notes thereto included in Item 8 “Financial Statements and Supplementary Data” in this Annual Report on Form 10-K. This section of this Form 10-K generally discusses fiscal 2025 and 2024 items and year-over-year comparisons between fiscal 2025 and 2024. Discussions of fiscal 2023 items and year-over-year comparisons between fiscal 2024 and 2023 are not included in this Form 10-K, and can be found in “Management’s Discussion and Analysis of Financial Condition and Results of Operations” in Part II, Item 7 of our Annual Report on Form 10-K for the fiscal year ended January 31, 2024. Some of the information contained in this discussion and analysis or set forth elsewhere in this Annual Report on Form 10-K, including information with respect to our plans and strategy for our business, includes forward-looking statements that involve risks and uncertainties, including those described under the heading “Special Note Regarding Forward-Looking Statements.” You should review the disclosure under Part I, Item 1A, “Risk Factors” in this Annual Report on Form 10-K for a discussion of important factors that could cause actual results to differ materially from the results described in or implied by the forward-looking statements contained in the following discussion and analysis. Our fiscal years ended January 31, 2025, January 31, 2024, and January 31, 2023, are referred to herein as fiscal 2025, fiscal 2024, and fiscal 2023, respectively.\n"
+        ]
+      }
+    },
+    "DECK-2025": {
+      "before": [
+        {
+          "assigned_fiscal_year": null,
+          "correct_fiscal_year": null,
+          "end": "2025-03-31",
+          "exact_cell": true,
+          "start": "2024-04-01",
+          "value": {
+            "cell": 3,
+            "character": 1145145,
+            "column": 5,
+            "line": 8,
+            "row": 4,
+            "table": 77
+          }
+        },
+        {
+          "assigned_fiscal_year": null,
+          "correct_fiscal_year": null,
+          "end": "2024-03-31",
+          "exact_cell": true,
+          "start": "2023-04-01",
+          "value": {
+            "cell": 7,
+            "character": 1146145,
+            "column": 11,
+            "line": 8,
+            "row": 4,
+            "table": 77
+          }
+        },
+        {
+          "assigned_fiscal_year": null,
+          "correct_fiscal_year": null,
+          "end": "2023-03-31",
+          "exact_cell": true,
+          "start": "2022-04-01",
+          "value": {
+            "cell": 11,
+            "character": 1147146,
+            "column": 17,
+            "line": 8,
+            "row": 4,
+            "table": 77
+          }
+        }
+      ],
+      "citations": 9,
+      "exact_cell": true,
+      "exact_fiscal_year": true,
+      "links": [
+        {
+          "assigned_fiscal_year": 2025,
+          "correct_fiscal_year": true,
+          "end": "2025-03-31",
+          "exact_cell": true,
+          "start": "2024-04-01",
+          "value": {
+            "cell": 3,
+            "character": 1145145,
+            "column": 5,
+            "line": 8,
+            "row": 4,
+            "table": 77
+          }
+        },
+        {
+          "assigned_fiscal_year": 2024,
+          "correct_fiscal_year": true,
+          "end": "2024-03-31",
+          "exact_cell": true,
+          "start": "2023-04-01",
+          "value": {
+            "cell": 7,
+            "character": 1146145,
+            "column": 11,
+            "line": 8,
+            "row": 4,
+            "table": 77
+          }
+        },
+        {
+          "assigned_fiscal_year": 2023,
+          "correct_fiscal_year": true,
+          "end": "2023-03-31",
+          "exact_cell": true,
+          "start": "2022-04-01",
+          "value": {
+            "cell": 11,
+            "character": 1147146,
+            "column": 17,
+            "line": 8,
+            "row": 4,
+            "table": 77
+          }
+        }
+      ],
+      "model_call_failures": 0,
+      "model_calls": 1,
+      "naming_evidence": [
+        {
+          "annual_sources": [
+            {
+              "cell": 2,
+              "character": 1142093,
+              "column": 4,
+              "line": 8,
+              "row": 2,
+              "table": 77
+            },
+            {
+              "cell": 2,
+              "character": 1142361,
+              "column": 4,
+              "line": 8,
+              "row": 3,
+              "table": 77
+            }
+          ],
+          "columns": [
+            5,
+            5
+          ],
+          "end": "2025-03-31",
+          "fiscal_year": 2025,
+          "fiscal_year_claims": [
+            {
+              "fiscal_year": 2025,
+              "sources": [
+                {
+                  "end_exclusive": {
+                    "character": 206577,
+                    "line": 8
+                  },
+                  "start": {
+                    "character": 205969,
+                    "line": 8
+                  }
+                },
+                {
+                  "end_exclusive": {
+                    "character": 1416115,
+                    "line": 8
+                  },
+                  "start": {
+                    "character": 1414829,
+                    "line": 8
+                  }
+                }
+              ]
+            }
+          ],
+          "gap": "The monetary caption interpretation failed.",
+          "inline_context": {
+            "character": 3670,
+            "line": 8
+          },
+          "raw_amount": "4,985,612",
+          "start": "2024-04-01",
+          "value": {
+            "cell": 3,
+            "character": 1145145,
+            "column": 5,
+            "line": 8,
+            "row": 4,
+            "table": 77
+          }
+        },
+        {
+          "annual_sources": [
+            {
+              "cell": 2,
+              "character": 1142093,
+              "column": 4,
+              "line": 8,
+              "row": 2,
+              "table": 77
+            },
+            {
+              "cell": 4,
+              "character": 1142660,
+              "column": 10,
+              "line": 8,
+              "row": 3,
+              "table": 77
+            }
+          ],
+          "columns": [
+            11,
+            11
+          ],
+          "end": "2024-03-31",
+          "fiscal_year": 2024,
+          "fiscal_year_claims": [
+            {
+              "fiscal_year": 2024,
+              "sources": [
+                {
+                  "end_exclusive": {
+                    "character": 206577,
+                    "line": 8
+                  },
+                  "start": {
+                    "character": 205969,
+                    "line": 8
+                  }
+                },
+                {
+                  "end_exclusive": {
+                    "character": 1416115,
+                    "line": 8
+                  },
+                  "start": {
+                    "character": 1414829,
+                    "line": 8
+                  }
+                }
+              ]
+            }
+          ],
+          "gap": "The monetary caption interpretation failed.",
+          "inline_context": {
+            "character": 6565,
+            "line": 8
+          },
+          "raw_amount": "4,287,763",
+          "start": "2023-04-01",
+          "value": {
+            "cell": 7,
+            "character": 1146145,
+            "column": 11,
+            "line": 8,
+            "row": 4,
+            "table": 77
+          }
+        },
+        {
+          "annual_sources": [
+            {
+              "cell": 2,
+              "character": 1142093,
+              "column": 4,
+              "line": 8,
+              "row": 2,
+              "table": 77
+            },
+            {
+              "cell": 6,
+              "character": 1142959,
+              "column": 16,
+              "line": 8,
+              "row": 3,
+              "table": 77
+            }
+          ],
+          "columns": [
+            17,
+            17
+          ],
+          "end": "2023-03-31",
+          "fiscal_year": 2023,
+          "fiscal_year_claims": [
+            {
+              "fiscal_year": 2023,
+              "sources": [
+                {
+                  "end_exclusive": {
+                    "character": 206577,
+                    "line": 8
+                  },
+                  "start": {
+                    "character": 205969,
+                    "line": 8
+                  }
+                },
+                {
+                  "end_exclusive": {
+                    "character": 1416115,
+                    "line": 8
+                  },
+                  "start": {
+                    "character": 1414829,
+                    "line": 8
+                  }
+                }
+              ]
+            }
+          ],
+          "gap": "The monetary caption interpretation failed.",
+          "inline_context": {
+            "character": 6829,
+            "line": 8
+          },
+          "raw_amount": "3,627,286",
+          "start": "2022-04-01",
+          "value": {
+            "cell": 11,
+            "character": 1147146,
+            "column": 17,
+            "line": 8,
+            "row": 4,
+            "table": 77
+          }
+        }
+      ],
+      "outcome": "evidence_gap",
+      "reopened_citations": 9,
+      "reopened_naming_passages": {
+        "2023": [
+          "Original issuer naming evidence for FY2023\nSource SHA-256 · 78d19a876d77e1b10d64239b5730134a9c79005c27cbf84eb0ac67f37b14a500\nHTML line 8, character 205969 to HTML line 8, character 206577 (exclusive)\n\nUnless otherwise indicated, all figures herein are expressed in thousands, except for per share and share data. The defined periods for the fiscal years ended March 31, 2025, 2024, and 2023 are stated herein as “year ended” or “years ended.” We also refer to these fiscal years as “fiscal year 2025,” “fiscal year 2024,” and “fiscal year 2023,” respectively.\n",
+          "Original issuer naming evidence for FY2023\nSource SHA-256 · 78d19a876d77e1b10d64239b5730134a9c79005c27cbf84eb0ac67f37b14a500\nHTML line 8, character 1414829 to HTML line 8, character 1416115 (exclusive)\n\nBasis of Presentation. The consolidated financial statements and accompanying notes thereto (referred to herein as consolidated financial statements) as of March 31, 2025, and 2024, and for the years ended March 31, 2025, 2024, and 2023 (referred to herein as “year ended” or “years ended,” or as “fiscal year 2025,” “fiscal year 2024,” and “fiscal year 2023,” respectively) are prepared in accordance with generally accepted accounting principles in the United States (US GAAP).\n"
+        ],
+        "2024": [
+          "Original issuer naming evidence for FY2024\nSource SHA-256 · 78d19a876d77e1b10d64239b5730134a9c79005c27cbf84eb0ac67f37b14a500\nHTML line 8, character 205969 to HTML line 8, character 206577 (exclusive)\n\nUnless otherwise indicated, all figures herein are expressed in thousands, except for per share and share data. The defined periods for the fiscal years ended March 31, 2025, 2024, and 2023 are stated herein as “year ended” or “years ended.” We also refer to these fiscal years as “fiscal year 2025,” “fiscal year 2024,” and “fiscal year 2023,” respectively.\n",
+          "Original issuer naming evidence for FY2024\nSource SHA-256 · 78d19a876d77e1b10d64239b5730134a9c79005c27cbf84eb0ac67f37b14a500\nHTML line 8, character 1414829 to HTML line 8, character 1416115 (exclusive)\n\nBasis of Presentation. The consolidated financial statements and accompanying notes thereto (referred to herein as consolidated financial statements) as of March 31, 2025, and 2024, and for the years ended March 31, 2025, 2024, and 2023 (referred to herein as “year ended” or “years ended,” or as “fiscal year 2025,” “fiscal year 2024,” and “fiscal year 2023,” respectively) are prepared in accordance with generally accepted accounting principles in the United States (US GAAP).\n"
+        ],
+        "2025": [
+          "Original issuer naming evidence for FY2025\nSource SHA-256 · 78d19a876d77e1b10d64239b5730134a9c79005c27cbf84eb0ac67f37b14a500\nHTML line 8, character 205969 to HTML line 8, character 206577 (exclusive)\n\nUnless otherwise indicated, all figures herein are expressed in thousands, except for per share and share data. The defined periods for the fiscal years ended March 31, 2025, 2024, and 2023 are stated herein as “year ended” or “years ended.” We also refer to these fiscal years as “fiscal year 2025,” “fiscal year 2024,” and “fiscal year 2023,” respectively.\n",
+          "Original issuer naming evidence for FY2025\nSource SHA-256 · 78d19a876d77e1b10d64239b5730134a9c79005c27cbf84eb0ac67f37b14a500\nHTML line 8, character 1414829 to HTML line 8, character 1416115 (exclusive)\n\nBasis of Presentation. The consolidated financial statements and accompanying notes thereto (referred to herein as consolidated financial statements) as of March 31, 2025, and 2024, and for the years ended March 31, 2025, 2024, and 2023 (referred to herein as “year ended” or “years ended,” or as “fiscal year 2025,” “fiscal year 2024,” and “fiscal year 2023,” respectively) are prepared in accordance with generally accepted accounting principles in the United States (US GAAP).\n"
+        ]
+      },
+      "required_disclosure_citations": {
+        "disaggregation-4": false,
+        "held_for_sale-3": false,
+        "recognition-2": false,
+        "scope-1": false
+      },
+      "reused_model_replies": 0,
+      "reviewed_fiscal_naming_cited": true
+    },
+    "DLTR": {
+      "naming_evidence": [
+        {
+          "annual_sources": [
+            {
+              "cell": 3,
+              "character": 653027,
+              "column": 7,
+              "line": 8,
+              "row": 2,
+              "table": 31
+            },
+            {
+              "cell": 3,
+              "character": 653538,
+              "column": 7,
+              "line": 8,
+              "row": 3,
+              "table": 31
+            }
+          ],
+          "columns": [
+            7,
+            8
+          ],
+          "end": "2025-02-01",
+          "fiscal_year": 2024,
+          "fiscal_year_claims": [
+            {
+              "fiscal_year": 2024,
+              "sources": [
+                {
+                  "end_exclusive": {
+                    "character": 173621,
+                    "line": 8
+                  },
+                  "start": {
+                    "character": 172883,
+                    "line": 8
+                  }
+                },
+                {
+                  "end_exclusive": {
+                    "character": 974749,
+                    "line": 8
+                  },
+                  "start": {
+                    "character": 974012,
+                    "line": 8
+                  }
+                },
+                {
+                  "end_exclusive": {
+                    "character": 583887,
+                    "line": 8
+                  },
+                  "start": {
+                    "character": 582993,
+                    "line": 8
+                  }
+                }
+              ]
+            }
+          ],
+          "inline_context": {
+            "character": 3327,
+            "line": 8
+          },
+          "monetary_claim": {
+            "currency": "USD",
+            "currency_source": {
+              "cell": 3,
+              "character": 654779,
+              "column": 7,
+              "line": 8,
+              "row": 4,
+              "table": 31
+            },
+            "scale": 1000000,
+            "scale_source": {
+              "cell": 1,
+              "character": 653256,
+              "column": 1,
+              "line": 8,
+              "row": 3,
+              "table": 31
+            }
+          },
+          "raw_amount": "17,578.5",
+          "start": "2024-02-04",
+          "value": {
+            "cell": 3,
+            "character": 659687,
+            "column": 7,
+            "line": 8,
+            "row": 6,
+            "table": 31
+          }
+        },
+        {
+          "annual_sources": [
+            {
+              "cell": 3,
+              "character": 653027,
+              "column": 7,
+              "line": 8,
+              "row": 2,
+              "table": 31
+            },
+            {
+              "cell": 5,
+              "character": 653860,
+              "column": 13,
+              "line": 8,
+              "row": 3,
+              "table": 31
+            }
+          ],
+          "columns": [
+            13,
+            14
+          ],
+          "end": "2024-02-03",
+          "fiscal_year": 2023,
+          "fiscal_year_claims": [
+            {
+              "fiscal_year": 2023,
+              "sources": [
+                {
+                  "end_exclusive": {
+                    "character": 173621,
+                    "line": 8
+                  },
+                  "start": {
+                    "character": 172883,
+                    "line": 8
+                  }
+                },
+                {
+                  "end_exclusive": {
+                    "character": 417793,
+                    "line": 8
+                  },
+                  "start": {
+                    "character": 417003,
+                    "line": 8
+                  }
+                }
+              ]
+            }
+          ],
+          "inline_context": {
+            "character": 4026,
+            "line": 8
+          },
+          "monetary_claim": {
+            "currency": "USD",
+            "currency_source": {
+              "cell": 7,
+              "character": 655683,
+              "column": 13,
+              "line": 8,
+              "row": 4,
+              "table": 31
+            },
+            "scale": 1000000,
+            "scale_source": {
+              "cell": 1,
+              "character": 653256,
+              "column": 1,
+              "line": 8,
+              "row": 3,
+              "table": 31
+            }
+          },
+          "raw_amount": "16,781.1",
+          "start": "2023-01-29",
+          "value": {
+            "cell": 6,
+            "character": 660306,
+            "column": 13,
+            "line": 8,
+            "row": 6,
+            "table": 31
+          }
+        },
+        {
+          "annual_sources": [
+            {
+              "cell": 3,
+              "character": 653027,
+              "column": 7,
+              "line": 8,
+              "row": 2,
+              "table": 31
+            },
+            {
+              "cell": 7,
+              "character": 654182,
+              "column": 19,
+              "line": 8,
+              "row": 3,
+              "table": 31
+            }
+          ],
+          "columns": [
+            19,
+            20
+          ],
+          "end": "2023-01-28",
+          "fiscal_year": 2022,
+          "fiscal_year_claims": [
+            {
+              "fiscal_year": 2022,
+              "sources": [
+                {
+                  "end_exclusive": {
+                    "character": 173621,
+                    "line": 8
+                  },
+                  "start": {
+                    "character": 172883,
+                    "line": 8
+                  }
+                },
+                {
+                  "end_exclusive": {
+                    "character": 974749,
+                    "line": 8
+                  },
+                  "start": {
+                    "character": 974012,
+                    "line": 8
+                  }
+                }
+              ]
+            }
+          ],
+          "inline_context": {
+            "character": 4289,
+            "line": 8
+          },
+          "monetary_claim": {
+            "currency": "USD",
+            "currency_source": {
+              "cell": 11,
+              "character": 656587,
+              "column": 19,
+              "line": 8,
+              "row": 4,
+              "table": 31
+            },
+            "scale": 1000000,
+            "scale_source": {
+              "cell": 1,
+              "character": 653256,
+              "column": 1,
+              "line": 8,
+              "row": 3,
+              "table": 31
+            }
+          },
+          "raw_amount": "15,411.5",
+          "start": "2022-01-30",
+          "value": {
+            "cell": 9,
+            "character": 660925,
+            "column": 19,
+            "line": 8,
+            "row": 6,
+            "table": 31
+          }
+        }
+      ],
+      "outcome": "evidence_gap",
+      "reopened_naming_passages": {
+        "2022": [
+          "Original issuer naming evidence for FY2022\nSource SHA-256 · 2ddd764de5d47980de38916d84af8d5c1fddf1f7c12170cd0d312f6f4074707a\nHTML line 8, character 172883 to HTML line 8, character 173621 (exclusive)\n\nUnless otherwise stated, references to “the Company,” “we,” “our” and “us” generally refer to Dollar Tree, Inc. and its direct and indirect subsidiaries on a consolidated basis. Unless specifically indicated otherwise, any references to “fiscal 2025,” “fiscal 2024,” “fiscal 2023,” and “fiscal 2022,” relate to as of or for the years ended January 31, 2026, February 1, 2025, February 3, 2024 and January 28, 2023, respectively.\n",
+          "Original issuer naming evidence for FY2022\nSource SHA-256 · 2ddd764de5d47980de38916d84af8d5c1fddf1f7c12170cd0d312f6f4074707a\nHTML line 8, character 974012 to HTML line 8, character 974749 (exclusive)\n\nOur fiscal year is a 52-week or 53-week period ending on the Saturday closest to January 31. References to “fiscal 2026,” “fiscal 2025,” “fiscal 2024,” and “fiscal 2022,” relate to the 52-week fiscal years ended January 30, 2027, January 31, 2026, February 1, 2025, and January 28, 2023, respectively. References to “fiscal 2023” relate to the 53-week fiscal year ended February 3, 2024.\n"
+        ],
+        "2023": [
+          "Original issuer naming evidence for FY2023\nSource SHA-256 · 2ddd764de5d47980de38916d84af8d5c1fddf1f7c12170cd0d312f6f4074707a\nHTML line 8, character 172883 to HTML line 8, character 173621 (exclusive)\n\nUnless otherwise stated, references to “the Company,” “we,” “our” and “us” generally refer to Dollar Tree, Inc. and its direct and indirect subsidiaries on a consolidated basis. Unless specifically indicated otherwise, any references to “fiscal 2025,” “fiscal 2024,” “fiscal 2023,” and “fiscal 2022,” relate to as of or for the years ended January 31, 2026, February 1, 2025, February 3, 2024 and January 28, 2023, respectively.\n",
+          "Original issuer naming evidence for FY2023\nSource SHA-256 · 2ddd764de5d47980de38916d84af8d5c1fddf1f7c12170cd0d312f6f4074707a\nHTML line 8, character 417003 to HTML line 8, character 417793 (exclusive)\n\nFiscal 2024 and fiscal 2022 which ended on February 1, 2025 and January 28, 2023, respectively, each included 52 weeks. Fiscal 2023 ended on February 3, 2024 and included 53 weeks, commensurate with the retail calendar. The 53rd week in fiscal 2023 added approximately $307.0 million in sales.\n"
+        ],
+        "2024": [
+          "Original issuer naming evidence for FY2024\nSource SHA-256 · 2ddd764de5d47980de38916d84af8d5c1fddf1f7c12170cd0d312f6f4074707a\nHTML line 8, character 172883 to HTML line 8, character 173621 (exclusive)\n\nUnless otherwise stated, references to “the Company,” “we,” “our” and “us” generally refer to Dollar Tree, Inc. and its direct and indirect subsidiaries on a consolidated basis. Unless specifically indicated otherwise, any references to “fiscal 2025,” “fiscal 2024,” “fiscal 2023,” and “fiscal 2022,” relate to as of or for the years ended January 31, 2026, February 1, 2025, February 3, 2024 and January 28, 2023, respectively.\n",
+          "Original issuer naming evidence for FY2024\nSource SHA-256 · 2ddd764de5d47980de38916d84af8d5c1fddf1f7c12170cd0d312f6f4074707a\nHTML line 8, character 974012 to HTML line 8, character 974749 (exclusive)\n\nOur fiscal year is a 52-week or 53-week period ending on the Saturday closest to January 31. References to “fiscal 2026,” “fiscal 2025,” “fiscal 2024,” and “fiscal 2022,” relate to the 52-week fiscal years ended January 30, 2027, January 31, 2026, February 1, 2025, and January 28, 2023, respectively. References to “fiscal 2023” relate to the 53-week fiscal year ended February 3, 2024.\n",
+          "Original issuer naming evidence for FY2024\nSource SHA-256 · 2ddd764de5d47980de38916d84af8d5c1fddf1f7c12170cd0d312f6f4074707a\nHTML line 8, character 582993 to HTML line 8, character 583887 (exclusive)\n\nOur accrual for shrink is based on the shrink results of our most recent physical inventories adjusted, if necessary, for current economic conditions and business trends. These estimates are compared to actual results as physical inventory counts are taken and reconciled to the general ledger. Our physical inventory counts are generally taken between January and October of each year; therefore, the shrink accrual recorded at February 1, 2025 is based on estimated shrink for most of fiscal 2024, including the fourth quarter. We periodically adjust our shrink estimates to reflect our best estimates based on the factors described and, historically, these adjustments have not been material.\n"
+        ]
+      }
+    },
+    "SFM-2024": {
+      "before": [
+        {
+          "assigned_fiscal_year": null,
+          "correct_fiscal_year": null,
+          "end": "2024-12-29",
+          "exact_cell": true,
+          "start": "2024-01-01",
+          "value": {
+            "cell": 3,
+            "character": 793412,
+            "column": 5,
+            "line": 8,
+            "row": 4,
+            "table": 31
+          }
+        },
+        {
+          "assigned_fiscal_year": null,
+          "correct_fiscal_year": null,
+          "end": "2023-12-31",
+          "exact_cell": true,
+          "start": "2023-01-02",
+          "value": {
+            "cell": 7,
+            "character": 794289,
+            "column": 11,
+            "line": 8,
+            "row": 4,
+            "table": 31
+          }
+        },
+        {
+          "assigned_fiscal_year": null,
+          "correct_fiscal_year": null,
+          "end": "2023-01-01",
+          "exact_cell": true,
+          "start": "2022-01-03",
+          "value": {
+            "cell": 11,
+            "character": 795166,
+            "column": 17,
+            "line": 8,
+            "row": 4,
+            "table": 31
+          }
+        }
+      ],
+      "citations": 6,
+      "exact_cell": true,
+      "exact_fiscal_year": true,
+      "links": [
+        {
+          "assigned_fiscal_year": 2024,
+          "correct_fiscal_year": true,
+          "end": "2024-12-29",
+          "exact_cell": true,
+          "start": "2024-01-01",
+          "value": {
+            "cell": 3,
+            "character": 793412,
+            "column": 5,
+            "line": 8,
+            "row": 4,
+            "table": 31
+          }
+        },
+        {
+          "assigned_fiscal_year": 2023,
+          "correct_fiscal_year": true,
+          "end": "2023-12-31",
+          "exact_cell": true,
+          "start": "2023-01-02",
+          "value": {
+            "cell": 7,
+            "character": 794289,
+            "column": 11,
+            "line": 8,
+            "row": 4,
+            "table": 31
+          }
+        },
+        {
+          "assigned_fiscal_year": 2022,
+          "correct_fiscal_year": true,
+          "end": "2023-01-01",
+          "exact_cell": true,
+          "start": "2022-01-03",
+          "value": {
+            "cell": 11,
+            "character": 795166,
+            "column": 17,
+            "line": 8,
+            "row": 4,
+            "table": 31
+          }
+        }
+      ],
+      "model_call_failures": 0,
+      "model_calls": 0,
+      "naming_evidence": [
+        {
+          "annual_sources": [
+            {
+              "cell": 2,
+              "character": 791813,
+              "column": 4,
+              "line": 8,
+              "row": 2,
+              "table": 31
+            },
+            {
+              "cell": 2,
+              "character": 792072,
+              "column": 4,
+              "line": 8,
+              "row": 3,
+              "table": 31
+            }
+          ],
+          "columns": [
+            5,
+            5
+          ],
+          "end": "2024-12-29",
+          "fiscal_year": 2024,
+          "fiscal_year_claims": [
+            {
+              "fiscal_year": 2024,
+              "sources": [
+                {
+                  "end_exclusive": {
+                    "character": 471203,
+                    "line": 8
+                  },
+                  "start": {
+                    "character": 470643,
+                    "line": 8
+                  }
+                }
+              ]
+            }
+          ],
+          "gap": "The monetary caption interpretation failed.",
+          "inline_context": {
+            "character": 3918,
+            "line": 8
+          },
+          "raw_amount": "7,719,290",
+          "start": "2024-01-01",
+          "value": {
+            "cell": 3,
+            "character": 793412,
+            "column": 5,
+            "line": 8,
+            "row": 4,
+            "table": 31
+          }
+        },
+        {
+          "annual_sources": [
+            {
+              "cell": 2,
+              "character": 791813,
+              "column": 4,
+              "line": 8,
+              "row": 2,
+              "table": 31
+            },
+            {
+              "cell": 4,
+              "character": 792380,
+              "column": 10,
+              "line": 8,
+              "row": 3,
+              "table": 31
+            }
+          ],
+          "columns": [
+            11,
+            11
+          ],
+          "end": "2023-12-31",
+          "fiscal_year": 2023,
+          "fiscal_year_claims": [
+            {
+              "fiscal_year": 2023,
+              "sources": [
+                {
+                  "end_exclusive": {
+                    "character": 471203,
+                    "line": 8
+                  },
+                  "start": {
+                    "character": 470643,
+                    "line": 8
+                  }
+                }
+              ]
+            }
+          ],
+          "gap": "The monetary caption interpretation failed.",
+          "inline_context": {
+            "character": 5053,
+            "line": 8
+          },
+          "raw_amount": "6,837,384",
+          "start": "2023-01-02",
+          "value": {
+            "cell": 7,
+            "character": 794289,
+            "column": 11,
+            "line": 8,
+            "row": 4,
+            "table": 31
+          }
+        },
+        {
+          "annual_sources": [
+            {
+              "cell": 2,
+              "character": 791813,
+              "column": 4,
+              "line": 8,
+              "row": 2,
+              "table": 31
+            },
+            {
+              "cell": 6,
+              "character": 792688,
+              "column": 16,
+              "line": 8,
+              "row": 3,
+              "table": 31
+            }
+          ],
+          "columns": [
+            17,
+            17
+          ],
+          "end": "2023-01-01",
+          "fiscal_year": 2022,
+          "fiscal_year_claims": [
+            {
+              "fiscal_year": 2022,
+              "sources": [
+                {
+                  "end_exclusive": {
+                    "character": 471203,
+                    "line": 8
+                  },
+                  "start": {
+                    "character": 470643,
+                    "line": 8
+                  }
+                }
+              ]
+            }
+          ],
+          "gap": "The monetary caption interpretation failed.",
+          "inline_context": {
+            "character": 5316,
+            "line": 8
+          },
+          "raw_amount": "6,404,223",
+          "start": "2022-01-03",
+          "value": {
+            "cell": 11,
+            "character": 795166,
+            "column": 17,
+            "line": 8,
+            "row": 4,
+            "table": 31
+          }
+        }
+      ],
+      "outcome": "evidence_gap",
+      "reopened_citations": 6,
+      "reopened_naming_passages": {
+        "2022": [
+          "Original issuer naming evidence for FY2022\nSource SHA-256 · 0d76e8a6a88560550fc6a1780fe130f97e8734403f7b7790a396d283418e0819\nHTML line 8, character 470643 to HTML line 8, character 471203 (exclusive)\n\nWe report our results of operations on a 52- or 53-week fiscal year ending on the Sunday closest to December 31, with each fiscal quarter generally divided into three periods consisting of two four-week periods and one five-week period. Fiscal 2024, fiscal 2023 and fiscal 2022 were 52-week years ending on December 29, 2024, December 31, 2023 and January 1, 2023, respectively.\n"
+        ],
+        "2023": [
+          "Original issuer naming evidence for FY2023\nSource SHA-256 · 0d76e8a6a88560550fc6a1780fe130f97e8734403f7b7790a396d283418e0819\nHTML line 8, character 470643 to HTML line 8, character 471203 (exclusive)\n\nWe report our results of operations on a 52- or 53-week fiscal year ending on the Sunday closest to December 31, with each fiscal quarter generally divided into three periods consisting of two four-week periods and one five-week period. Fiscal 2024, fiscal 2023 and fiscal 2022 were 52-week years ending on December 29, 2024, December 31, 2023 and January 1, 2023, respectively.\n"
+        ],
+        "2024": [
+          "Original issuer naming evidence for FY2024\nSource SHA-256 · 0d76e8a6a88560550fc6a1780fe130f97e8734403f7b7790a396d283418e0819\nHTML line 8, character 470643 to HTML line 8, character 471203 (exclusive)\n\nWe report our results of operations on a 52- or 53-week fiscal year ending on the Sunday closest to December 31, with each fiscal quarter generally divided into three periods consisting of two four-week periods and one five-week period. Fiscal 2024, fiscal 2023 and fiscal 2022 were 52-week years ending on December 29, 2024, December 31, 2023 and January 1, 2023, respectively.\n"
+        ]
+      },
+      "required_disclosure_citations": {
+        "disaggregation-3": false,
+        "recognition-2": false,
+        "scope-1": false
+      },
+      "reused_model_replies": 0,
+      "reviewed_fiscal_naming_cited": false
+    }
+  },
+  "totals": {
+    "exact_fiscal_years_after": 15,
+    "exact_fiscal_years_before": 6,
+    "incorrect_fiscal_years": 0,
+    "incorrect_or_unsupported_numeric_answers": 0
+  }
+}

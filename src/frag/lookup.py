@@ -386,10 +386,16 @@ def _lookup_gap(source: dict[str, Any], eligible: list[dict[str, Any]], year: in
                 "locator": item["value"], "context_locators": {
                     **({f"annual_header_{number}": locator
                         for number, locator in enumerate(item["annual_sources"], 1)}
-                       if interpretation.get("interval_header_chains") else {}),
+                       if (interpretation.get("interval_header_chains")
+                           or interpretation.get("recover_fiscal_year_names")) else {}),
                     "inline_context": item["inline_context"],
                 },
             } for index, item in enumerate(observations, 1)]
+            if interpretation.get("recover_fiscal_year_names"):
+                gap["citations"].extend(_naming_citations([
+                    (claim["fiscal_year"], claim["sources"]) for item in observations
+                    for claim in item["fiscal_year_claims"] if item.get("fiscal_year") == claim["fiscal_year"]
+                ]))
     return gap
 
 

@@ -198,6 +198,105 @@ def test_candidate_lookup_keeps_validated_annual_header_chain_without_new_nomina
     assert result["lookup"]["answer"]["status"] == "evidence_unavailable"
 
 
+def test_candidate_lookup_recovers_avnet_names_from_original_accounting_policy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
+    runner = importlib.import_module("lookup_model_periods")
+    archive, before = evaluation_case("AVT-2025", revised=True)
+
+    def reply(_case: str, stage: str, request: dict[str, Any]) -> str:
+        if stage == "period-naming-evidence-1":
+            candidates = json.loads(request["messages"][1]["content"])
+            assert "Saturday closest to June 30th" in candidates["48:3109"]["text"]
+            return '{"claims":["48:3109"]}'
+        if stage in {"period-external-headers", "money-captions"}:
+            return '{"claims":[]}'
+        return str(runner.replay_case(before, stage, request))
+
+    result = runner.run(archive, reply, model_statements=True, model_money=True, model_notes=True,
+                        recover_fiscal_year_names=True)["AVT-2025"]
+    assert result["selection"] == before["selection"]
+    periods = result["period_interpretation"]
+    observations = periods["dated_observations"]
+    assert [(item["start"], item["end"], item["fiscal_year"]) for item in observations] == [
+        ("2024-06-30", "2025-06-28", 2025),
+        ("2023-07-02", "2024-06-29", 2024),
+        ("2022-07-03", "2023-07-01", 2023),
+    ]
+    for item, previous in zip(observations, before["period_interpretation"]["dated_observations"], strict=True):
+        assert item["annual_sources"] == previous["annual_sources"]
+        assert item["value"] == previous["value"]
+        claim, = item["fiscal_year_claims"]
+        assert claim["fiscal_year"] == item["fiscal_year"]
+        locator, = claim["sources"]
+        assert position_reference(locator["start"]) == "48:3109"
+    rejected = [item["nomination"]["sources"] for item in periods["rejected_naming_nominations"]
+                if item["stage"] == "period-headers"]
+    assert rejected == [["44:10511"], ["44:11041"], ["44:11572"]]
+    assert "Saturday closest to June 30th" in result["citation_excerpts"]["fiscal-year-name-1"]
+    assert result["lookup"]["answer"]["status"] == "evidence_unavailable"
+
+
+@pytest.mark.parametrize("control", ["cover_only", "wrong_weekday", "conflicting_name"])
+def test_candidate_lookup_withholds_avnet_name_without_unique_issuer_evidence(
+    monkeypatch: pytest.MonkeyPatch, control: str,
+) -> None:
+    monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
+    runner = importlib.import_module("lookup_model_periods")
+    archive, before = evaluation_case("AVT-2025", revised=True)
+    if control != "cover_only":
+        variant = BytesIO()
+        with ZipFile(BytesIO(archive)) as original, ZipFile(variant, "w") as changed:
+            manifest = json.loads(original.read("manifest.json"))
+            source, = manifest["sources"]
+            filing = original.read(source["path"])
+            if control == "wrong_weekday":
+                modified = filing.replace(b"Saturday closest to June", b"Thursday closest to June")
+            else:
+                modified = filing.replace(b"</body>", (
+                    b"<div>Fiscal 2024 ended June 28, 2025, under the 2022 reporting convention.</div></body>"
+                ), 1)
+            assert modified != filing
+            source["file_sha256"]["original.htm"] = sha256(modified).hexdigest()
+            changed.writestr("manifest.json", json.dumps(manifest))
+            changed.writestr(source["path"], modified)
+        archive = variant.getvalue()
+
+    def reply(_case: str, stage: str, request: dict[str, Any]) -> str:
+        if stage.startswith("period-naming-evidence-"):
+            candidates = json.loads(request["messages"][1]["content"])
+            if control == "wrong_weekday":
+                assert "48:3109" not in candidates
+            return '{"claims":["48:3109"]}' if control == "conflicting_name" else '{"claims":[]}'
+        if stage.startswith("period-names-") and control == "conflicting_name":
+            candidates = json.loads(request["messages"][1]["content"])
+            return json.dumps({"claims": [
+                key for key, entry in candidates.items() if entry["text"].startswith("Fiscal 2024 ended June")
+                and entry["pairs"] == [["2025-06-28", 2024]]
+            ]})
+        if stage.startswith("period-confirm-") and control == "conflicting_name":
+            return '{"claims":[{"role":"period_end","name":"Fiscal 2024"}]}'
+        if stage in {"period-external-headers", "money-captions"}:
+            return '{"claims":[]}'
+        return str(runner.replay_case(before, stage, request))
+
+    result = runner.run(archive, reply, model_statements=True, model_money=True, model_notes=True,
+                        recover_fiscal_year_names=True)["AVT-2025"]
+    first = result["period_interpretation"]["dated_observations"][0]
+    assert first["value"] == before["period_interpretation"]["dated_observations"][0]["value"]
+    assert first["end"] == "2025-06-28"
+    assert "fiscal_year" not in first
+    if control == "conflicting_name":
+        assert "disagree" in first["gap"]
+        assert [claim["fiscal_year"] for claim in first["fiscal_year_claims"]] == [2024, 2025]
+    else:
+        assert "No directly cited issuer name or matching fiscal calendar" in first["gap"]
+        assert first["fiscal_year_claims"] == []
+    assert result["lookup"]["answer"]["status"] == "evidence_unavailable"
+    assert result["lookup"]["fact"] is None
+
+
 @pytest.mark.parametrize(("case_id", "selected", "unavailable"), [
     ("BDX-2025", True, False), ("ABBV-2024", False, False), ("BDX-2025", False, True),
 ])
@@ -636,7 +735,7 @@ def test_unfamiliar_original_title_and_row_are_linked(monkeypatch: pytest.Monkey
 
 @pytest.mark.parametrize("control", [
     "baseline", "original", "external", "before_title", "described_span", "inline", "interrupted_context", "external_annual",
-    "calendar_convention",
+    "calendar_convention", "calendar_convention_recovery",
     "unresolved", "conflicting", "footer_conflict",
     "adjacent", "adjacent_description", "wrong_column", "wrong_scale", "wrong_currency",
     "invalid_reference", "wrong_quote", "year_as_unit", "notes_missing", "notes_supported", "notes_conflict",
@@ -654,7 +753,7 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
         assert sha256(original).hexdigest() == "8f8296f88b288b775baf5f8b312d44201ad339f401493eba726e9d5430e98de1"
         # Synthetic naming passage. Retain the original statement and disclosures used for verification.
         naming = "Fiscal 2025 closed on January 31, 2025 and Fiscal 2024 closed on January 31, 2024."
-        if control == "calendar_convention":
+        if control.startswith("calendar_convention"):
             naming = "We name each financial year after the calendar year in which that reporting period ends."
         old_caption = b"(In millions, except per share data)"
         caption = "Monetary figures represent 10^6 USD"
@@ -869,8 +968,11 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
         if stage == "period-headers":
             if control == "external_annual":
                 return '{"claims":[]}'
-            return json.dumps({"claims": [{"kind": "annual_period", "target": target,
-                                           "sources": headers}]})
+            header_claims: list[dict[str, Any]] = [{"kind": "annual_period", "target": target, "sources": headers}]
+            if control == "calendar_convention_recovery":
+                header_claims.append({"kind": "fiscal_year_name", "target": target, "sources": headers[-1:],
+                                      "fiscal_year": 2025})
+            return json.dumps({"claims": header_claims})
         if stage == "period-external-headers" and control == "external_annual":
             sources = json.loads(payload["messages"][1]["content"])["sources"]
             heading, = (key for key, entry in sources.items() if entry.get("outside_table")
@@ -880,10 +982,13 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
         if stage.startswith("period-names-"):
             evidence = json.loads(payload["messages"][1]["content"])
             return json.dumps({"claims": [key for key, item in evidence.items() if item["text"] == naming]})
-        if stage.startswith("period-calendar-") and control == "calendar_convention":
+        if stage.startswith("period-calendar-") and control.startswith("calendar_convention"):
             evidence = json.loads(payload["messages"][1]["content"])
             return json.dumps({"claims": [{"convention": "end_calendar_year", "sources": [ref]}
                                for ref, text in evidence["sources"].items() if text == naming]})
+        if stage.startswith("period-naming-evidence-") and control == "calendar_convention_recovery":
+            evidence = json.loads(payload["messages"][1]["content"])
+            return json.dumps({"claims": [ref for ref, item in evidence.items() if item["text"] == naming]})
         if stage == "money-captions":
             evidence = json.loads(payload["messages"][1]["content"])
             sources = evidence["sources"]
@@ -965,10 +1070,11 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
             assert runner.run(output.getvalue(), replay, model_statements=True, model_money=True,
                               model_notes=True)["ADSK"] == case
         return
-    case = runner.run(output.getvalue(), reply, model_statements=True, model_money=control != "baseline")["ADSK"]
+    case = runner.run(output.getvalue(), reply, model_statements=True, model_money=control != "baseline",
+                      recover_fiscal_year_names=control == "calendar_convention_recovery")["ADSK"]
     answer = case["lookup"]["answer"]
     if control not in {"baseline", "original", "external", "before_title", "described_span", "inline",
-                       "interrupted_context", "external_annual", "calendar_convention"}:
+                       "interrupted_context", "external_annual", "calendar_convention", "calendar_convention_recovery"}:
         assert answer["status"] == "evidence_unavailable"
         assert case["lookup"]["fact"] is None
         assert "6,131" in case["citation_excerpts"]["dated-revenue-1"]

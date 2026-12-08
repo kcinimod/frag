@@ -1,5 +1,14 @@
 # Decision log
 
+## Recover issuer fiscal-year names after rejected nominations (#127)
+
+Keep rejected naming citations in the lookup ledger. Reopen original
+definitions and applicable fiscal calendars after establishing the
+annual interval. For a nearest-weekday policy, match the computed close
+and prior close to the tagged start and end and check the printed week
+count. A dated cell remains available when its name is absent or disputed.
+[Comparison and replay](../artifacts/phase06/annual-lookup-evaluation/fiscal-year-naming/README.md)
+
 ## Verify annual interval headers in the original value column (#126)
 
 Supply the candidate model with the ordered original headers that contain

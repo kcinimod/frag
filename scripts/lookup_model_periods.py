@@ -48,7 +48,7 @@ def replay_case(case: Record, stage: str, request: Record) -> str:
 def run(
     archive_bytes: bytes, model: Model, *, model_statements: bool = False, model_money: bool = False,
     model_notes: bool = False, include_selection_evidence: bool = False, expanded_original_evidence: bool = True,
-    revised_claims: bool = True, interval_header_chains: bool = False,
+    revised_claims: bool = True, interval_header_chains: bool = False, recover_fiscal_year_names: bool = False,
 ) -> Record:
     if model_money and not model_statements:
         raise ValueError("Monetary interpretation requires model-led statement selection.")
@@ -56,6 +56,8 @@ def run(
         raise ValueError("Note interpretation requires model-led statement and monetary evidence.")
     if interval_header_chains and not model_statements:
         raise ValueError("Interval header chains require model-led statement selection.")
+    if recover_fiscal_year_names and not model_statements:
+        raise ValueError("Fiscal-year naming recovery requires model-led statement selection.")
     cases: Record = {}
     with ZipFile(BytesIO(archive_bytes)) as archive:
         manifest = json.loads(archive.read("manifest.json"))
@@ -81,7 +83,8 @@ def run(
             if model_statements:
                 selection = interpret_statement(inventory, source, ask, model_money=model_money, model_notes=model_notes,
                                                 note_year=year, expanded_original_evidence=expanded_original_evidence,
-                                                revised_claims=revised_claims, interval_header_chains=interval_header_chains)
+                                                revised_claims=revised_claims, interval_header_chains=interval_header_chains,
+                                                recover_fiscal_year_names=recover_fiscal_year_names)
                 nomination = selection["statement_interpretation"]
             else:
                 nomination = search(inventory, REVENUE_ROW_QUESTION, ask, expanded_inventory=True)
@@ -146,6 +149,8 @@ def main() -> None:
     parser.add_argument("--model-notes", action="store_true", help="Discover and interpret original disclosures with the model.")
     parser.add_argument("--interval-header-chains", action="store_true",
                         help="Link annual reporting intervals through per-cell original header chains.")
+    parser.add_argument("--recover-fiscal-year-names", action="store_true",
+                        help="Recover names from original issuer evidence after establishing annual intervals.")
     args = parser.parse_args()
     if args.model_money and not args.model_statements:
         parser.error("--model-money requires --model-statements")
@@ -153,6 +158,8 @@ def main() -> None:
         parser.error("--model-notes requires --model-statements and --model-money")
     if args.interval_header_chains and not args.model_statements:
         parser.error("--interval-header-chains requires --model-statements")
+    if args.recover_fiscal_year_names and not args.model_statements:
+        parser.error("--recover-fiscal-year-names requires --model-statements")
     archive = hashed_bytes(args.inputs, args.inputs_sha256)
     settings = json.loads(gzip.decompress(hashed_bytes(SETTINGS_PATH, SETTINGS_SHA)))["settings"]
     identity = {"runner_sha256": args.inputs_sha256, "model_settings": settings, "search_question": REVENUE_ROW_QUESTION}
@@ -171,10 +178,15 @@ def main() -> None:
         expanded = saved["inputs"].get("expanded_original_evidence", False)
         revised = saved["inputs"].get("revised_claims", False)
         interval_header_chains = saved["inputs"].get("interval_header_chains", False)
+        recover_fiscal_year_names = saved["inputs"].get("recover_fiscal_year_names", False)
         if args.interval_header_chains and not interval_header_chains:
             raise ValueError("The retained lookup did not use interval header chains.")
         if args.model_statements and interval_header_chains:
             identity["interval_header_chains"] = True
+        if args.recover_fiscal_year_names and not recover_fiscal_year_names:
+            raise ValueError("The retained lookup did not use fiscal-year naming recovery.")
+        if args.model_statements and recover_fiscal_year_names:
+            identity["recover_fiscal_year_names"] = True
         if args.model_statements and expanded:
             identity["expanded_original_evidence"] = True
         if args.model_statements and revised:
@@ -187,13 +199,15 @@ def main() -> None:
 
         cases = run(archive, recorded, model_statements=args.model_statements, model_money=args.model_money,
                     model_notes=args.model_notes, expanded_original_evidence=expanded, revised_claims=revised,
-                    interval_header_chains=interval_header_chains)
+                    interval_header_chains=interval_header_chains, recover_fiscal_year_names=recover_fiscal_year_names)
     else:
         if args.model_statements:
             identity["expanded_original_evidence"] = True
             identity["revised_claims"] = True
         if args.interval_header_chains:
             identity["interval_header_chains"] = True
+        if args.recover_fiscal_year_names:
+            identity["recover_fiscal_year_names"] = True
 
         def capture(model: Model) -> Record:
             def live(case_id: str, stage: str, request: Record) -> str:
@@ -204,7 +218,8 @@ def main() -> None:
                         raise InvalidModelResponse(str(exc)) from exc
                     raise
             return run(archive, live, model_statements=args.model_statements, model_money=args.model_money,
-                       model_notes=args.model_notes, interval_header_chains=args.interval_header_chains)
+                       model_notes=args.model_notes, interval_header_chains=args.interval_header_chains,
+                       recover_fiscal_year_names=args.recover_fiscal_year_names)
 
         cases = live_run(settings, args.output, capture)
     canonical = gzip.compress(json_bytes({"inputs": identity, "cases": cases}), mtime=0)

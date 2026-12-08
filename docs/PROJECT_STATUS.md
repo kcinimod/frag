@@ -1,5 +1,14 @@
 # Project status
 
+## Original issuer fiscal-year naming (#127)
+
+The focused candidate linked 15 of 18 original intervals to an exact
+issuer fiscal-year name, up from six. It recovered all three Avnet,
+Deckers, and Sprouts names and preserved the six CrowdStrike and Dollar
+Tree links. CDW's three names remain unresolved. The comparison found
+zero incorrect links and zero incorrect or unsupported numeric answers.
+[Evidence and replay](../artifacts/phase06/annual-lookup-evaluation/fiscal-year-naming/README.md)
+
 ## Original annual interval header chains (#126)
 
 The pinned local model linked all nine reviewed intervals across Sprouts,
