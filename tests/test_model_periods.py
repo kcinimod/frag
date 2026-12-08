@@ -86,6 +86,7 @@ def test_candidate_lookup_reopens_original_annual_header_chains(
     ("neighbor", "another physical column"),
     ("wrong_date", "do not establish the tagged end date"),
     ("missing_heading", "omits the shared header"),
+    ("unrelated_caption", "omits the shared header"),
     ("backward", "not cited in reading order"),
 ])
 def test_candidate_lookup_retains_dated_cell_after_rejecting_annual_header_chain(
@@ -116,6 +117,7 @@ def test_candidate_lookup_retains_dated_cell_after_rejecting_annual_header_chain
             sources = {
                 "neighbor": ["8:791813", "8:792380"], "wrong_date": ["8:791813", "8:792072"],
                 "missing_heading": ["8:792072"], "backward": ["8:792072", "8:791813"],
+                "unrelated_caption": ["8:790786", "8:792072"],
             }
             return json.dumps({"claims": [
                 {"target": "8:793412", "kind": "annual_period", "sources": sources[control]},
@@ -135,6 +137,29 @@ def test_candidate_lookup_retains_dated_cell_after_rejecting_annual_header_chain
     assert result["lookup"]["answer"]["status"] == "evidence_unavailable"
     assert result["lookup"]["fact"] is None
     assert "7,719,290" in result["citation_excerpts"]["dated-revenue-1"]
+
+
+def test_candidate_lookup_keeps_validated_annual_header_chain_without_new_nomination(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
+    runner = importlib.import_module("lookup_model_periods")
+    archive, before = evaluation_case("AVT-2025", revised=True)
+
+    def reply(_case: str, stage: str, request: dict[str, Any]) -> str:
+        if stage == "period-interval-chains":
+            return '{"claims":[]}'
+        return str(runner.replay_case(before, stage, request))
+
+    result = runner.run(archive, reply, model_statements=True, model_money=True, model_notes=True,
+                        interval_header_chains=True)["AVT-2025"]
+    observations = result["period_interpretation"]["dated_observations"]
+    assert result["selection"] == before["selection"]
+    assert len(observations) == 3
+    for item, previous in zip(observations, before["period_interpretation"]["dated_observations"], strict=True):
+        assert len(item["annual_sources"]) == 3
+        assert item["annual_sources"] == previous["annual_sources"]
+    assert result["lookup"]["answer"]["status"] == "evidence_unavailable"
 
 
 @pytest.mark.parametrize(("case_id", "selected", "unavailable"), [

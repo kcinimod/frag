@@ -10,9 +10,9 @@ from pathlib import Path
 import sys
 from zipfile import ZipFile
 
-PHASE = Path(__file__).resolve().parents[2]
-ROOT = PHASE.parents[1]
-sys.path[:0] = [str(PHASE), str(ROOT / "scripts")]
+ROOT = Path(__file__).resolve().parents[1]
+PHASE = ROOT / "artifacts/phase06"
+sys.path.insert(0, str(PHASE))
 
 from annual_lookup_measurement import ALIAS, PUBLIC, require
 from expanded_extraction_holdout import json_bytes

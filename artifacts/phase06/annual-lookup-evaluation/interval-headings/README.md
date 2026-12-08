@@ -18,8 +18,11 @@ observation's interval, expected fiscal year, accepted source locations, and
 remaining evidence gap. [Offline score](authored/score.json)
 
 The tests exercise neighboring columns, a displayed date that disagrees with
-Inline XBRL, a missing governing heading, and reversed citations. Each rejected
-claim preserves the dated cell and gives a specific gap.
+Inline XBRL, a missing governing heading, an unrelated caption substituted for
+the shared heading, and reversed citations. Each rejected claim preserves the
+dated cell and gives a specific gap.
+An Avnet regression control keeps all three original chains when the new
+request makes no nomination and the retained chains pass validation.
 
 ## Replay
 
@@ -31,7 +34,7 @@ and the score byte for byte.
 $python = '.venv/Scripts/python.exe'
 $artifact = 'artifacts/phase06/annual-lookup-evaluation/interval-headings'
 $replay = Join-Path build ('interval-heading-replay-' + [guid]::NewGuid())
-& $python "$artifact/run.py" $replay --replay "$artifact/authored"
+& $python scripts/compare_interval_headings.py $replay --replay "$artifact/authored"
 & $python -m pytest -q tests/test_model_periods.py -k annual_header_chain
 ```
 
