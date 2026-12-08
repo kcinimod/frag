@@ -120,7 +120,10 @@ def lookup_citation(source: dict[str, Any], year: int, citation_id: str) -> dict
 
 
 def _lookup_citations(fact: dict[str, Any], *, legacy: bool = False) -> list[dict[str, Any]]:
-    naming_sources = fact.get("fiscal_year_sources", [])
+    naming_sources = list(fact.get("fiscal_year_sources", []))
+    for locator in fact.get("corroborating_fiscal_year_sources", []):
+        if locator not in naming_sources:
+            naming_sources.append(locator)
     include_context = bool(naming_sources) or (fact["parser_version"] == LEGACY_STATEMENT_PARSER and not legacy)
     citations = [revenue_cell_citation(fact, "revenue", include_statement_context=include_context)]
     if include_context or fact["parser_version"] in dated_revenue.FILING_SCOPED_PARSERS:

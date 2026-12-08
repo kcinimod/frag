@@ -1,5 +1,14 @@
 # Decision log
 
+## Carry targeted note verification into the combined opened-cohort check (#130)
+
+Reuse disclosure discovery by original filing and statement. Verify each
+observation against its original policy, applicable qualifications, and
+reconciled annual table evidence. Reopen additional original calendar
+corroboration when it supports the established observation. The measured
+route passes the disclosure slice gates for the combined #129 evaluation.
+[Comparison and replay](../artifacts/phase06/annual-lookup-evaluation/targeted-note-verification/README.md)
+
 ## Hold the fresh fiscal-period evaluation after the opened comparison (#128)
 
 The combined candidate passed both zero-error gates and improved annual

@@ -1,5 +1,16 @@
 # Project status
 
+## Targeted applicable-note verification (#130)
+
+The opened-cohort comparison verified Sprouts FY2024 consolidated revenue at
+$7,719,290,000 and preserved Avnet FY2022's grounded abstention. It retained
+all nine fiscal-year links with zero incorrect links or unsupported numeric
+answers. Discovery coverage increased from 22 to 28 required group-years,
+disclosure model-call time fell from 1,404.40 s to 62.44 s, and full-lookup
+p95 fell from 393.81 s to 42.14 s. The ten canonical records and score replay
+byte for byte with sockets blocked.
+[Comparison, captures, and replay](../artifacts/phase06/annual-lookup-evaluation/targeted-note-verification/README.md)
+
 ## Opened-cohort fiscal-period evaluation (#128)
 
 On all 40 opened #124 questions, the combined candidate doubled exact annual

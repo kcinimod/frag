@@ -25,6 +25,7 @@ from whole_filing_measurement import ModelCalls, check_hash, file_inputs, local_
 
 from frag.annual_note_claims import NoteDiscoveryCache, _sources, _statement_references
 from frag.local_model import InvalidModelResponse
+from frag.lookup import GENERATION_SETTINGS
 from frag.revenue_selection import filing_inventory
 
 
@@ -36,7 +37,7 @@ TARGETS = {
 ABSENCE = "AVT-2022"
 
 
-def lookup(source, original, question, ask, discovery):
+def lookup(source, original, question, ask, discovery, planner_alias):
     payload = BytesIO()
     with ZipFile(payload, "w") as archive:
         archive.writestr("manifest.json", json_bytes({"sources": [source], "questions": [question]}))
@@ -44,7 +45,7 @@ def lookup(source, original, question, ask, discovery):
     return run(
         payload.getvalue(), ask, model_statements=True, model_money=True, model_notes=True,
         include_selection_evidence=True, interval_header_chains=True, recover_fiscal_year_names=True,
-        note_discovery_cache=discovery,
+        note_discovery_cache=discovery, planner_alias=planner_alias,
     )[question["case_id"]]
 
 
@@ -54,7 +55,7 @@ def content(reply):
     return reply["content"]
 
 
-def capture(source, original, question, output, previous, selector, discovery, reused):
+def capture(source, original, question, output, previous, selector, discovery, reused, planner_alias):
     case_id = question["case_id"]
     path = output / f"{case_id}.json.gz"
     retained = read_record(previous / path.name) if previous else None
@@ -74,7 +75,7 @@ def capture(source, original, question, output, previous, selector, discovery, r
         return content(reply)
 
     started = perf_counter()
-    case = lookup(source, original, question, ask, discovery)
+    case = lookup(source, original, question, ask, discovery, planner_alias)
     elapsed = perf_counter() - started
     calls.finish()
     record = {"case": case, "calls": calls.calls, "stages": stages}
@@ -91,7 +92,7 @@ def capture(source, original, question, output, previous, selector, discovery, r
     return record
 
 
-def fixed_lookup(source, original, question, wide, candidate, discovery):
+def fixed_lookup(source, original, question, wide, candidate, discovery, planner_alias):
     """Replay baseline upstream evidence and candidate note review in one lookup."""
     wide_calls = iter(call for call, stage in zip(wide["calls"], wide["stages"], strict=True)
                       if not stage.startswith("notes-"))
@@ -103,7 +104,7 @@ def fixed_lookup(source, original, question, wide, candidate, discovery):
         require(call["request"] == request | {"model": ALIAS}, f"Fixed evidence differs at {stage}.")
         return content(call["reply"])
 
-    result = lookup(source, original, question, ask, discovery)
+    result = lookup(source, original, question, ask, discovery, planner_alias)
     require(next(wide_calls, None) is None and next(candidate_calls, None) is None,
             "The fixed-evidence lookup has unused requests.")
     require(result == candidate["case"], "Fixed upstream evidence changes the measured candidate result.")
@@ -171,10 +172,12 @@ def metrics(record, timing):
         group["reused"] += reused
         group["truncated"] += not reused and finish == "length"
         group["failed"] += not reused and finish not in {"stop", "length"}
-    for stage, group in stages.items():
-        group["wall_seconds"] = timing.get(f"{stage}_seconds", group["model_seconds"])
     return {"lookup_seconds": timing["wall_seconds"]} | {
-        name: dict(group) for name, group in stages.items()
+        stage: dict(group) | {
+            "model_seconds": group["model_seconds"],
+            "stage_elapsed_seconds": timing.get(f"{stage}_seconds"),
+        }
+        for stage, group in stages.items()
     }
 
 
@@ -182,8 +185,12 @@ def summary(rows):
     targets = [rows[key] for key in sorted(TARGETS)]
     return {
         "lookup_p95_seconds": quantiles([row["lookup_seconds"] for row in targets], n=20, method="inclusive")[-1],
-        "discovery_seconds": sum(row["discovery"]["wall_seconds"] for row in targets),
-        "review_seconds": sum(row["review"]["wall_seconds"] for row in targets),
+        "discovery_model_seconds": sum(row["discovery"]["model_seconds"] for row in targets),
+        "review_model_seconds": sum(row["review"]["model_seconds"] for row in targets),
+        **{f"{stage}_elapsed_seconds": (
+            sum(row[stage]["stage_elapsed_seconds"] for row in targets)
+            if all(row[stage]["stage_elapsed_seconds"] is not None for row in targets) else None
+        ) for stage in ("discovery", "review")},
     }
 
 
@@ -194,7 +201,7 @@ def fixed_evidence(wider, targeted):
             return None
         return {
             key: value for key, value in fact.items()
-            if key not in {"status", "applicable_notes", "applicable_notes_gap"}
+            if key not in {"status", "applicable_notes", "applicable_notes_gap", "corroborating_fiscal_year_sources"}
         } | {"unresolved_requirements": [item for item in fact["unresolved_requirements"] if item != "applicable_notes"]}
 
     return (
@@ -217,6 +224,12 @@ def compare(output, previous):
     else:
         sys.addaudithook(block_sockets)
     output.mkdir(parents=True, exist_ok=False)
+    # The lookup uses a deterministic planner. Preserve its request metadata
+    # independently of the active local profile on the replay machine.
+    config = (read_json(previous / "capture-configuration.json") if previous
+              else {"planner_alias": GENERATION_SETTINGS["model"]})
+    planner_alias = config["planner_alias"]
+    save(output / "capture-configuration.json", config)
     results, before_times, after_times = {}, {}, {}
     with ZipFile(PUBLIC / "custody.zip") as custody, ZipFile(baseline) as historical:
         for path, digest in hashes.items():
@@ -239,8 +252,9 @@ def compare(output, previous):
                     for question in questions:
                         key = question["case_id"]
                         wide, timing = baseline_case(historical, key)
-                        candidate = capture(source, original, question, output, previous, selector, discovery, reused)
-                        fixed_lookup(source, original, question, wide, candidate, fixed_discovery)
+                        candidate = capture(source, original, question, output, previous, selector, discovery, reused,
+                                            planner_alias)
+                        fixed_lookup(source, original, question, wide, candidate, fixed_discovery, planner_alias)
                         fact = wide["case"]["lookup"]["fact"]
                         if fact and wide_sources is None:
                             table = fact["locators"]["value"]["table"]
@@ -281,9 +295,13 @@ def compare(output, previous):
         wider, targeted = (timings[name]["summary"] for name in ("wider_scan", "targeted"))
         timings["gates"] = {
             "lower_lookup_p95": targeted["lookup_p95_seconds"] < wider["lookup_p95_seconds"],
+            "lower_disclosure_model_seconds": (
+                targeted["review_model_seconds"] + targeted["discovery_model_seconds"]
+                < wider["review_model_seconds"] + wider["discovery_model_seconds"]
+            ),
             "lower_disclosure_wall_seconds": (
-                targeted["review_seconds"] + targeted["discovery_seconds"]
-                < wider["review_seconds"] + wider["discovery_seconds"]
+                targeted["review_elapsed_seconds"] + targeted["discovery_elapsed_seconds"]
+                < wider["review_model_seconds"] + wider["discovery_model_seconds"]
             ),
         }
         save(output / "timings.json", timings)

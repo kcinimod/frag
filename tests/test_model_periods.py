@@ -787,7 +787,8 @@ def test_unfamiliar_original_title_and_row_are_linked(monkeypatch: pytest.Monkey
     "notes_wrong_period", "notes_wrong_scope", "notes_wrong_amount", "notes_invalid_source", "notes_scan_failure",
     "notes_stale_header", "notes_total_only", "notes_review_batches", "notes_statement_reference",
     "targeted_notes_clean", "targeted_notes_missing", "targeted_notes_conflict", "targeted_notes_wrong_period",
-    "targeted_notes_wrong_scope", "targeted_notes_statement_reference",
+    "targeted_notes_wrong_scope", "targeted_notes_statement_reference", "targeted_notes_referenced_conflict",
+    "targeted_notes_mixed_policy", "targeted_notes_after_total",
 ])
 def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.MonkeyPatch, control: str) -> None:
     targeted = control.startswith("targeted_")
@@ -816,6 +817,7 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
         recognition = "We record consideration as we deliver the promised services to customers."
         lead_in = "The following company-wide figures show how customer receipts add up."
         qualification = "We cannot reconcile the revised 2025 receipts to the published figure."
+        referenced_conflict = "The reported figures exclude stores otherwise included by the consolidated statement."
         statement_reference = "Total net revenue (presentation qualified by Note 23)"
         nested_policy = "The acquisition proceeds are included from the date we obtained control."
         irrelevant_prefix = "Synthetic office lease detail"
@@ -824,11 +826,14 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
             policy = "The consolidated financial statements include the accounts of the parent and its subsidiaries."
             recognition = "Revenue is recognized as we deliver promised services to customers."
             qualification = "The restated 2025 receipts cannot be reconciled to the published figure."
+            if control == "notes_mixed_policy":
+                recognition += " Restated revenue excludes sales that the original statement included."
+        refers_to_note = control in {"notes_statement_reference", "notes_referenced_conflict"}
         if control.startswith("notes_"):
             # Labeled synthetic note and XBRL controls appended to the preserved filing derivative.
             document = filing_inventory(original).document
             statement = next(table for table in document.visible_tables if table.number == 33)
-            if control == "notes_statement_reference":
+            if refers_to_note:
                 row_label = table_grid(statement)[9].cells[0].cell
                 line, column = row_label.position
                 lines = changed.decode().split("\n")
@@ -851,15 +856,21 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
             intervening = ("<tr><td>Years ended January 31</td><td>2024</td></tr>"
                            if control == "notes_stale_header" else "")
             original_policy = "" if targeted and control == "notes_missing" else f"<div>{policy}</div>"
+            component = "<tr><td>Subscription and other receipts</td><td>6,131</td></tr>"
+            total_row = (
+                f'<tr><td>Sum across the group</td><td><ix:nonfraction name="{inline["name"]}" '
+                f'contextRef="{context}" unitRef="{inline["unitref"]}" scale="6" '
+                f'format="{inline["format"]}">{total}</ix:nonfraction></td></tr>'
+            )
+            breakdown = total_row + component if control == "notes_after_total" else component + total_row
             note = (
                 f"<div>{note_heading}<p>Reporting policies</p></div>{original_policy}<div>{recognition}</div>"
                 f"<div>{lead_in}</div><table><tr><td>Fiscal year</td><td>{header}</td></tr>"
-                f"{intervening}"
-                '<tr><td>Subscription and other receipts</td><td>6,131</td></tr>'
-                f'<tr><td>Sum across the group</td><td><ix:nonfraction name="{inline["name"]}" '
-                f'contextRef="{context}" unitRef="{inline["unitref"]}" scale="6" '
-                f'format="{inline["format"]}">{total}</ix:nonfraction></td></tr></table>'
+                f"{intervening}{breakdown}</table>"
                 + (f"<div>{qualification}</div>" if control == "notes_conflict" else "")
+                + ("<div>Note 23. Presentation</div><div>Supplemental information.</div>"
+                   f"<div>{referenced_conflict}</div><div>Note 24. Other</div>"
+                   if control == "notes_referenced_conflict" else "")
                 + ("<table><tr><td><table><tr><td>Original navigation</td></tr></table>"
                    f"{nested_policy}</td></tr></table>" if control == "notes_supported" else "")
             )
@@ -980,6 +991,11 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
                         status, reason = "supported", "The original evidence governs the observation."
                     if qualification in passages:
                         status, reason = "conflicting", "The restated receipts cannot be reconciled."
+                    if referenced_conflict in passages:
+                        status, reason = "conflicting", "Note 23 shows a conflicting reporting scope."
+                    if (control == "notes_mixed_policy" and recognition in passages
+                            and candidate["topic"] == "revenue_qualification"):
+                        status, reason = "conflicting", "The standing policy also discloses a conflicting restatement."
                     claims.append({"candidate": key, "status": status, "reason": reason})
                 return json.dumps({"claims": claims})
             entries = evidence["sources"]
@@ -1030,7 +1046,7 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
                 assert "Consolidated Statements of Income" in evidence["context"].values()
             return json.dumps({"claims": [{"kind": "consolidated_annual_revenue", "row": "table-33/row-10",
                                            "title": "CONSOLIDATED STATEMENTS OF OPERATIONS",
-                                           "label": statement_reference if control == "notes_statement_reference"
+                                           "label": statement_reference if refers_to_note
                                            else "Total net revenue"}]})
         if stage == "statement-review-33":
             return '{"claims":["supported"]}'
@@ -1119,6 +1135,9 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
                 notes_wrong_period="revenue breakdown",
                 notes_wrong_scope="revenue breakdown",
                 notes_statement_reference="The statement refers to Note 23",
+                notes_referenced_conflict="Note 23 shows a conflicting reporting scope.",
+                notes_mixed_policy="The standing policy also discloses a conflicting restatement.",
+                notes_after_total="revenue breakdown",
             )
         if control in expected_gaps:
             assert answer["status"] == "evidence_unavailable"

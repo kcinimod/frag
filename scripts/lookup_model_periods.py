@@ -50,7 +50,7 @@ def run(
     archive_bytes: bytes, model: Model, *, model_statements: bool = False, model_money: bool = False,
     model_notes: bool = False, include_selection_evidence: bool = False, expanded_original_evidence: bool = True,
     revised_claims: bool = True, interval_header_chains: bool = False, recover_fiscal_year_names: bool = False,
-    note_discovery_cache: NoteDiscoveryCache | None = None,
+    note_discovery_cache: NoteDiscoveryCache | None = None, planner_alias: str | None = None,
 ) -> Record:
     if model_money and not model_statements:
         raise ValueError("Monetary interpretation requires model-led statement selection.")
@@ -116,6 +116,8 @@ def run(
             planning = {}
 
             def planner(payload: Record) -> str:
+                if planner_alias is not None:
+                    payload = payload | {"model": planner_alias}
                 reply = lookup_plan(payload)
                 planning.update({"request": payload, "reply": reply})
                 return reply
