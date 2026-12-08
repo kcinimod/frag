@@ -1,6 +1,6 @@
 {
   "baseline": "029bbff17bf19d24509a2e04b2c0b4a292d42257",
-  "candidate": "977983bf73847a680d9d89813e0f76f4a28831e6",
+  "candidate": "7a121524c5ee3540a13ce41cc4881a02f561e9ff",
   "environment": ["3.12.14", "1.3.2"],
   "receipt_sha256": "80a59ecf630da69d3be3dce3524f56c166fa93e254c9247ca591ca7a3f716400",
   "inference": "Serial local inference per arm. Reuse identical requests within the same filing in both arms. Preserve each logical request and report actual model calls, reused replies and observed lookup latency.",
