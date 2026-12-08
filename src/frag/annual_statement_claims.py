@@ -186,7 +186,7 @@ def _interpret_table(
 
 def interpret_statement(
     inventory: FilingInventory, source: dict[str, Any], model: Model, *, model_money: bool = True,
-    model_notes: bool = False,
+    model_notes: bool = False, note_year: int | None = None,
 ) -> dict[str, Any]:
     """Discover and extract the unique model-selected statement through the annual evidence checks."""
     if model_notes and not model_money:
@@ -234,8 +234,9 @@ def interpret_statement(
             result = selection_stop("unsupported_layout", str(exc), match.selection)
         else:
             notes = {}
-            if model_notes and evidence["facts"]:
-                evidence, interpretation = interpret_notes(inventory, evidence, model)
+            if model_notes and any(note_year is None or fact["reporting_period"]["fiscal_year"] == note_year
+                                   for fact in evidence["facts"]):
+                evidence, interpretation = interpret_notes(inventory, evidence, model, note_year)
                 notes["notes_interpretation"] = interpretation
             result = selection_result(match.selection, evidence) | {"period_interpretation": periods}
             result.update(notes)

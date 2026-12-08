@@ -771,3 +771,20 @@ if ($LASTEXITCODE -ne 0) { throw 'Monetary caption replay failed' }
 ```
 
 [Baseline comparison and original citations](artifacts/phase06/model-money/README.md)
+
+## Phase 6 applicable-note replay
+
+From the repository root, replay the candidate's saved disclosure replies
+against the original CrowdStrike and Dollar Tree filings. The runner blocks
+sockets and verifies the regenerated evidence record byte for byte.
+
+```powershell
+$out = Join-Path build ('issue123-replay-' + [guid]::NewGuid())
+.venv/Scripts/python.exe scripts/lookup_model_periods.py $out `
+    --inputs artifacts/phase06/model-periods/inputs.zip `
+    --inputs-sha256 97857029f28dfb02c95d55c1c5bbe09064575ed7e61f8e3043a2db326d99996d `
+    --model-statements --model-money --model-notes --replay artifacts/phase06/model-notes/live-run.json.gz
+if ($LASTEXITCODE -ne 0) { throw 'Applicable-note replay failed' }
+```
+
+[Comparison, evidence gaps, and controls](artifacts/phase06/model-notes/README.md)

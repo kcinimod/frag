@@ -364,6 +364,7 @@ def test_unfamiliar_original_title_and_row_are_linked(monkeypatch: pytest.Monkey
     "adjacent", "adjacent_description", "wrong_column", "wrong_scale", "wrong_currency",
     "invalid_reference", "wrong_quote", "year_as_unit", "notes_missing", "notes_supported", "notes_conflict",
     "notes_wrong_period", "notes_wrong_scope", "notes_wrong_amount", "notes_invalid_source", "notes_scan_failure",
+    "notes_stale_header", "notes_total_only", "notes_review_batches",
 ])
 def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.MonkeyPatch, control: str) -> None:
     monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
@@ -387,24 +388,44 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
         recognition = "We record consideration as we deliver the promised services to customers."
         lead_in = "The following company-wide figures show how customer receipts add up."
         qualification = "We cannot reconcile the revised 2025 receipts to the published figure."
+        nested_policy = "The acquisition proceeds are included from the date we obtained control."
+        irrelevant_prefix = "Synthetic office lease detail"
         if control.startswith("notes_"):
+            # Labeled synthetic note and XBRL controls appended to the preserved filing derivative.
             document = filing_inventory(original).document
             statement = next(table for table in document.visible_tables if table.number == 33)
             inline = table_grid(statement)[9].cells[1].cell.inline_facts[0].attrs
             context = inline["contextref"]
             if control == "notes_wrong_scope":
-                context = next(key for key, contexts in document.contexts.items() if contexts[0].dimensioned)
+                original_fields = {key: value.text for key, value in document.contexts[str(context)][0].fields.items()}
+                context = next(
+                    key for key, contexts in document.contexts.items()
+                    if contexts[0].dimensioned and {
+                        field: value.text for field, value in contexts[0].fields.items()
+                    } == original_fields
+                )
             header = "2021" if control == "notes_wrong_period" else "2025"
             total = "6,132" if control == "notes_wrong_amount" else "6,131"
+            intervening = ("<tr><td>Years ended January 31</td><td>2024</td></tr>"
+                           if control == "notes_stale_header" else "")
             note = (
-                f"<div>{note_heading}</div><div>{policy}</div><div>{recognition}</div>"
+                f"<div>{note_heading}<p>Reporting policies</p></div><div>{policy}</div><div>{recognition}</div>"
                 f"<div>{lead_in}</div><table><tr><td>Fiscal year</td><td>{header}</td></tr>"
+                f"{intervening}"
                 '<tr><td>Subscription and other receipts</td><td>6,131</td></tr>'
                 f'<tr><td>Sum across the group</td><td><ix:nonfraction name="{inline["name"]}" '
                 f'contextRef="{context}" unitRef="{inline["unitref"]}" scale="6" '
                 f'format="{inline["format"]}">{total}</ix:nonfraction></td></tr></table>'
                 + (f"<div>{qualification}</div>" if control == "notes_conflict" else "")
+                + ("<table><tr><td><table><tr><td>Original navigation</td></tr></table>"
+                   f"{nested_policy}</td></tr></table>" if control == "notes_supported" else "")
             )
+            if control == "notes_review_batches":
+                unrelated = "".join(
+                    f"<div>{irrelevant_prefix} {index}. " + "The offices have assigned parking. " * 92 + "</div>"
+                    for index in range(5)
+                )
+                note = unrelated + note
             changed = changed.replace(b"</body>", note.encode() + b"</body>", 1)
         adjacent_reference = None
         if control in {"inline", "adjacent"}:
@@ -464,6 +485,8 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
 
     table = next(table for table in filing_inventory(changed).document.visible_tables if table.number == 33)
     rows = table_grid(table)
+    note_table = next((table.number for table in filing_inventory(changed).document.visible_tables
+                       if any(cell.text == "Sum across the group" for row in table.rows for cell in row)), None)
     target = position_reference(rows[9].cells[1].cell.locator())
     headers = [
         position_reference(cell.cell.locator()) for index, value in [(1, "Fiscal year ended January 31,"), (2, "2025")]
@@ -475,15 +498,11 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
             if control == "notes_scan_failure" and stage == "notes-discover-1":
                 return '{"claims":["unknown-source"]}'
             entries = json.loads(payload["messages"][1]["content"])
-            keys = list(entries)
-            selected = {key for key, item in entries.items()
-                        if item["text"] in (note_heading, policy, recognition, lead_in, qualification)}
-            for index, key in enumerate(keys):
-                if entries[key]["text"] == "Sum across the group":
-                    table = entries[key]["table"]
-                    selected.update(ref for ref in keys[max(0, index - 5):index + 2]
-                                    if entries[ref].get("table") == table)
-            return json.dumps({"claims": [key for key in keys if key in selected]})
+            return json.dumps({"claims": [key for key, item in entries.items()
+                                          if item["text"] in (note_heading, policy, recognition,
+                                                              lead_in, qualification, nested_policy)
+                                          or item["text"].startswith(irrelevant_prefix)
+                                          or item.get("table", -1) == note_table]})
         if stage.startswith("notes-review-"):
             evidence = json.loads(payload["messages"][1]["content"])
             assert evidence["observation"]["reporting_period"]["end"] == "2025-01-31"
@@ -496,13 +515,20 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
                         "total": total, "period_header": header}
 
             refs = {item["text"]: key for key, item in entries.items() if "table" not in item}
-            table_id = next(item["table"] for item in entries.values() if item["text"] == "Sum across the group")
-            table_refs = [key for key, item in entries.items() if item.get("table") == table_id]
-            total_ref = next(key for key in table_refs if entries[key]["row"] == 3 and entries[key]["columns"] == [2, 2])
+            table_refs = [key for key, item in entries.items() if item.get("table") == note_table]
+            unrelated_refs = [key for passage, key in refs.items() if passage.startswith(irrelevant_prefix)]
+            unrelated_claims = ([claim("revenue_qualification", "inapplicable", unrelated_refs,
+                                       reason="Office leases do not qualify the reported revenue.")] if unrelated_refs else [])
+            if not table_refs:
+                assert control == "notes_review_batches" and unrelated_refs
+                return json.dumps({"claims": unrelated_claims})
+            total_row = next(entries[key]["row"] for key in table_refs if entries[key]["text"] == "Sum across the group")
+            total_ref = next(key for key in table_refs if entries[key]["row"] == total_row and entries[key]["columns"] == [2, 2])
             header_ref = next(key for key in table_refs if entries[key]["row"] == 1 and entries[key]["columns"] == [2, 2])
+            breakdown_refs = [header_ref, total_ref] if control == "notes_total_only" else [refs[lead_in], *table_refs]
             claims = [
                 claim("revenue_recognition", "supported", [refs[recognition]]),
-                claim("revenue_breakdown", "supported", [refs[lead_in], *table_refs],
+                claim("revenue_breakdown", "supported", breakdown_refs,
                       total=total_ref, header=header_ref),
             ]
             if control != "notes_missing":
@@ -512,7 +538,10 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
             if control == "notes_conflict":
                 claims.append(claim("revenue_qualification", "conflicting", [refs[qualification]],
                                     reason="The revised receipts cannot be reconciled."))
-            return json.dumps({"claims": claims})
+            if control == "notes_supported":
+                nested_ref = next(key for key, item in entries.items() if item["text"] == nested_policy)
+                claims.append(claim("revenue_qualification", "supported", [nested_ref]))
+            return json.dumps({"claims": [*claims, *unrelated_claims]})
         if stage == "statement-33":
             return json.dumps({"claims": [{"kind": "consolidated_annual_revenue", "row": "table-33/row-10",
                                            "title": "CONSOLIDATED STATEMENTS OF OPERATIONS",
@@ -575,6 +604,8 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
             "notes_wrong_amount": "amount or currency disagrees",
             "notes_invalid_source": "invalid applicable disclosure claim",
             "notes_scan_failure": "Original disclosure discovery failed in batch 1.",
+            "notes_stale_header": "An intervening annual header",
+            "notes_total_only": "without any original breakdown amounts",
         }
         if control in expected_gaps:
             assert answer["status"] == "evidence_unavailable"
@@ -586,15 +617,19 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
             excerpts = "\n".join(value for key, value in case["citation_excerpts"].items() if key.startswith("disclosure-"))
             for passage in (note_heading, policy, recognition, lead_in, "Sum across the group", "6,131"):
                 assert passage in excerpts
+            if control == "notes_supported":
+                assert nested_policy in excerpts
+            else:
+                assert irrelevant_prefix not in excerpts
+                stages = case["notes_interpretation"]["calls"]
+                assert {"notes-review-2025-1", "notes-review-2025-2"} <= stages.keys()
             baseline = runner.run(output.getvalue(), reply, model_statements=True, model_money=True)["ADSK"]
             assert baseline["lookup"]["answer"]["status"] == "answered"
             assert baseline["lookup"]["answer"]["fact"]["normalized_amount"] == "6131000000"
             assert baseline["lookup"]["original_cell"] == case["lookup"]["original_cell"]
 
             def replay(ticker: str, stage: str, request: dict[str, Any]) -> str:
-                field = ("notes_interpretation" if stage.startswith("notes-") else
-                         "period_interpretation" if stage.startswith(("period-", "money-")) else "search")
-                return replay_claim_call(case[field]["calls"], stage, request)
+                return str(runner.replay_case(case, stage, request))
 
             assert runner.run(output.getvalue(), replay, model_statements=True, model_money=True,
                               model_notes=True)["ADSK"] == case

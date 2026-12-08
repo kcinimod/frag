@@ -103,6 +103,7 @@ class Cell(EvidenceText):
     inline_facts: list["InlineFact"] = field(default_factory=list)
     original_number: int | None = None
     original_row: int | None = None
+    end: tuple[int, int] | None = None
 
 
 @dataclass
@@ -169,6 +170,7 @@ class StatementHTML(HTMLParser):
         self.contexts: dict[str, list[InlineContext]] = {}
         self.cover_facts: dict[str, list[EvidenceText]] = {}
         self.blocks: list[TextBlock] = []
+        self.interrupted_blocks: list[TextBlock] = []
         self.unwrapped_text: list[EvidenceText] = []
         self._cover_fact: EvidenceText | None = None
         self._cover_depth = 0
@@ -384,6 +386,9 @@ class StatementHTML(HTMLParser):
                 self._previous_table_containers = self._table_containers
                 self._standalone_spans.clear()
         elif self._depth == 1 or (self._inventory and self._depth):
+            if self._inventory and self._cell and tag in {"td", "th"}:
+                line, column = self.getpos()
+                self._cell.end = (line, column + len(tag) + 3)
             if tag in {"ix:nonfraction", "td", "th", "tr"}:
                 self._inline_fact = None
             if tag in {"td", "th", "tr"}:
@@ -436,6 +441,9 @@ class StatementHTML(HTMLParser):
             previous = self.blocks[-1] if self.blocks else None
             if self._block.end is not None:
                 self.blocks.append(self._block)
+            elif self._inventory:
+                self._block.end = self.getpos()
+                self.interrupted_blocks.append(self._block)
             if is_statement_heading(self._block.text):
                 self._issuer = previous
                 self._heading = self._block

@@ -1,5 +1,13 @@
 # Project status
 
+## Model-led applicable notes (#123)
+
+The annual revenue candidate discovers original disclosures and evaluates
+their applicability to each selected annual observation. A verified answer
+cites the supporting passages. Missing, conflicting, or incompatible
+evidence leaves the observation provisional with an evidence gap.
+[Comparison, controls, and replay](../artifacts/phase06/model-notes/README.md)
+
 ## Model-led monetary captions (#122)
 
 The annual revenue candidate asks the local model to identify and review the

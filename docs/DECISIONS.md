@@ -1,5 +1,15 @@
 # Decision log
 
+## Bind applicable notes to an annual revenue observation (#123)
+
+Send visible filing text and physical table cells to the local model for
+disclosure discovery and applicability. Require a consolidation policy,
+revenue recognition policy, and an original revenue reconciliation. Keep
+any further material qualification tied to the same observation. Validate
+original references, the reconciliation's physical period column, and
+agreement with the original Inline XBRL total before verifying the lookup.
+[Disclosure comparison and replay](../artifacts/phase06/model-notes/README.md)
+
 ## Bind monetary captions to annual revenue cells (#122)
 
 Give the candidate model original inter-table blocks, the statement caption,

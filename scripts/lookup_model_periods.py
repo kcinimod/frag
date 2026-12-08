@@ -35,6 +35,16 @@ Record = dict[str, Any]
 Model = Callable[[str, str, Record], str]
 
 
+def replay_case(case: Record, stage: str, request: Record) -> str:
+    if stage.startswith("notes-"):
+        ledger = case["notes_interpretation"]
+    elif stage.startswith(("period-", "money-")):
+        ledger = case["period_interpretation"]
+    else:
+        ledger = case["search"]
+    return replay_claim_call(ledger["calls"], stage, request)
+
+
 def run(
     archive_bytes: bytes, model: Model, *, model_statements: bool = False, model_money: bool = False,
     model_notes: bool = False,
@@ -66,7 +76,8 @@ def run(
 
             print(case_id, flush=True)
             if model_statements:
-                selection = interpret_statement(inventory, source, ask, model_money=model_money, model_notes=model_notes)
+                selection = interpret_statement(inventory, source, ask, model_money=model_money, model_notes=model_notes,
+                                                note_year=year)
                 nomination = selection["statement_interpretation"]
             else:
                 nomination = search(inventory, REVENUE_ROW_QUESTION, ask, expanded_inventory=True)
@@ -147,14 +158,7 @@ def main() -> None:
             raise ValueError("Replay inputs differ from the retained run.")
 
         def recorded(case_id: str, stage: str, request: Record) -> str:
-            case = saved["cases"][case_id]
-            if stage.startswith("notes-"):
-                calls = case["notes_interpretation"]["calls"]
-            elif stage.startswith(("period-", "money-")):
-                calls = case["period_interpretation"]["calls"]
-            else:
-                calls = case["search"]["calls"]
-            return replay_claim_call(calls, stage, request)
+            return replay_case(saved["cases"][case_id], stage, request)
 
         cases = run(archive, recorded, model_statements=args.model_statements, model_money=args.model_money,
                     model_notes=args.model_notes)
