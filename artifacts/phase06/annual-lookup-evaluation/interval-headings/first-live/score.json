@@ -1,0 +1,378 @@
+{
+  "cases": {
+    "BDX-2025": {
+      "after": [
+        {
+          "assigned_fiscal_year": null,
+          "end": "2025-09-30",
+          "exact_fiscal_year": false,
+          "exact_interval": false,
+          "expected_fiscal_year": 2025,
+          "gap": "period-interval-chains: The claim does not identify a supplied original observation and references.",
+          "interval_sources": [],
+          "start": "2024-10-01",
+          "value": {
+            "cell": 3,
+            "character": 1157028,
+            "column": 5,
+            "line": 8,
+            "row": 3,
+            "table": 39
+          }
+        },
+        {
+          "assigned_fiscal_year": null,
+          "end": "2024-09-30",
+          "exact_fiscal_year": false,
+          "exact_interval": false,
+          "expected_fiscal_year": 2024,
+          "gap": "period-interval-chains: The claim does not identify a supplied original observation and references.",
+          "interval_sources": [],
+          "start": "2023-10-01",
+          "value": {
+            "cell": 7,
+            "character": 1157877,
+            "column": 11,
+            "line": 8,
+            "row": 3,
+            "table": 39
+          }
+        },
+        {
+          "assigned_fiscal_year": null,
+          "end": "2023-09-30",
+          "exact_fiscal_year": false,
+          "exact_interval": false,
+          "expected_fiscal_year": 2023,
+          "gap": "period-interval-chains: The claim does not identify a supplied original observation and references.",
+          "interval_sources": [],
+          "start": "2022-10-01",
+          "value": {
+            "cell": 11,
+            "character": 1158727,
+            "column": 17,
+            "line": 8,
+            "row": 3,
+            "table": 39
+          }
+        }
+      ],
+      "answer": "evidence_gap",
+      "before": [
+        {
+          "assigned_fiscal_year": null,
+          "end": "2025-09-30",
+          "exact_fiscal_year": false,
+          "exact_interval": false,
+          "expected_fiscal_year": 2025,
+          "gap": "The original annual header could not be linked to the tagged reporting interval.",
+          "interval_sources": [],
+          "start": "2024-10-01",
+          "value": {
+            "cell": 3,
+            "character": 1157028,
+            "column": 5,
+            "line": 8,
+            "row": 3,
+            "table": 39
+          }
+        },
+        {
+          "assigned_fiscal_year": null,
+          "end": "2024-09-30",
+          "exact_fiscal_year": false,
+          "exact_interval": false,
+          "expected_fiscal_year": 2024,
+          "gap": "The original annual header could not be linked to the tagged reporting interval.",
+          "interval_sources": [],
+          "start": "2023-10-01",
+          "value": {
+            "cell": 7,
+            "character": 1157877,
+            "column": 11,
+            "line": 8,
+            "row": 3,
+            "table": 39
+          }
+        },
+        {
+          "assigned_fiscal_year": null,
+          "end": "2023-09-30",
+          "exact_fiscal_year": false,
+          "exact_interval": false,
+          "expected_fiscal_year": 2023,
+          "gap": "The original annual header could not be linked to the tagged reporting interval.",
+          "interval_sources": [],
+          "start": "2022-10-01",
+          "value": {
+            "cell": 11,
+            "character": 1158727,
+            "column": 17,
+            "line": 8,
+            "row": 3,
+            "table": 39
+          }
+        }
+      ],
+      "reopened_citations": [
+        "dated-revenue-1",
+        "dated-revenue-2",
+        "dated-revenue-3"
+      ]
+    },
+    "SFM-2024": {
+      "after": [
+        {
+          "assigned_fiscal_year": null,
+          "end": "2024-12-29",
+          "exact_fiscal_year": false,
+          "exact_interval": false,
+          "expected_fiscal_year": 2024,
+          "gap": "period-interval-chains: The claim does not identify a supplied original observation and references.",
+          "interval_sources": [],
+          "start": "2024-01-01",
+          "value": {
+            "cell": 3,
+            "character": 793412,
+            "column": 5,
+            "line": 8,
+            "row": 4,
+            "table": 31
+          }
+        },
+        {
+          "assigned_fiscal_year": null,
+          "end": "2023-12-31",
+          "exact_fiscal_year": false,
+          "exact_interval": false,
+          "expected_fiscal_year": 2023,
+          "gap": "period-interval-chains: The claim does not identify a supplied original observation and references.",
+          "interval_sources": [],
+          "start": "2023-01-02",
+          "value": {
+            "cell": 7,
+            "character": 794289,
+            "column": 11,
+            "line": 8,
+            "row": 4,
+            "table": 31
+          }
+        },
+        {
+          "assigned_fiscal_year": null,
+          "end": "2023-01-01",
+          "exact_fiscal_year": false,
+          "exact_interval": false,
+          "expected_fiscal_year": 2022,
+          "gap": "period-interval-chains: The claim does not identify a supplied original observation and references.",
+          "interval_sources": [],
+          "start": "2022-01-03",
+          "value": {
+            "cell": 11,
+            "character": 795166,
+            "column": 17,
+            "line": 8,
+            "row": 4,
+            "table": 31
+          }
+        }
+      ],
+      "answer": "evidence_gap",
+      "before": [
+        {
+          "assigned_fiscal_year": null,
+          "end": "2024-12-29",
+          "exact_fiscal_year": false,
+          "exact_interval": false,
+          "expected_fiscal_year": 2024,
+          "gap": "The original annual header could not be linked to the tagged reporting interval.",
+          "interval_sources": [],
+          "start": "2024-01-01",
+          "value": {
+            "cell": 3,
+            "character": 793412,
+            "column": 5,
+            "line": 8,
+            "row": 4,
+            "table": 31
+          }
+        },
+        {
+          "assigned_fiscal_year": null,
+          "end": "2023-12-31",
+          "exact_fiscal_year": false,
+          "exact_interval": false,
+          "expected_fiscal_year": 2023,
+          "gap": "The original annual header could not be linked to the tagged reporting interval.",
+          "interval_sources": [],
+          "start": "2023-01-02",
+          "value": {
+            "cell": 7,
+            "character": 794289,
+            "column": 11,
+            "line": 8,
+            "row": 4,
+            "table": 31
+          }
+        },
+        {
+          "assigned_fiscal_year": null,
+          "end": "2023-01-01",
+          "exact_fiscal_year": false,
+          "exact_interval": false,
+          "expected_fiscal_year": 2022,
+          "gap": "The original annual header could not be linked to the tagged reporting interval.",
+          "interval_sources": [],
+          "start": "2022-01-03",
+          "value": {
+            "cell": 11,
+            "character": 795166,
+            "column": 17,
+            "line": 8,
+            "row": 4,
+            "table": 31
+          }
+        }
+      ],
+      "reopened_citations": [
+        "dated-revenue-1",
+        "dated-revenue-2",
+        "dated-revenue-3"
+      ]
+    },
+    "WING-2024": {
+      "after": [
+        {
+          "assigned_fiscal_year": null,
+          "end": "2024-12-28",
+          "exact_fiscal_year": false,
+          "exact_interval": false,
+          "expected_fiscal_year": 2024,
+          "gap": "period-interval-chains: The claim does not identify a supplied original observation and references.",
+          "interval_sources": [],
+          "start": "2023-12-31",
+          "value": {
+            "cell": 2,
+            "character": 720033,
+            "column": 4,
+            "line": 8,
+            "row": 9,
+            "table": 55
+          }
+        },
+        {
+          "assigned_fiscal_year": null,
+          "end": "2023-12-30",
+          "exact_fiscal_year": false,
+          "exact_interval": false,
+          "expected_fiscal_year": 2023,
+          "gap": "period-interval-chains: The claim does not identify a supplied original observation and references.",
+          "interval_sources": [],
+          "start": "2023-01-01",
+          "value": {
+            "cell": 5,
+            "character": 720658,
+            "column": 10,
+            "line": 8,
+            "row": 9,
+            "table": 55
+          }
+        },
+        {
+          "assigned_fiscal_year": null,
+          "end": "2022-12-31",
+          "exact_fiscal_year": false,
+          "exact_interval": false,
+          "expected_fiscal_year": 2022,
+          "gap": "period-interval-chains: The claim does not identify a supplied original observation and references.",
+          "interval_sources": [],
+          "start": "2021-12-26",
+          "value": {
+            "cell": 8,
+            "character": 721284,
+            "column": 16,
+            "line": 8,
+            "row": 9,
+            "table": 55
+          }
+        }
+      ],
+      "answer": "evidence_gap",
+      "before": [
+        {
+          "assigned_fiscal_year": null,
+          "end": "2024-12-28",
+          "exact_fiscal_year": false,
+          "exact_interval": false,
+          "expected_fiscal_year": 2024,
+          "gap": "The original annual header could not be linked to the tagged reporting interval.",
+          "interval_sources": [],
+          "start": "2023-12-31",
+          "value": {
+            "cell": 2,
+            "character": 720033,
+            "column": 4,
+            "line": 8,
+            "row": 9,
+            "table": 55
+          }
+        },
+        {
+          "assigned_fiscal_year": null,
+          "end": "2023-12-30",
+          "exact_fiscal_year": false,
+          "exact_interval": false,
+          "expected_fiscal_year": 2023,
+          "gap": "The original annual header could not be linked to the tagged reporting interval.",
+          "interval_sources": [],
+          "start": "2023-01-01",
+          "value": {
+            "cell": 5,
+            "character": 720658,
+            "column": 10,
+            "line": 8,
+            "row": 9,
+            "table": 55
+          }
+        },
+        {
+          "assigned_fiscal_year": null,
+          "end": "2022-12-31",
+          "exact_fiscal_year": false,
+          "exact_interval": false,
+          "expected_fiscal_year": 2022,
+          "gap": "The original annual header could not be linked to the tagged reporting interval.",
+          "interval_sources": [],
+          "start": "2021-12-26",
+          "value": {
+            "cell": 8,
+            "character": 721284,
+            "column": 16,
+            "line": 8,
+            "row": 9,
+            "table": 55
+          }
+        }
+      ],
+      "reopened_citations": [
+        "dated-revenue-1",
+        "dated-revenue-2",
+        "dated-revenue-3"
+      ]
+    }
+  },
+  "incorrect_or_unsupported_numeric_answers": 0,
+  "mode": "live",
+  "totals": {
+    "after": {
+      "exact_fiscal_years": 0,
+      "exact_intervals": 0,
+      "incorrect_fiscal_years": 0
+    },
+    "before": {
+      "exact_fiscal_years": 0,
+      "exact_intervals": 0,
+      "incorrect_fiscal_years": 0
+    }
+  }
+}

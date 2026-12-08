@@ -21,3 +21,8 @@ governing headings with authored replies. Preserve the dated cell and its
 gap on rejection. Retain requests and replies and verify a socket-blocked
 replay. Use these results to decide whether the candidate qualifies for
 the broader opened-cohort comparison in #125.
+
+The first approved run returned reconstructed dates as citation strings.
+Retain that run and retry with the citation schema restricted to the original
+source IDs already supplied in the header chains. Keep the remaining inputs
+and scoring checks fixed.

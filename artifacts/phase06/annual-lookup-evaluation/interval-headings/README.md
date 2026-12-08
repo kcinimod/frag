@@ -1,21 +1,29 @@
 # Annual interval heading evidence (#126)
 
-Authored interval replies linked all nine reviewed annual observations through
-the candidate lookup. The retained `e9f3224` lookups linked zero of these
-intervals. The lookup reopened each observation's original revenue cell,
-annual heading, and date or year cell.
+The pinned local model linked all nine reviewed annual observations through
+the candidate lookup once the response schema required original source IDs.
+The lookup reopened each observation's original revenue cell, annual heading,
+and date or year cell.
 
-| Filing and lookup | Pinned intervals | Authored intervals | Exact fiscal-year links |
+| Filing and lookup | `e9f3224` intervals | First live intervals | Source-ID live intervals |
 | --- | ---: | ---: | ---: |
-| Sprouts FY2024 | 0/3 | 3/3 | 0/3 |
-| Wingstop FY2024 | 0/3 | 3/3 | 0/3 |
-| Becton Dickinson FY2025 | 0/3 | 3/3 | 0/3 |
+| Sprouts FY2024 | 0/3 | 0/3 | 3/3 |
+| Wingstop FY2024 | 0/3 | 0/3 | 3/3 |
+| Becton Dickinson FY2025 | 0/3 | 0/3 | 3/3 |
 
-The fiscal-year flow replayed the retained naming replies. All three lookups
-withheld the numeric answer. The score records zero incorrect fiscal-year
-links and zero incorrect or unsupported numeric answers. It lists each
-observation's interval, expected fiscal year, accepted source locations, and
-remaining evidence gap. [Offline score](authored/score.json)
+The fiscal-year flow reused the pinned naming replies. Both live runs had
+zero exact or incorrect fiscal-year links and zero incorrect or unsupported
+numeric answers. All three lookups withheld the numeric answer. Becton
+Dickinson reached monetary-caption review on the retry. The model cited the
+million-dollar scale, and fiscal-year naming remained unresolved. Each score includes
+the reviewed dates, accepted source locations, and remaining evidence gaps.
+[First live score](first-live/score.json) · [Source-ID live score](live/score.json) · [Authored control](authored/score.json)
+
+The first live run returned reconstructed date text in every claim's citation
+field. The validator rejected those strings because they did not identify
+original sources. The retry enumerated the supplied IDs in the response schema
+and asked the model to copy them in order. Both runs used the approved brief's
+fixed inputs. [Comparison brief](BRIEF.md)
 
 The tests exercise neighboring columns, a displayed date that disagrees with
 Inline XBRL, a missing governing heading, an unrelated caption substituted for
@@ -34,17 +42,30 @@ and the score byte for byte.
 $python = '.venv/Scripts/python.exe'
 $artifact = 'artifacts/phase06/annual-lookup-evaluation/interval-headings'
 $replay = Join-Path build ('interval-heading-replay-' + [guid]::NewGuid())
+& $python scripts/compare_interval_headings.py $replay --replay "$artifact/live"
+$replay = Join-Path build ('interval-heading-authored-replay-' + [guid]::NewGuid())
 & $python scripts/compare_interval_headings.py $replay --replay "$artifact/authored"
 & $python -m pytest -q tests/test_model_periods.py -k annual_header_chain
 ```
 
-The authored run preserves new requests and replies alongside the pinned
-statement, row, and naming requests. Becton Dickinson reaches the monetary
-stage for the first time in this comparison. Its authored reply leaves
-currency and scale unresolved.
+Replay the first live run using its matching revision.
 
-## Live comparison
-
-The [brief](BRIEF.md) is pending agreement. The authored results verify the
-lookup and citation path. Live model recovery remains to be measured with
-the pinned weights and runtime.
+```powershell
+$work = Join-Path build ('interval-heading-first-replay-' + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $work | Out-Null
+git archive --format=zip --output "$work/snapshot.zip" 8544bc1 src scripts artifacts/phase06
+if ($LASTEXITCODE -ne 0) { throw 'Could not export the first live candidate.' }
+Expand-Archive -LiteralPath "$work/snapshot.zip" -DestinationPath "$work/snapshot"
+$snapshot = (Resolve-Path "$work/snapshot").Path
+$previousPath = $env:PYTHONPATH
+$previousNoUserSite = $env:PYTHONNOUSERSITE
+try {
+    $env:PYTHONPATH = "$snapshot/src"
+    $env:PYTHONNOUSERSITE = '1'
+    & $python "$snapshot/scripts/compare_interval_headings.py" "$work/replay" --replay "$artifact/first-live"
+    if ($LASTEXITCODE -ne 0) { throw 'First live replay failed.' }
+} finally {
+    $env:PYTHONPATH = $previousPath
+    $env:PYTHONNOUSERSITE = $previousNoUserSite
+}
+```

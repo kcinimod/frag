@@ -66,7 +66,8 @@ INTERVAL_CHAIN_SYSTEM = (
     "A shared header or governing outside_table caption may establish duration for several targets. "
     "For example, cite both 'Year Ended' and 'December 29, 2024', or both 'Years Ended September 30' "
     "and '2025'. If one cell states the annual duration and complete date, cite it once. "
-    "Use only sources from that target's chain, in order, and omit unrelated captions. "
+    "Copy the exact source IDs from that target's chain into sources, one ID per cited source in reading order. "
+    "Omit unrelated captions. "
     "If a governing outside caption conflicts with an annual interval, return annual_conflict citing it alone. "
     'Return {"claims":[]} if unsupported. Claims have target, kind, and sources.'
 )
@@ -299,6 +300,10 @@ def _header_chain_claims(
     }
     kinds = ["annual_period", "annual_conflict"]
     stage = "period-interval-chains"
+    if not ordered:
+        for key, previous in claims.items():
+            claims[key] = [claim for claim in previous if claim.kind != "annual_period"]
+        return {}
     nominations = calls.request(stage, {
         "temperature": 0, "seed": 42, "cache_prompt": False, "max_tokens": 900,
         "messages": [
@@ -316,7 +321,7 @@ def _header_chain_claims(
                 "type": "object", "required": ["target", "kind", "sources"], "additionalProperties": False,
                 "properties": {
                     "target": {"enum": list(observations)}, "kind": {"enum": kinds},
-                    "sources": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 6},
+                    "sources": {"type": "array", "items": {"enum": ordered}, "minItems": 1, "maxItems": 6},
                 },
             }}},
         }},

@@ -60,6 +60,9 @@ def test_candidate_lookup_reopens_original_annual_header_chains(
         if stage != "period-interval-chains":
             return str(runner.replay_case(before, stage, request))
         chains = json.loads(request["messages"][1]["content"])["header_chains"]
+        claims_schema = request["response_format"]["schema"]["properties"]["claims"]
+        source_ids = claims_schema["items"]["properties"]["sources"]["items"]["enum"]
+        assert {heading, *dates} <= set(source_ids)
         for target, date in zip(targets, dates, strict=True):
             sources = [source["id"] for source in chains[target]]
             assert sources.index(heading) < sources.index(date)
