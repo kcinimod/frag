@@ -1,5 +1,14 @@
 # Project status
 
+## Opened-cohort fiscal-period evaluation (#128)
+
+On all 40 opened #124 questions, the combined candidate doubled exact annual
+interval links from 9 to 18 of 36 and recovered nine exact issuer fiscal-year
+links. It produced one grounded and one unsupported abstention. Both arms
+returned zero supported numeric answers. The candidate had zero incorrect
+fiscal-year links and zero incorrect or unsupported numeric answers.
+[Scores, retained evidence, and replay](../artifacts/phase06/annual-lookup-evaluation/fiscal-period-regression/README.md)
+
 ## Original issuer fiscal-year naming (#127)
 
 The focused candidate linked 15 of 18 original intervals to an exact

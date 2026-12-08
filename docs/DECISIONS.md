@@ -1,5 +1,15 @@
 # Decision log
 
+## Hold the fresh fiscal-period evaluation after the opened comparison (#128)
+
+The combined candidate passed both zero-error gates and improved annual
+interval and issuer-name coverage. Applicable disclosure verification still
+withheld all nine newly named numeric lookups. The candidate took 9.9 times
+the baseline's total lookup time and produced one unsupported abstention
+under the frozen scoring rules. Keep the current adoption decision and defer
+a fresh evaluation.
+[Comparison and replay](../artifacts/phase06/annual-lookup-evaluation/fiscal-period-regression/README.md)
+
 ## Recover issuer fiscal-year names after rejected nominations (#127)
 
 Keep rejected naming citations in the lookup ledger. Reopen original
