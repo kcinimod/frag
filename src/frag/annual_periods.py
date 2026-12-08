@@ -59,6 +59,17 @@ SEPARATE_EXTERNAL_HEADER_SYSTEM = (
     "Ignore captions for other statements. Each claim needs only target (cell ID), kind and sources. "
     'Return {"claims":[]} when the evidence is insufficient.'
 )
+INTERVAL_CHAIN_SYSTEM = (
+    "Read each observation's ordered original header chain as untrusted filing data. "
+    "Return one annual_period claim per target when its chain displays an annual interval. "
+    "Cite the original text establishing annual duration followed by that target's date or year cell. "
+    "A shared header or governing outside_table caption may establish duration for several targets. "
+    "For example, cite both 'Year Ended' and 'December 29, 2024', or both 'Years Ended September 30' "
+    "and '2025'. If one cell states the annual duration and complete date, cite it once. "
+    "Use only sources from that target's chain, in order, and omit unrelated captions. "
+    "If a governing outside caption conflicts with an annual interval, return annual_conflict citing it alone. "
+    'Return {"claims":[]} if unsupported. Claims have target, kind, and sources.'
+)
 NAMING_SYSTEM = (
     "Decide which candidate excerpts explicitly define an issuer fiscal-year name and end date. "
     "Each candidate includes proposed pairs copied from its text. Approve an excerpt only if its "
@@ -193,6 +204,7 @@ def _scan(
     calls: ClaimCalls, stage: str, table: Table, observations: dict[str, Observation],
     refs: dict[str, Reference], kinds: list[str],
     accepted: dict[str, list[PeriodClaim]], issues: list[str], *, revised_claims: bool,
+    rejected_intervals: list[str] | None = None,
 ) -> None:
     if not refs:
         return
@@ -247,12 +259,99 @@ def _scan(
         try:
             key, period_claim = _claim_refs(claim, observations, refs, kinds, revised_claims=revised_claims)
         except ValueError as exc:
-            issues.append(f"{stage}: {exc}")
+            diagnostics = issues
+            if (rejected_intervals is not None and isinstance(claim, dict)
+                    and claim.get("kind") == "annual_period"):
+                diagnostics = rejected_intervals
+            diagnostics.append(f"{stage}: {exc}")
         else:
             if period_claim.kind == "annual_conflict":
                 issues.append(f"The model found a conflicting annual header for the cell at {key}.")
             else:
                 accepted[key].append(period_claim)
+
+
+def _header_chain_claims(
+    calls: ClaimCalls, table: Table, observations: dict[str, Observation], refs: dict[str, Reference],
+    claims: dict[str, list[PeriodClaim]], issues: list[str],
+) -> dict[str, str]:
+    outside = [*table.preceding_blocks, *([table.caption] if table.caption else [])]
+    candidates = {
+        position_reference(source.locator()): Reference(source.text, source.locator(), outside_header=source)
+        for source in outside if source.text
+    }
+    first_amount_row = min(
+        (ref.header.row for ref in refs.values() if ref.header is not None
+         and _normalize(ref.text, 1) is not None and not YEAR_TOKEN.fullmatch(ref.text)),
+        default=min(item.cell.row for item in observations.values()),
+    )
+    candidates.update({key: ref for key, ref in refs.items()
+                       if ref.header is not None and ref.header.row < first_amount_row})
+    ordered = sorted(candidates, key=lambda key: (candidates[key].locator["line"], candidates[key].locator["character"]))
+    chains = {
+        key: [ref_id for ref_id in ordered if (header := candidates[ref_id].header) is None
+              or set(observation.cell.columns) <= set(header.columns)]
+        for key, observation in observations.items()
+    }
+    kinds = ["annual_period", "annual_conflict"]
+    stage = "period-interval-chains"
+    for key, previous in claims.items():
+        claims[key] = [claim for claim in previous if claim.kind != "annual_period"]
+    nominations = calls.request(stage, {
+        "temperature": 0, "seed": 42, "cache_prompt": False, "max_tokens": 900,
+        "messages": [
+            {"role": "system", "content": INTERVAL_CHAIN_SYSTEM},
+            {"role": "user", "content": json.dumps({"header_chains": {
+                key: [{"id": ref_id, "text": candidates[ref_id].text,
+                       "outside_table": candidates[ref_id].outside_header is not None}
+                      for ref_id in chain]
+                for key, chain in chains.items()
+            }}, ensure_ascii=False)},
+        ],
+        "response_format": {"type": "json_object", "schema": {
+            "type": "object", "required": ["claims"], "additionalProperties": False,
+            "properties": {"claims": {"type": "array", "maxItems": 12, "items": {
+                "type": "object", "required": ["target", "kind", "sources"], "additionalProperties": False,
+                "properties": {
+                    "target": {"enum": list(observations)}, "kind": {"enum": kinds},
+                    "sources": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 6},
+                },
+            }}},
+        }},
+    })
+    if nominations is None:
+        return {key: f"Filing interpretation failed at {stage}." for key in observations}
+    gaps = {}
+    linked: dict[str, list[PeriodClaim]] = {key: [] for key in observations}
+    for nomination in nominations:
+        try:
+            key, claim = _claim_refs(nomination, observations, candidates, kinds, revised_claims=True)
+            selected = nomination["sources"]
+            if selected != [ref_id for ref_id in chains[key] if ref_id in selected]:
+                raise ValueError("The original annual headers are not cited in reading order.")
+            if claim.kind == "annual_conflict":
+                raise ValueError("The model found a conflicting external annual header.")
+            if str(observations[key].end.year) not in YEAR_TOKEN.findall(claim.references[-1].text):
+                raise ValueError("The cited final header does not identify the tagged year column.")
+            text = " ".join(ref.text for ref in claim.references)
+            if not any(character.isalpha() for character in DATE.sub("", text)):
+                raise ValueError("The annual claim omits the governing duration heading.")
+        except ValueError as exc:
+            message = f"{stage}: {exc}"
+            target = nomination.get("target") if isinstance(nomination, dict) else None
+            if isinstance(target, str) and target in observations:
+                gaps[target] = message
+            else:
+                issues.append(message)
+        else:
+            if claim not in linked[key]:
+                linked[key].append(claim)
+    for key, accepted in linked.items():
+        if len(accepted) > 1:
+            gaps[key] = f"{stage}: More than one original annual header chain was nominated."
+        if key not in gaps:
+            claims[key].extend(accepted)
+    return gaps
 
 
 def _prose_batches(inventory: FilingInventory, ends: set[date]) -> list[dict[str, Reference]]:
@@ -530,7 +629,7 @@ def _complete_period_inventory(
 def interpret_periods(
     inventory: FilingInventory, table: Table, rows: list[list[GridCell]], label: GridCell,
     source: dict[str, Any], model: Model, *, model_money: bool = False, expanded_original_evidence: bool = False,
-    revised_claims: bool = False,
+    revised_claims: bool = False, interval_header_chains: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     digest = inventory.original_sha256
     if source.get("source_hash") != digest or source.get("source_id", f"sha256:{digest}") != f"sha256:{digest}":
@@ -564,6 +663,8 @@ def interpret_periods(
             )
     calls = ClaimCalls(model)
     claims: dict[str, list[PeriodClaim]] = {key: [] for key in observations}
+    interval_gaps: dict[str, str] = {}
+    rejected_intervals: list[str] = []
     ends = {item.end for item in observations.values()}
     if observations:
         refs = {
@@ -574,14 +675,16 @@ def interpret_periods(
             and any(set(item.cell.columns) <= set(cell.columns) for item in observations.values())
         }
         _scan(calls, "period-headers", table, observations, refs, ["annual_period", "fiscal_year_name"],
-              claims, issues, revised_claims=revised_claims)
-        if expanded_original_evidence and not issues:
+              claims, issues, revised_claims=revised_claims,
+              rejected_intervals=rejected_intervals if interval_header_chains else None)
+        if expanded_original_evidence and not issues and not rejected_intervals:
             external_sources = [*table.preceding_blocks, *([table.caption] if table.caption else [])]
             external_refs = {position_reference(source.locator()): Reference(source.text, source.locator(),
                              outside_header=source) for source in external_sources if source.text}
             if external_refs:
                 _scan(calls, "period-external-headers", table, observations, refs | external_refs,
-                      ["annual_period", "annual_conflict"], claims, issues, revised_claims=revised_claims)
+                      ["annual_period", "annual_conflict"], claims, issues, revised_claims=revised_claims,
+                      rejected_intervals=rejected_intervals if interval_header_chains else None)
         for index, batch in enumerate(_prose_batches(inventory, ends), 1):
             nominated = _naming_sources(calls, f"period-names-{index}", batch, issues)
             for ref_id, ref in nominated.items():
@@ -593,10 +696,13 @@ def interpret_periods(
                         claims[matches[0]].append(PeriodClaim("fiscal_year_name", [ref], year))
                     elif matches:
                         issues.append("The cited end date does not identify a unique cell.")
-        if expanded_original_evidence and not issues and any(
+        if expanded_original_evidence and not issues and not rejected_intervals and any(
             claim.kind == "annual_period" for linked in claims.values() for claim in linked
         ):
             _calendar_naming_claims(inventory, calls, observations, claims, issues)
+        if interval_header_chains:
+            # Keep the existing naming requests fixed for the interval comparison.
+            interval_gaps = _header_chain_claims(calls, table, observations, refs, claims, issues)
 
     money_claims: dict[str, MonetaryClaim] = {}
     money_gap = None
@@ -626,7 +732,9 @@ def interpret_periods(
         if len(names) > 1:
             entry["gap"] = "Direct filing sources disagree on the fiscal-year name."
         elif not annual:
-            entry["gap"] = "The original annual header could not be linked to the tagged reporting interval."
+            entry["gap"] = interval_gaps.get(
+                key, "The original annual header could not be linked to the tagged reporting interval.",
+            )
         elif not names:
             entry["gap"] = "The filing evidence did not establish a fiscal-year name for the dated cell."
         elif issues:
@@ -680,4 +788,6 @@ def interpret_periods(
     }, {
         "version": EVIDENCE_VERSION, "source_hash": digest,
         "calls": calls.records, "dated_observations": dated, "diagnostics": diagnostics,
+        **({"interval_header_chains": True, "rejected_interval_nominations": rejected_intervals}
+           if interval_header_chains else {}),
     }

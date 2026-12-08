@@ -1,5 +1,13 @@
 # Decision log
 
+## Verify annual interval headers in the original value column (#126)
+
+Supply the candidate model with the ordered original headers that contain
+each selected value column and the captions beside its statement. Validate
+the cited date against Inline XBRL and retain both the header citations and
+any evidence gap. The focused comparison reuses the pinned naming requests.
+[Comparison brief and offline verification](../artifacts/phase06/annual-lookup-evaluation/interval-headings/README.md)
+
 ## Retain the annual lookup baseline after the claim protocol regression (#124)
 
 Separate period claim shapes and reject structurally invalid statement

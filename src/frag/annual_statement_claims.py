@@ -197,7 +197,7 @@ def _interpret_table(
 def interpret_statement(
     inventory: FilingInventory, source: dict[str, Any], model: Model, *, model_money: bool = True,
     model_notes: bool = False, note_year: int | None = None, expanded_original_evidence: bool = True,
-    revised_claims: bool = True,
+    revised_claims: bool = True, interval_header_chains: bool = False,
 ) -> dict[str, Any]:
     """Discover and extract the unique model-selected statement through the annual evidence checks."""
     if model_notes and not model_money:
@@ -251,7 +251,7 @@ def interpret_statement(
                 inventory, replace(match.table, heading=match.heading), match.rows, match.label,
                 source | {"source_id": source_id}, model, model_money=model_money,
                 expanded_original_evidence=expanded_original_evidence,
-                revised_claims=revised_claims,
+                revised_claims=revised_claims, interval_header_chains=interval_header_chains,
             )
         except UnsupportedLayout as exc:
             result = selection_stop("unsupported_layout", str(exc), match.selection)

@@ -383,7 +383,12 @@ def _lookup_gap(source: dict[str, Any], eligible: list[dict[str, Any]], year: in
         if not gap["citations"]:
             gap["citations"] = [{
                 "id": f"dated-revenue-{index}", "title": f'Revenue cell for interval ending {item["end"]}',
-                "locator": item["value"], "context_locators": {"inline_context": item["inline_context"]},
+                "locator": item["value"], "context_locators": {
+                    **({f"annual_header_{number}": locator
+                        for number, locator in enumerate(item["annual_sources"], 1)}
+                       if interpretation.get("interval_header_chains") else {}),
+                    "inline_context": item["inline_context"],
+                },
             } for index, item in enumerate(observations, 1)]
     return gap
 

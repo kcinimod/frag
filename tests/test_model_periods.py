@@ -25,8 +25,9 @@ RETAINED = PHASE / "model-periods/live-run.json.gz"
 EVALUATION = PHASE / "annual-lookup-evaluation"
 
 
-def evaluation_case(case_id: str) -> tuple[bytes, dict[str, Any]]:
-    with ZipFile(EVALUATION / "captures.zip") as captures:
+def evaluation_case(case_id: str, *, revised: bool = False) -> tuple[bytes, dict[str, Any]]:
+    captures_path = "claims-regression/candidate-captures.zip" if revised else "captures.zip"
+    with ZipFile(EVALUATION / captures_path) as captures:
         record = json.loads(gzip.decompress(captures.read(f"candidate/{case_id}.json.gz")))["case"]
     output = BytesIO()
     with ZipFile(EVALUATION / "custody.zip") as custody, \
@@ -37,6 +38,103 @@ def evaluation_case(case_id: str) -> tuple[bytes, dict[str, Any]]:
         selected.writestr("manifest.json", json.dumps({"sources": [source], "questions": [question]}))
         selected.writestr(source["path"], originals.read(source["path"]))
     return output.getvalue(), record
+
+
+@pytest.mark.parametrize(("case_id", "heading", "dates"), [
+    ("SFM-2024", "8:791813", ["8:792072", "8:792380", "8:792688"]),
+    ("WING-2024", "8:710590", ["8:711039", "8:711365", "8:711691"]),
+    ("BDX-2025", "8:1154646", ["8:1155822", "8:1156068", "8:1156314"]),
+])
+def test_candidate_lookup_reopens_original_annual_header_chains(
+    monkeypatch: pytest.MonkeyPatch, case_id: str, heading: str, dates: list[str],
+) -> None:
+    monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
+    runner = importlib.import_module("lookup_model_periods")
+    archive, before = evaluation_case(case_id, revised=True)
+    original = before["period_interpretation"]["dated_observations"]
+    targets = [position_reference(item["value"]) for item in original]
+
+    def reply(_case: str, stage: str, request: dict[str, Any]) -> str:
+        if stage == "money-captions":
+            return '{"claims":[]}'
+        if stage != "period-interval-chains":
+            return str(runner.replay_case(before, stage, request))
+        chains = json.loads(request["messages"][1]["content"])["header_chains"]
+        for target, date in zip(targets, dates, strict=True):
+            sources = [source["id"] for source in chains[target]]
+            assert sources.index(heading) < sources.index(date)
+            assert set(sources).intersection(dates) == {date}
+        return json.dumps({"claims": [
+            {"target": target, "kind": "annual_period", "sources": [heading, date]}
+            for target, date in zip(targets, dates, strict=True)
+        ]})
+
+    result = runner.run(archive, reply, model_statements=True, model_money=True, model_notes=True,
+                        interval_header_chains=True)[case_id]
+    assert result["selection"] == before["selection"]
+    observations = result["period_interpretation"]["dated_observations"]
+    for index, (item, previous, date) in enumerate(zip(observations, original, dates, strict=True), 1):
+        assert all(item[key] == previous[key] for key in ("value", "start", "end"))
+        assert [position_reference(source) for source in item["annual_sources"]] == [heading, date]
+        excerpt = result["citation_excerpts"][f"dated-revenue-{index}"]
+        assert ("Years Ended September 30" if case_id.startswith("BDX") else "Year Ended") in excerpt
+        assert item["end"][:4] in excerpt
+    assert result["lookup"]["answer"]["status"] == "evidence_unavailable"
+
+
+@pytest.mark.parametrize(("control", "gap"), [
+    ("neighbor", "another physical column"),
+    ("wrong_date", "do not establish the tagged end date"),
+    ("missing_heading", "omits the shared header"),
+    ("backward", "not cited in reading order"),
+])
+def test_candidate_lookup_retains_dated_cell_after_rejecting_annual_header_chain(
+    monkeypatch: pytest.MonkeyPatch, control: str, gap: str,
+) -> None:
+    monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
+    runner = importlib.import_module("lookup_model_periods")
+    archive, before = evaluation_case("SFM-2024", revised=True)
+    if control == "wrong_date":
+        mutated = BytesIO()
+        with ZipFile(BytesIO(archive)) as source, ZipFile(mutated, "w") as output:
+            manifest = json.loads(source.read("manifest.json"))
+            filing, = manifest["sources"]
+            original = source.read(filing["path"])
+            # Change the displayed date within the selected header only. The tagged interval stays fixed.
+            lines = original.decode().split("\n")
+            head, cell = lines[7][:792071], lines[7][792071:]
+            assert "December 29, 2024" in cell[:310]
+            lines[7] = head + cell.replace("December 29, 2024", "December 28, 2024", 1)
+            variant = "\n".join(lines).encode()
+            filing["file_sha256"]["original.htm"] = sha256(variant).hexdigest()
+            output.writestr("manifest.json", json.dumps(manifest))
+            output.writestr(filing["path"], variant)
+        archive = mutated.getvalue()
+
+    def reply(_case: str, stage: str, request: dict[str, Any]) -> str:
+        if stage == "period-interval-chains":
+            sources = {
+                "neighbor": ["8:791813", "8:792380"], "wrong_date": ["8:791813", "8:792072"],
+                "missing_heading": ["8:792072"], "backward": ["8:792072", "8:791813"],
+            }
+            return json.dumps({"claims": [
+                {"target": "8:793412", "kind": "annual_period", "sources": sources[control]},
+            ]})
+        if control == "wrong_date" and stage in {"statement-31", "statement-review-31", "period-headers"}:
+            ledger = "search" if stage.startswith("statement-") else "period_interpretation"
+            return str(before[ledger]["calls"][stage]["reply"])
+        return str(runner.replay_case(before, stage, request))
+
+    result = runner.run(archive, reply, model_statements=True, model_money=True, model_notes=True,
+                        interval_header_chains=True)["SFM-2024"]
+    first = result["period_interpretation"]["dated_observations"][0]
+    assert first["value"] == before["period_interpretation"]["dated_observations"][0]["value"]
+    assert first["end"] == "2024-12-29"
+    assert first["annual_sources"] == []
+    assert gap in first["gap"]
+    assert result["lookup"]["answer"]["status"] == "evidence_unavailable"
+    assert result["lookup"]["fact"] is None
+    assert "7,719,290" in result["citation_excerpts"]["dated-revenue-1"]
 
 
 @pytest.mark.parametrize(("case_id", "selected", "unavailable"), [

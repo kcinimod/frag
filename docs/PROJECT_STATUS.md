@@ -1,5 +1,12 @@
 # Project status
 
+## Original annual interval header chains (#126)
+
+The candidate lookup linked nine reviewed intervals across Sprouts, Wingstop,
+and Becton Dickinson using authored replies. All three cases and the score
+replayed with sockets blocked. Fiscal-year links stayed unresolved. The live
+comparison brief is pending agreement. [Evidence and replay](../artifacts/phase06/annual-lookup-evaluation/interval-headings/README.md)
+
 ## Revised annual lookup claims regression (#124)
 
 On the opened 40-question cohort, revision `e9f3224` raised exact
