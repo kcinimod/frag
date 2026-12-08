@@ -188,3 +188,215 @@ def test_unfamiliar_period_caption_reaches_the_model() -> None:
     )
     assert "period-headers" in result["period_interpretation"]["calls"]
     assert result["observations"] == []
+
+
+@pytest.mark.parametrize("control", [
+    "original", "unfamiliar", "wrong_label", "subannual", "regional", "segment", "neighboring_title", "component",
+])
+def test_model_statement_lookup_links_original_rows(monkeypatch: pytest.MonkeyPatch, control: str) -> None:
+    monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
+    runner = importlib.import_module("lookup_model_periods")
+    archive_bytes = INPUTS.read_bytes()
+    if control in {"unfamiliar", "subannual"}:
+        # Synthetic source variants. The original coordinates and visible amounts stay fixed.
+        output = BytesIO()
+        with ZipFile(INPUTS) as saved, ZipFile(output, "w") as variant:
+            manifest = json.loads(saved.read("manifest.json"))
+            for source in manifest["sources"]:
+                path = source["path"]
+                original = saved.read(path)
+                if source["ticker"] == "CRWD":
+                    if control == "unfamiliar":
+                        label_start = original.rindex(
+                            b">Total revenue</span></td>", 0, original.index(b'id="f-160"'),
+                        )
+                        changed = original[:label_start] + original[label_start:].replace(
+                            b">Total revenue</span></td>", b">Group takings</span></td>", 1,
+                        )
+                        title = b"Consolidated Statements of Operations"
+                        alternate = b"Group-wide Trading and Earnings".ljust(len(title))
+                        changed = changed.replace(b">" + title + b"</span></div>",
+                                                  b">" + alternate + b"</span></div>", 1)
+                    else:
+                        start = original.index(b'<xbrli:context id="c-1">')
+                        end = original.index(b"</xbrli:context>", start)
+                        context = original[start:end].replace(b"2024-02-01", b"2024-11-01")
+                        changed = original[:start] + context + original[end:]
+                    assert changed != original
+                    original = changed
+                    source["file_sha256"]["original.htm"] = sha256(original).hexdigest()
+                variant.writestr(path, original)
+            variant.writestr("manifest.json", json.dumps(manifest))
+        archive_bytes = output.getvalue()
+
+    def reply(ticker: str, stage: str, payload: dict[str, Any]) -> str:
+        if stage.startswith("statement-review-"):
+            evidence = json.loads(payload["messages"][1]["content"])
+            supported = evidence["proposed_title"] != "Table of Contents" and evidence["proposed_label"] != "Net sales"
+            return json.dumps({"claims": ["supported" if supported else "unsupported"]})
+        if stage.startswith("statement-"):
+            evidence = json.loads(payload["messages"][1]["content"])
+            expected = REVIEW[ticker]
+            if (ticker, control) in {("CRWD", "regional"), ("DLTR", "segment")}:
+                table, row, title, label = (
+                    (56, 9, "9. Revenue, Deferred Revenue and Remaining Performance Obligations", "Total revenue")
+                    if ticker == "CRWD" else
+                    (60, 7, "Disaggregated Revenue", "Total Dollar Tree segment net sales")
+                )
+                if evidence["table"] != f"table-{table}":
+                    return '{"claims":[]}'
+                return json.dumps({"claims": [{"kind": "consolidated_annual_revenue",
+                                               "row": f"table-{table}/row-{row}", "title": title, "label": label}]})
+            if evidence["table"] != f'table-{expected["physical"][0]}':
+                return '{"claims":[]}'
+            if control == "component" and ticker == "DLTR":
+                return json.dumps({"claims": [{"kind": "consolidated_annual_revenue", "row": "table-31/row-4",
+                                               "title": "CONSOLIDATED STATEMENTS OF OPERATIONS", "label": "Net sales"}]})
+            title_text = ("Group-wide Trading and Earnings" if ticker == "CRWD" and control == "unfamiliar"
+                          else "Consolidated Statements of Operations")
+            if ticker == "CRWD" and control == "neighboring_title":
+                title_text = "Table of Contents"
+            label_text = {"unfamiliar": "Group takings", "wrong_label": "Professional services"}.get(
+                control, "Total revenue",
+            ) if ticker == "CRWD" else "Total revenue"
+            title = next(text for text in evidence["context"].values() if text.casefold() == title_text.casefold())
+            row_id = f'{evidence["table"]}/row-{expected["physical"][1]}'
+            return json.dumps({"claims": [{"kind": "consolidated_annual_revenue",
+                                           "row": row_id, "title": title, "label": label_text}]})
+        return saved_control_reply(ticker, stage, payload, "")
+
+    result = runner.run(archive_bytes, reply, model_statements=True)
+    for ticker, expected in REVIEW.items():
+        table, row, cell = expected["physical"]
+        lookup = result[ticker]["lookup"]
+        if (ticker == "CRWD" and control in {"wrong_label", "subannual", "regional", "neighboring_title"}) or (
+            ticker == "DLTR" and control in {"segment", "component"}
+        ):
+            assert lookup["fact"] is None
+            assert lookup["answer"]["status"] == "evidence_unavailable"
+            assert "fact" not in lookup["answer"]
+            assert ("label outside" if control == "wrong_label" else "did not establish one original"
+                    ) in lookup["answer"]["message"]
+            continue
+        assert lookup["fact"]["locators"]["table"]["table"] == table
+        assert lookup["fact"]["locators"]["metric_label"]["row"] == row
+        locator = lookup["original_cell"]["citation"]["locator"]
+        assert (locator["table"], locator["row"], locator["cell"]) == (table, row, cell)
+        if ticker == "CRWD" and control == "unfamiliar":
+            assert "Group-wide Trading and Earnings" in lookup["original_cell"]["excerpt"]
+            assert "Group takings" in lookup["original_cell"]["excerpt"]
+        else:
+            assert "Total revenue" in lookup["original_cell"]["excerpt"]
+
+
+def test_unfamiliar_original_title_and_row_are_linked(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
+    runner = importlib.import_module("lookup_model_periods")
+    # Original statement coordinates reviewed in the preserved ServiceNow and Buckle 10-Ks.
+    reviewed = {
+        "NOW": (39, 7, 2, "8:859982", "10,984", "Total revenues", "CONSOLIDATED STATEMENTS OF COMPREHENSIVE INCOME",
+                "80b9c19ea6ba54dd51e65659c49def3bd3e67fa8f362d0dced9bf50ef26435b1"),
+        "BKE": (14, 6, 3, "8:506309", "1,217,689", "SALES, Net of returns and allowances",
+                "CONSOLIDATED STATEMENTS OF INCOME",
+                "d7821d197801d0f5693583f4e828d206981fdd2132cfd9ca99f3da714294d0a0"),
+    }
+    output = BytesIO()
+    with ZipFile(PHASE / "fresh-verification/runner/inputs.zip") as saved, ZipFile(output, "w") as variant:
+        sources = [source for source in json.loads(saved.read("manifest.json"))["sources"]
+                   if source["ticker"] in reviewed or source["ticker"] == "META"]
+        for source in sources:
+            original = saved.read(source["path"])
+            expected_hash = (reviewed[source["ticker"]][-1] if source["ticker"] in reviewed
+                             else "3edc983f0f7acc4ef293e57973622e8dbe335c1ff919c4285c8c7e339d21a3db")
+            assert sha256(original).hexdigest() == expected_hash
+            variant.writestr(source["path"], original)
+        variant.writestr("manifest.json", json.dumps({"sources": sources, "questions": [
+            {"case_id": source["ticker"], "accession": source["accession"], "fiscal_year": 2024,
+             "question": "What was reported consolidated revenue in FY2024?"} for source in sources
+        ]}))
+
+    def reply(ticker: str, stage: str, payload: dict[str, Any]) -> str:
+        if ticker == "META":
+            # Both notes contain structurally eligible annual company-wide totals.
+            if stage in {"statement-32", "statement-33"}:
+                table = int(stage.rsplit("-", 1)[1])
+                title = ("Note 2. Revenue" if table == 32 else
+                         "Revenue disaggregated by geography, based on the addresses of our customers, "
+                         "consists of the following (in millions):")
+                return json.dumps({"claims": [{"kind": "consolidated_annual_revenue", "row": f"table-{table}/row-8",
+                                               "title": title, "label": "Total revenue"}]})
+            if stage in {"statement-review-32", "statement-review-33"}:
+                return '{"claims":["unsupported"]}'
+            return '{"claims":[]}'
+        table, row, _, target, _, label, title, _ = reviewed[ticker]
+        if stage == f"statement-{table}":
+            return json.dumps({"claims": [{"kind": "consolidated_annual_revenue",
+                                           "row": f"table-{table}/row-{row}", "title": title, "label": label}]})
+        if stage == f"statement-review-{table}":
+            return '{"claims":["supported"]}'
+        if ticker == "BKE" and stage == "period-headers":
+            return json.dumps({"claims": [{"kind": "annual_period", "target": target,
+                                           "sources": ["8:503971", "8:504450"], "fiscal_year": None}]})
+        if ticker == "BKE" and stage.startswith("period-names-"):
+            evidence = json.loads(payload["messages"][1]["content"])
+            return json.dumps({"claims": ["8:669492:4"] if "8:669492:4" in evidence else []})
+        return '{"claims":[]}'
+
+    result = runner.run(output.getvalue(), reply, model_statements=True)
+    assert set(result["META"]["search"]["calls"]) >= {"statement-review-32", "statement-review-33"}
+    assert result["META"]["lookup"]["answer"]["status"] == "evidence_unavailable"
+    assert result["META"]["lookup"]["fact"] is None
+    for ticker, (table, row, cell, _, raw, label, _, _) in reviewed.items():
+        case = result[ticker]
+        assert case["search"]["selected"]["label"]["row"] == row
+        observation = case["period_interpretation"]["dated_observations"][0]
+        assert observation["raw_amount"] == raw
+        assert tuple(observation["value"][key] for key in ("table", "row", "cell")) == (table, row, cell)
+        if ticker == "BKE":
+            assert label in case["lookup"]["original_cell"]["excerpt"]
+        else:
+            assert raw in case["citation_excerpts"]["dated-revenue-1"]
+
+
+def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
+    runner = importlib.import_module("lookup_model_periods")
+    output = BytesIO()
+    with ZipFile(PHASE / "fresh-lookup/runner/inputs.zip") as saved, ZipFile(output, "w") as variant:
+        source = next(source for source in json.loads(saved.read("manifest.json"))["sources"]
+                      if source["ticker"] == "ADSK")
+        original = saved.read(source["path"])
+        assert sha256(original).hexdigest() == "8f8296f88b288b775baf5f8b312d44201ad339f401493eba726e9d5430e98de1"
+        # Synthetic naming passage. Retain the original statement and disclosures used for verification.
+        naming = "Fiscal 2025 closed on January 31, 2025 and Fiscal 2024 closed on January 31, 2024."
+        changed = original.replace(b"</body>", b"<div>" + naming.encode() + b"</div></body>", 1)
+        assert changed != original
+        source["file_sha256"]["original.htm"] = sha256(changed).hexdigest()
+        variant.writestr(source["path"], changed)
+        variant.writestr("manifest.json", json.dumps({"sources": [source], "questions": [
+            {"case_id": "ADSK", "accession": source["accession"], "fiscal_year": 2025,
+             "question": "What was reported consolidated revenue in FY2025?"}
+        ]}))
+
+    def reply(ticker: str, stage: str, payload: dict[str, Any]) -> str:
+        if stage == "statement-33":
+            return json.dumps({"claims": [{"kind": "consolidated_annual_revenue", "row": "table-33/row-10",
+                                           "title": "CONSOLIDATED STATEMENTS OF OPERATIONS",
+                                           "label": "Total net revenue"}]})
+        if stage == "statement-review-33":
+            return '{"claims":["supported"]}'
+        if stage == "period-headers":
+            return json.dumps({"claims": [{"kind": "annual_period", "target": "8:1183224",
+                                           "sources": ["8:1172319", "8:1172591"], "fiscal_year": None}]})
+        if stage.startswith("period-names-"):
+            evidence = json.loads(payload["messages"][1]["content"])
+            return json.dumps({"claims": [key for key, item in evidence.items() if item["text"] == naming]})
+        return '{"claims":[]}'
+
+    case = runner.run(output.getvalue(), reply, model_statements=True)["ADSK"]
+    answer = case["lookup"]["answer"]
+    assert answer["status"] == "answered", answer.get("message")
+    assert answer["fact"]["normalized_amount"] == "6131000000"
+    citation = next(item for item in answer["citations"] if item["id"] == "revenue")
+    assert tuple(citation["locator"][key] for key in ("table", "row", "cell")) == (33, 10, 2)
+    assert "Total net revenue" in case["citation_excerpts"]["revenue"]

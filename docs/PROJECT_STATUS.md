@@ -1,5 +1,12 @@
 # Project status
 
+## Model-led annual revenue statements (#121)
+
+The candidate links the original consolidated statement title, total revenue
+row, and amount. It matched the two #120 originals in live Qwen runs. Their
+lookups still need applicable disclosure evidence before returning a numeric
+answer. [Comparison, original locators, and replay](../artifacts/phase06/model-statements/README.md)
+
 ## Model-led annual fiscal periods (#120)
 
 The question-driven revenue candidate records issuer fiscal-year names
