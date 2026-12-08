@@ -22,6 +22,90 @@ PHASE = Path(__file__).resolve().parents[1] / "artifacts/phase06"
 INPUTS = PHASE / "model-periods/inputs.zip"
 INPUTS_SHA = "97857029f28dfb02c95d55c1c5bbe09064575ed7e61f8e3043a2db326d99996d"
 RETAINED = PHASE / "model-periods/live-run.json.gz"
+EVALUATION = PHASE / "annual-lookup-evaluation"
+
+
+def evaluation_case(case_id: str) -> tuple[bytes, dict[str, Any]]:
+    with ZipFile(EVALUATION / "captures.zip") as captures:
+        record = json.loads(gzip.decompress(captures.read(f"candidate/{case_id}.json.gz")))["case"]
+    output = BytesIO()
+    with ZipFile(EVALUATION / "custody.zip") as custody, \
+            ZipFile(BytesIO(custody.read("runner/inputs.zip"))) as originals, ZipFile(output, "w") as selected:
+        manifest = json.loads(originals.read("manifest.json"))
+        question, = (item for item in manifest["questions"] if item["case_id"] == case_id)
+        source, = (item for item in manifest["sources"] if item["accession"] == question["accession"])
+        selected.writestr("manifest.json", json.dumps({"sources": [source], "questions": [question]}))
+        selected.writestr(source["path"], originals.read(source["path"]))
+    return output.getvalue(), record
+
+
+@pytest.mark.parametrize(("case_id", "selected", "unavailable"), [
+    ("BDX-2025", True, False), ("ABBV-2024", False, False), ("BDX-2025", False, True),
+])
+def test_model_statement_distinguishes_rejected_nominations_from_competing_statements(
+    monkeypatch: pytest.MonkeyPatch, case_id: str, selected: bool, unavailable: bool,
+) -> None:
+    monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
+    runner = importlib.import_module("lookup_model_periods")
+    archive, record = evaluation_case(case_id)
+
+    def reply(_case: str, stage: str, request: dict[str, Any]) -> str:
+        if unavailable and stage == "statement-53":
+            raise TimeoutError("The disclosure table could not be reviewed.")
+        if stage.startswith("statement-"):
+            return replay_claim_call(record["search"]["calls"], stage, request)
+        return '{"claims":[]}'
+
+    result = runner.run(archive, reply, model_statements=True)[case_id]
+    if selected:
+        assert result["selection"] == {"table_id": "table-39", "row_id": "table-39/row-3"}
+        assert "table-53" in result["search"]["rejected_nominations"]
+        assert len(result["period_interpretation"]["dated_observations"]) == 3
+    else:
+        assert result["selection"] is None
+        assert result["lookup"]["answer"]["status"] == "evidence_unavailable"
+        if unavailable:
+            assert result["search"]["calls"]["statement-53"]["status"] == "TimeoutError"
+
+
+@pytest.mark.parametrize("include_fiscal_year", [False, True])
+def test_model_period_schema_keeps_the_reporting_date_separate_from_the_fiscal_year(
+    monkeypatch: pytest.MonkeyPatch, include_fiscal_year: bool,
+) -> None:
+    monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
+    runner = importlib.import_module("lookup_model_periods")
+    archive, record = evaluation_case("SFM-2022")
+
+    def reply(_case: str, stage: str, request: dict[str, Any]) -> str:
+        if stage.startswith("statement-"):
+            return replay_claim_call(record["search"]["calls"], stage, request)
+        if stage == "period-headers":
+            schema = request["response_format"]["schema"]["properties"]["claims"]["items"]
+            forms = {item["properties"]["kind"]["enum"][0]: item for item in schema["anyOf"]}
+            assert "fiscal_year" not in forms["annual_period"]["properties"]
+            assert "fiscal_year" in forms["fiscal_year_name"]["required"]
+            assert forms["annual_period"]["additionalProperties"] is False
+            saved_reply = str(record["period_interpretation"]["calls"][stage]["reply"])
+            if include_fiscal_year:
+                return saved_reply
+            wrong_reply = json.loads(saved_reply)
+            return json.dumps({"claims": [{key: value for key, value in claim.items() if key != "fiscal_year"}
+                                         for claim in wrong_reply["claims"]]})
+        if stage == "period-names-1":
+            return '{"claims":["8:1009320:4"]}'
+        if stage.startswith("period-confirm-"):
+            return '{"claims":[{"role":"period_end","name":"Fiscal year 2022"}]}'
+        return '{"claims":[]}'
+
+    result = runner.run(archive, reply, model_statements=True)["SFM-2022"]
+    fact = result["lookup"]["fact"]
+    if include_fiscal_year:
+        assert fact is None
+        assert "period claim fields do not match its kind" in result["lookup"]["answer"]["message"]
+        return
+    assert fact["reporting_period"] == {"kind": "annual", "fiscal_year": 2022,
+                                        "start": "2022-01-03", "end": "2023-01-01"}
+    assert fact["normalized_amount"] == "6404223000"
 
 # Independently checked coordinates and direct naming passages in the two original SEC filings.
 REVIEW: dict[str, dict[str, Any]] = {
@@ -71,7 +155,9 @@ def saved_control_reply(case: str, stage: str, request: dict[str, Any], control:
             headers = ["8:1074748", "8:1075338"]
         elif control == "missing_annual_header":
             headers = headers[-1:]
-        claims.append({"target": expected["cell"], "kind": "annual_period", "sources": headers, "fiscal_year": None})
+        form = request["response_format"]["schema"]["properties"]["claims"]["items"]
+        fields = {"fiscal_year": None} if "anyOf" not in form else {}
+        claims.append({"target": expected["cell"], "kind": "annual_period", "sources": headers, **fields})
     return json.dumps({"claims": claims})
 
 
@@ -133,7 +219,7 @@ def test_model_lookup_cites_complete_original_inventory_for_absent_year(monkeypa
         return str(runner.replay_case(saved, stage, request))
 
     result = runner.run(output.getvalue(), replay, model_statements=True, model_money=True, model_notes=True,
-                        expanded_original_evidence=False)["CRWD"]
+                        expanded_original_evidence=False, revised_claims=False)["CRWD"]
     answer = result["lookup"]["answer"]
     assert answer["status"] == "evidence_unavailable"
     assert answer["reason"] == "absent", answer["message"]
@@ -367,7 +453,7 @@ def test_unfamiliar_original_title_and_row_are_linked(monkeypatch: pytest.Monkey
             return '{"claims":["supported"]}'
         if ticker == "BKE" and stage == "period-headers":
             return json.dumps({"claims": [{"kind": "annual_period", "target": target,
-                                           "sources": ["8:503971", "8:504450"], "fiscal_year": None}]})
+                                           "sources": ["8:503971", "8:504450"]}]})
         if ticker == "BKE" and stage.startswith("period-names-"):
             evidence = json.loads(payload["messages"][1]["content"])
             return json.dumps({"claims": ["8:669492:4"] if "8:669492:4" in evidence else []})
@@ -625,13 +711,13 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
             if control == "external_annual":
                 return '{"claims":[]}'
             return json.dumps({"claims": [{"kind": "annual_period", "target": target,
-                                           "sources": headers, "fiscal_year": None}]})
+                                           "sources": headers}]})
         if stage == "period-external-headers" and control == "external_annual":
             sources = json.loads(payload["messages"][1]["content"])["sources"]
             heading, = (key for key, entry in sources.items() if entry.get("outside_table")
                         and entry["text"] == "Fiscal year ended January 31,")
             return json.dumps({"claims": [{"kind": "annual_period", "target": target,
-                                           "sources": [heading, *headers], "fiscal_year": None}]})
+                                           "sources": [heading, *headers]}]})
         if stage.startswith("period-names-"):
             evidence = json.loads(payload["messages"][1]["content"])
             return json.dumps({"claims": [key for key, item in evidence.items() if item["text"] == naming]})

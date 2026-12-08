@@ -51,6 +51,10 @@ class StatementClaim:
         return Selection(table_id, f"{table_id}/row-{self.label.row}")
 
 
+class RejectedNomination(UnsupportedLayout):
+    """The nominated statement does not resolve to the supplied original evidence."""
+
+
 def _annual_cells(
     inventory: FilingInventory, row: list[GridCell], cik: str, cover_end: date,
 ) -> list[GridCell]:
@@ -140,17 +144,21 @@ def _interpret_table(
     if claims is None:
         raise UnsupportedLayout(f"Filing interpretation failed for {table_id}.")
     claim = claims[0]
-    if (len(claims) != 1 or not isinstance(claim, dict) or set(claim) != {"kind", "row", "title", "label"}
-            or claim["kind"] != CLAIM_KIND or any(not isinstance(claim[key], str) for key in ("row", "title", "label"))):
+    if len(claims) != 1:
         raise UnsupportedLayout(f"The model returned an invalid statement claim for {table_id}.")
+    if (not isinstance(claim, dict) or set(claim) != {"kind", "row", "title", "label"}
+            or claim["kind"] != CLAIM_KIND or any(not isinstance(claim[key], str) for key in ("row", "title", "label"))):
+        raise RejectedNomination(f"The model returned an invalid statement claim for {table_id}.")
     chosen_amounts = eligible.get(claim["row"])
     if not chosen_amounts:
-        raise UnsupportedLayout(f"The model cited a row without consolidated annual revenue contexts in {table_id}.")
+        raise RejectedNomination(f"The model cited a row without consolidated annual revenue contexts in {table_id}.")
     matching_labels = [
         cells[key] for key in labels
         if cells[key].row == chosen_amounts[0].row and cells[key].cell.text == claim["label"]
     ]
-    if len(matching_labels) != 1:
+    if not matching_labels:
+        raise RejectedNomination(f"The model cited a label outside the selected revenue row in {table_id}.")
+    if len(matching_labels) > 1:
         raise UnsupportedLayout(f"The model cited a label outside the selected revenue row in {table_id}.")
     label = matching_labels[0]
     headings = {item.position: item for item in context.values() if item.text == claim["title"]}
@@ -158,7 +166,9 @@ def _interpret_table(
         cells[key].cell.position: cells[key].cell for key in titles if key in cells
         and cells[key].row < label.row and cells[key].cell.text == claim["title"]
     })
-    if len(headings) != 1:
+    if not headings:
+        raise RejectedNomination(f"The model did not cite a unique title for the selected statement in {table_id}.")
+    if len(headings) > 1:
         raise UnsupportedLayout(f"The model did not cite a unique title for the selected statement in {table_id}.")
     heading = next(iter(headings.values()))
     review = calls.request(f"statement-review-{table.number}", {
@@ -187,6 +197,7 @@ def _interpret_table(
 def interpret_statement(
     inventory: FilingInventory, source: dict[str, Any], model: Model, *, model_money: bool = True,
     model_notes: bool = False, note_year: int | None = None, expanded_original_evidence: bool = True,
+    revised_claims: bool = True,
 ) -> dict[str, Any]:
     """Discover and extract the unique model-selected statement through the annual evidence checks."""
     if model_notes and not model_money:
@@ -206,19 +217,29 @@ def interpret_statement(
     matches = []
     previous = None
     issues = []
+    rejected = {}
     for table in inventory.document.visible_tables:
         try:
             claim = _interpret_table(inventory, table, previous, calls, cik, cover_end)
+        except RejectedNomination as exc:
+            if revised_claims:
+                rejected[f"table-{table.number}"] = str(exc)
+            else:
+                issues.append(str(exc))
         except UnsupportedLayout as exc:
             issues.append(str(exc))
         else:
             if claim is not None:
                 matches.append(claim)
         previous = table
+    if rejected:
+        ledger["rejected_nominations"] = rejected
     if issues:
         result = selection_stop("unsupported_scope", " ".join(issues))
     elif len(matches) != 1:
-        result = selection_stop("unsupported_scope", "The model did not establish one original consolidated annual revenue row.")
+        message = (" ".join(rejected.values()) if not matches and rejected else
+                   "The model did not establish one original consolidated annual revenue row.")
+        result = selection_stop("unsupported_scope", message)
     else:
         match = matches[0]
         ledger["selected"] = {
@@ -230,6 +251,7 @@ def interpret_statement(
                 inventory, replace(match.table, heading=match.heading), match.rows, match.label,
                 source | {"source_id": source_id}, model, model_money=model_money,
                 expanded_original_evidence=expanded_original_evidence,
+                revised_claims=revised_claims,
             )
         except UnsupportedLayout as exc:
             result = selection_stop("unsupported_layout", str(exc), match.selection)

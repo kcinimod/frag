@@ -48,6 +48,7 @@ def replay_case(case: Record, stage: str, request: Record) -> str:
 def run(
     archive_bytes: bytes, model: Model, *, model_statements: bool = False, model_money: bool = False,
     model_notes: bool = False, include_selection_evidence: bool = False, expanded_original_evidence: bool = True,
+    revised_claims: bool = True,
 ) -> Record:
     if model_money and not model_statements:
         raise ValueError("Monetary interpretation requires model-led statement selection.")
@@ -77,7 +78,8 @@ def run(
             print(case_id, flush=True)
             if model_statements:
                 selection = interpret_statement(inventory, source, ask, model_money=model_money, model_notes=model_notes,
-                                                note_year=year, expanded_original_evidence=expanded_original_evidence)
+                                                note_year=year, expanded_original_evidence=expanded_original_evidence,
+                                                revised_claims=revised_claims)
                 nomination = selection["statement_interpretation"]
             else:
                 nomination = search(inventory, REVENUE_ROW_QUESTION, ask, expanded_inventory=True)
@@ -161,8 +163,11 @@ def main() -> None:
         saved = json.loads(gzip.decompress(retained))
         # Earlier archives replay their original model boundary and request set.
         expanded = saved["inputs"].get("expanded_original_evidence", False)
+        revised = saved["inputs"].get("revised_claims", False)
         if args.model_statements and expanded:
             identity["expanded_original_evidence"] = True
+        if args.model_statements and revised:
+            identity["revised_claims"] = True
         if saved["inputs"] != identity:
             raise ValueError("Replay inputs differ from the retained run.")
 
@@ -170,10 +175,11 @@ def main() -> None:
             return replay_case(saved["cases"][case_id], stage, request)
 
         cases = run(archive, recorded, model_statements=args.model_statements, model_money=args.model_money,
-                    model_notes=args.model_notes, expanded_original_evidence=expanded)
+                    model_notes=args.model_notes, expanded_original_evidence=expanded, revised_claims=revised)
     else:
         if args.model_statements:
             identity["expanded_original_evidence"] = True
+            identity["revised_claims"] = True
 
         def capture(model: Model) -> Record:
             def live(case_id: str, stage: str, request: Record) -> str:
