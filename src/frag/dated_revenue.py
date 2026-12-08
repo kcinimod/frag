@@ -384,7 +384,7 @@ def _inline_period(
 
 def _visible_fact(
     statement: DatedStatement, header: GridCell, end: date, base: dict[str, Any],
-    *, preserve_physical_cells: bool = False,
+    *, preserve_physical_cells: bool = False, claimed_currency: str | None = None,
 ) -> tuple[dict[str, Any], GridCell]:
     table, rows, label, scale = statement.table, statement.rows, statement.label, statement.scale
     revenue_row = rows[label.row - 1]
@@ -399,24 +399,26 @@ def _visible_fact(
     amount = _normalize(raw, scale)
     if amount is None or amount.startswith("-"):
         raise UnsupportedLayout("Inline XBRL amount or sign conflicts with the displayed revenue amount.")
-    markers = [
-        entry for row in rows[header.row:label.row] for entry in row
-        if entry.cell.text in {"$", "US$", "USD"} and set(entry.columns) <= set(header.columns)
-    ]
-    if statement.requires_separate_currency_marker:
-        markers = [entry for entry in revenue_row if entry is not value
-                   and entry.cell.text and set(entry.columns) <= set(header.columns)]
-        if len(markers) != 1 or markers[0].cell.text not in {"$", "US$", "USD"}:
-            raise UnsupportedLayout("The visible revenue column lacks an unambiguous dollar currency marker.")
-    if not markers and statement.expanded_columns:
-        markers = [entry for entry in rows[label.row - 1]
-                   if entry.cell.text.startswith("$") and _normalize(entry.cell.text, 1) is not None
-                   and set(entry.columns) <= set(header.columns)]
     explicit_label = (not preserve_physical_cells
                       and EXPLICIT_FISCAL_YEAR.fullmatch(statement.annual.cell.text) is not None)
     physical = preserve_physical_cells or explicit_label
-    currency_locator = (markers[0].locator(table, original_position=physical)
-                        if markers else statement.currency_declaration)
+    currency_locator = statement.currency_declaration
+    if claimed_currency is None:
+        markers = [
+            entry for row in rows[header.row:label.row] for entry in row
+            if entry.cell.text in {"$", "US$", "USD"} and set(entry.columns) <= set(header.columns)
+        ]
+        if statement.requires_separate_currency_marker:
+            markers = [entry for entry in revenue_row if entry is not value
+                       and entry.cell.text and set(entry.columns) <= set(header.columns)]
+            if len(markers) != 1 or markers[0].cell.text not in {"$", "US$", "USD"}:
+                raise UnsupportedLayout("The visible revenue column lacks an unambiguous dollar currency marker.")
+        if not markers and statement.expanded_columns:
+            markers = [entry for entry in revenue_row
+                       if entry.cell.text.startswith("$") and _normalize(entry.cell.text, 1) is not None
+                       and set(entry.columns) <= set(header.columns)]
+        if markers:
+            currency_locator = markers[0].locator(table, original_position=physical)
     if currency_locator is None:
         raise UnsupportedLayout("The visible statement currency could not be established.")
     assert table.heading is not None
@@ -449,7 +451,7 @@ def _visible_fact(
     return {
         **base, "fact_id": revenue_fact_id(base["source_id"], year),
         "metric": "reported_consolidated_revenue", "metric_label": label.cell.text,
-        "raw_amount": raw, "normalized_amount": amount, "currency": "USD", "scale": scale,
+        "raw_amount": raw, "normalized_amount": amount, "currency": claimed_currency or "USD", "scale": scale,
         "basis": "as_reported_in_filing", "scope": "consolidated",
         "reporting_period": {"kind": "annual", "fiscal_year": year, "start": start, "end": end.isoformat()},
         "inline_xbrl": None, "locators": locators,
@@ -494,8 +496,9 @@ def _verify_inline(
         document.unit_measures.get(inline.get("unitref") or "", []),
         "The inline XBRL currency unit does not resolve uniquely.",
     )
-    if measure.text.casefold() != "iso4217:usd":
-        raise UnsupportedLayout("The USD inline XBRL unit and visible statement currency could not be reconciled.")
+    currency = fact["currency"]
+    if measure.text.casefold() != f"iso4217:{currency.lower()}":
+        raise UnsupportedLayout(f"The {currency} inline XBRL unit and visible statement currency could not be reconciled.")
     if statement.expanded_columns and value.cell.text.startswith("$"):
         fact["raw_amount"] = value.cell.text.removeprefix("$").lstrip()
     fact["reporting_period"]["start"] = start.isoformat()

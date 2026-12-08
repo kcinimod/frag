@@ -184,7 +184,7 @@ def _interpret_table(
 
 
 def interpret_statement(
-    inventory: FilingInventory, source: dict[str, Any], model: Model,
+    inventory: FilingInventory, source: dict[str, Any], model: Model, *, model_money: bool = True,
 ) -> dict[str, Any]:
     """Discover and extract the unique model-selected statement through the annual evidence checks."""
     digest = inventory.original_sha256
@@ -224,7 +224,7 @@ def interpret_statement(
         try:
             evidence, periods = interpret_periods(
                 inventory, replace(match.table, heading=match.heading), match.rows, match.label,
-                source | {"source_id": source_id}, model,
+                source | {"source_id": source_id}, model, model_money=model_money,
             )
         except UnsupportedLayout as exc:
             result = selection_stop("unsupported_layout", str(exc), match.selection)

@@ -8,6 +8,7 @@ import json
 import re
 from typing import TYPE_CHECKING, Any
 
+from frag.annual_monetary_claims import MonetaryClaim, interpret_money
 from frag.dated_revenue import (
     CONTRACT_REVENUE_CONCEPTS, DatedStatement, _cover, _expanded_context, _original_cover_end,
     _scoped_statement_scale, _shared_source_requirements, _statement_inline_dates, _verify_inline, _visible_fact,
@@ -280,15 +281,21 @@ def _confirm_single_mapping(calls: ClaimCalls, ref_id: str, ref: Reference, issu
 def _fact(
     inventory: FilingInventory, table: Table, rows: list[list[GridCell]], label: GridCell, source: dict[str, Any],
     observation: Observation, annual: list[Reference], year: int, names: list[Reference],
-    cik: str, company: str, cover_end: date,
+    cik: str, company: str, cover_end: date, money: MonetaryClaim | None,
 ) -> dict[str, Any]:
-    scale, unit, declares_dollars = _scoped_statement_scale(table, rows[:label.row - 1], label, observation.cell)
+    if money is None:
+        scale, unit, declares_dollars = _scoped_statement_scale(
+            table, rows[:label.row - 1], label, observation.cell,
+        )
+        currency_source = unit if declares_dollars else None
+    else:
+        scale, unit, currency_source = money.scale, money.scale_source, money.currency_source
     annual_cell, year_cell = annual[0].header, annual[-1].header
     assert annual_cell is not None and year_cell is not None and table.heading is not None
     statement = DatedStatement(
         table, rows, label, annual_cell, scale, unit, original_dated_columns=True,
         expanded_columns=True, accepts_aggregate_revenues_tag=True,
-        fiscal_labels={observation.end: year}, currency_declaration=unit if declares_dollars else None,
+        fiscal_labels={observation.end: year}, currency_declaration=currency_source,
     )
     base = {
         "source_id": source["source_id"],
@@ -300,7 +307,8 @@ def _fact(
         "include_inline_period_citation": True,
         "fiscal_year_sources": [ref.locator for ref in names],
     }
-    fact, value = _visible_fact(statement, year_cell, observation.end, base, preserve_physical_cells=True)
+    fact, value = _visible_fact(statement, year_cell, observation.end, base, preserve_physical_cells=True,
+                                claimed_currency=money.currency if money else None)
     if value != observation.cell:
         raise UnsupportedLayout("The cited statement column does not identify the tagged revenue cell uniquely.")
     _verify_inline(inventory.document, statement, value, observation.end, None, cik, fact, None)
@@ -309,7 +317,7 @@ def _fact(
 
 def interpret_periods(
     inventory: FilingInventory, table: Table, rows: list[list[GridCell]], label: GridCell,
-    source: dict[str, Any], model: Model,
+    source: dict[str, Any], model: Model, *, model_money: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     digest = inventory.original_sha256
     if source.get("source_hash") != digest or source.get("source_id", f"sha256:{digest}") != f"sha256:{digest}":
@@ -363,6 +371,16 @@ def interpret_periods(
                     elif matches:
                         issues.append("The cited end date does not identify a unique cell.")
 
+    money_claims: dict[str, MonetaryClaim] = {}
+    money_gap = None
+    if model_money and not issues:
+        targets = {}
+        for key, observation in observations.items():
+            annual_claim = next((claim for claim in claims[key] if claim.kind == "annual_period"), None)
+            if annual_claim is not None and (header := annual_claim.references[-1].header) is not None:
+                targets[key] = (observation.cell, header)
+        money_claims, money_gap = interpret_money(table, rows, label, targets, calls)
+
     facts, dated = [], []
     focus = document.cover_facts.get("dei:documentfiscalyearfocus", [])
     for key, observation in observations.items():
@@ -403,8 +421,16 @@ def interpret_periods(
                     "sources": [ref.locator for ref in sources],
                 }
             try:
+                money = money_claims.get(key)
+                if model_money and money is None:
+                    raise UnsupportedLayout(money_gap or "No original monetary caption establishes the revenue units.")
+                if money is not None:
+                    entry["monetary_claim"] = {
+                        "scale": money.scale, "currency": money.currency,
+                        "scale_source": money.scale_source, "currency_source": money.currency_source,
+                    }
                 fact = _fact(inventory, table, rows, label, source, observation, annual[0], year, sources,
-                             cik, company, cover_end)
+                             cik, company, cover_end, money)
             except UnsupportedLayout as exc:
                 entry["gap"] = str(exc)
             else:

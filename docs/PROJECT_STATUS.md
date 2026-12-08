@@ -1,5 +1,12 @@
 # Project status
 
+## Model-led monetary captions (#122)
+
+The annual revenue candidate asks the local model to identify and review the
+currency and scale evidence for each selected cell. It retains the original
+locators and withholds amounts when ownership, units, or structured agreement
+cannot be established. [Comparison and replay](../artifacts/phase06/model-money/README.md)
+
 ## Model-led annual revenue statements (#121)
 
 The candidate links the original consolidated statement title, total revenue

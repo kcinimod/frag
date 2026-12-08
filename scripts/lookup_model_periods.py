@@ -35,7 +35,9 @@ Record = dict[str, Any]
 Model = Callable[[str, str, Record], str]
 
 
-def run(archive_bytes: bytes, model: Model, *, model_statements: bool = False) -> Record:
+def run(archive_bytes: bytes, model: Model, *, model_statements: bool = False, model_money: bool = False) -> Record:
+    if model_money and not model_statements:
+        raise ValueError("Monetary interpretation requires model-led statement selection.")
     cases: Record = {}
     with ZipFile(BytesIO(archive_bytes)) as archive:
         manifest = json.loads(archive.read("manifest.json"))
@@ -59,7 +61,7 @@ def run(archive_bytes: bytes, model: Model, *, model_statements: bool = False) -
 
             print(case_id, flush=True)
             if model_statements:
-                selection = interpret_statement(inventory, source, ask)
+                selection = interpret_statement(inventory, source, ask, model_money=model_money)
                 nomination = selection["statement_interpretation"]
             else:
                 nomination = search(inventory, REVENUE_ROW_QUESTION, ask, expanded_inventory=True)
@@ -114,12 +116,17 @@ def main() -> None:
     parser.add_argument("--inputs-sha256", required=True)
     parser.add_argument("--replay", type=Path)
     parser.add_argument("--model-statements", action="store_true", help="Interpret statement and row wording with the model.")
+    parser.add_argument("--model-money", action="store_true", help="Interpret original monetary captions with the model.")
     args = parser.parse_args()
+    if args.model_money and not args.model_statements:
+        parser.error("--model-money requires --model-statements")
     archive = hashed_bytes(args.inputs, args.inputs_sha256)
     settings = json.loads(gzip.decompress(hashed_bytes(SETTINGS_PATH, SETTINGS_SHA)))["settings"]
     identity = {"runner_sha256": args.inputs_sha256, "model_settings": settings, "search_question": REVENUE_ROW_QUESTION}
     if args.model_statements:
         identity["model_statements"] = True
+    if args.model_money:
+        identity["model_money"] = True
     args.output.mkdir(parents=True, exist_ok=False)
     if args.replay:
         sys.addaudithook(block_sockets)
@@ -130,21 +137,21 @@ def main() -> None:
 
         def recorded(case_id: str, stage: str, request: Record) -> str:
             case = saved["cases"][case_id]
-            calls = (case["period_interpretation"]["calls"] if stage.startswith("period-")
+            calls = (case["period_interpretation"]["calls"] if stage.startswith(("period-", "money-"))
                      else case["search"]["calls"])
             return replay_claim_call(calls, stage, request)
 
-        cases = run(archive, recorded, model_statements=args.model_statements)
+        cases = run(archive, recorded, model_statements=args.model_statements, model_money=args.model_money)
     else:
         def capture(model: Model) -> Record:
             def live(case_id: str, stage: str, request: Record) -> str:
                 try:
                     return model(case_id, stage, request)
                 except ValueError as exc:
-                    if stage.startswith(("period-", "statement-")):
+                    if stage.startswith(("period-", "statement-", "money-")):
                         raise InvalidModelResponse(str(exc)) from exc
                     raise
-            return run(archive, live, model_statements=args.model_statements)
+            return run(archive, live, model_statements=args.model_statements, model_money=args.model_money)
 
         cases = live_run(settings, args.output, capture)
     canonical = gzip.compress(json_bytes({"inputs": identity, "cases": cases}), mtime=0)

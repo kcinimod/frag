@@ -13,6 +13,7 @@ from zipfile import ZipFile
 import pytest
 
 from frag.filing_claims import replay_claim_call
+from frag.income_html import table_grid
 from frag.lookup import lookup_citation
 from frag.revenue_selection import Selection, extract_selection, filing_inventory
 from frag.store import SourceError
@@ -358,7 +359,11 @@ def test_unfamiliar_original_title_and_row_are_linked(monkeypatch: pytest.Monkey
             assert raw in case["citation_excerpts"]["dated-revenue-1"]
 
 
-def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("control", [
+    "baseline", "original", "external", "inline", "unresolved", "conflicting", "adjacent",
+    "wrong_column", "wrong_scale", "wrong_currency", "invalid_reference", "wrong_quote",
+])
+def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.MonkeyPatch, control: str) -> None:
     monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
     runner = importlib.import_module("lookup_model_periods")
     output = BytesIO()
@@ -369,14 +374,45 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
         assert sha256(original).hexdigest() == "8f8296f88b288b775baf5f8b312d44201ad339f401493eba726e9d5430e98de1"
         # Synthetic naming passage. Retain the original statement and disclosures used for verification.
         naming = "Fiscal 2025 closed on January 31, 2025 and Fiscal 2024 closed on January 31, 2024."
+        old_caption = b"(In millions, except per share data)"
+        caption = "Monetary figures represent 10^6 USD"
+        if control == "conflicting":
+            caption += ". A thousand dollars corresponds to each printed monetary unit."
         changed = original.replace(b"</body>", b"<div>" + naming.encode() + b"</div></body>", 1)
         assert changed != original
+        adjacent_reference = None
+        if control in {"inline", "adjacent"}:
+            # Place the same-scale declaration in the selected or preceding table.
+            inventory = filing_inventory(changed)
+            table_number = 33 if control == "inline" else 32
+            table = next(table for table in inventory.document.visible_tables if table.number == table_number)
+            lines = changed.split(b"\n")
+            line, column = table.position
+            # Parser columns are character offsets into the decoded original.
+            table_line = lines[line - 1].decode()
+            end = table_line.index(">", column) + 1
+            lines[line - 1] = (table_line[:end] + f"<caption>{caption}</caption>" + table_line[end:]).encode()
+            adjacent_reference = f"{line}:{end + 1}"
+            changed = b"\n".join(lines).replace(old_caption, b"", 1)
+        elif control in {"external", "unresolved", "conflicting"}:
+            changed = changed.replace(old_caption, caption.encode(), 1)
         source["file_sha256"]["original.htm"] = sha256(changed).hexdigest()
         variant.writestr(source["path"], changed)
         variant.writestr("manifest.json", json.dumps({"sources": [source], "questions": [
             {"case_id": "ADSK", "accession": source["accession"], "fiscal_year": 2025,
              "question": "What was reported consolidated revenue in FY2025?"}
         ]}))
+
+    def reference(locator: dict[str, int]) -> str:
+        return f'{locator["line"]}:{locator["character"]}'
+
+    table = next(table for table in filing_inventory(changed).document.visible_tables if table.number == 33)
+    rows = table_grid(table)
+    target = reference(rows[9].cells[1].cell.locator())
+    headers = [
+        reference(cell.cell.locator()) for index, value in [(1, "Fiscal year ended January 31,"), (2, "2025")]
+        for cell in rows[index].cells if cell.cell.text == value
+    ]
 
     def reply(ticker: str, stage: str, payload: dict[str, Any]) -> str:
         if stage == "statement-33":
@@ -386,17 +422,59 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
         if stage == "statement-review-33":
             return '{"claims":["supported"]}'
         if stage == "period-headers":
-            return json.dumps({"claims": [{"kind": "annual_period", "target": "8:1183224",
-                                           "sources": ["8:1172319", "8:1172591"], "fiscal_year": None}]})
+            return json.dumps({"claims": [{"kind": "annual_period", "target": target,
+                                           "sources": headers, "fiscal_year": None}]})
         if stage.startswith("period-names-"):
             evidence = json.loads(payload["messages"][1]["content"])
             return json.dumps({"claims": [key for key, item in evidence.items() if item["text"] == naming]})
+        if stage == "money-captions":
+            evidence = json.loads(payload["messages"][1]["content"])
+            sources = evidence["sources"]
+            matches = [key for key, item in sources.items() if item["text"] in (caption, old_caption.decode())]
+            if control == "adjacent":
+                assert not matches and adjacent_reference not in sources
+                scale_ref = adjacent_reference
+            else:
+                scale_ref, = matches
+            if control == "unresolved":
+                return '{"claims":[]}'
+            if control == "invalid_reference":
+                scale_ref = "1:1"
+            markers = [key for key, item in sources.items() if item["text"] == "$"]
+            currency_ref = markers[1] if control == "wrong_column" else markers[0]
+            if control in {"external", "inline", "conflicting", "adjacent"}:
+                currency_ref = scale_ref
+            scale_text = sources.get(scale_ref, {}).get("text", caption)
+            currency_text = sources.get(currency_ref, {}).get("text", caption)
+            return json.dumps({"claims": [{
+                "target": target, "scale_source": scale_text if control == "external" else scale_ref,
+                "currency_source": currency_text if control == "external" else currency_ref,
+                "scale": 1000 if control == "wrong_scale" else 1_000_000,
+                "currency": "CAD" if control == "wrong_currency" else "USD",
+                "scale_text": "Unprinted caption" if control == "wrong_quote" else scale_text,
+                "currency_text": currency_text,
+            }]})
+        if stage == "money-review":
+            return json.dumps({"claims": [] if control == "conflicting" else [target]})
         return '{"claims":[]}'
 
-    case = runner.run(output.getvalue(), reply, model_statements=True)["ADSK"]
+    case = runner.run(output.getvalue(), reply, model_statements=True, model_money=control != "baseline")["ADSK"]
     answer = case["lookup"]["answer"]
+    if control not in {"baseline", "original", "external", "inline"}:
+        assert answer["status"] == "evidence_unavailable"
+        assert case["lookup"]["fact"] is None
+        assert "6,131" in case["citation_excerpts"]["dated-revenue-1"]
+        gap = case["period_interpretation"]["dated_observations"][0]["gap"]
+        expected = {"wrong_scale": "Inline XBRL scale", "wrong_currency": "inline XBRL unit"}
+        assert expected.get(control, "monetary caption") in gap
+        if control in {"adjacent", "wrong_column", "invalid_reference", "wrong_quote"}:
+            assert "money-review" not in case["period_interpretation"]["calls"]
+        return
     assert answer["status"] == "answered", answer.get("message")
     assert answer["fact"]["normalized_amount"] == "6131000000"
+    assert answer["fact"]["currency"] == "USD"
     citation = next(item for item in answer["citations"] if item["id"] == "revenue")
     assert tuple(citation["locator"][key] for key in ("table", "row", "cell")) == (33, 10, 2)
     assert "Total net revenue" in case["citation_excerpts"]["revenue"]
+    assert (caption if control in {"external", "inline"} else old_caption.decode()
+            ) in case["citation_excerpts"]["revenue"]

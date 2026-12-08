@@ -1,5 +1,13 @@
 # Decision log
 
+## Bind monetary captions to annual revenue cells (#122)
+
+Give the candidate model original inter-table blocks, the statement caption,
+and physical header and body cells. Require a defensible source for both scale
+and currency, preserving each locator. Validate source membership, column
+containment, and agreement with Inline XBRL before normalizing the lookup.
+[Monetary evidence and replay](../artifacts/phase06/model-money/README.md)
+
 ## Bind fiscal-year names to dated statement cells (#120)
 
 The model interprets annual statement headers and issuer naming passages.

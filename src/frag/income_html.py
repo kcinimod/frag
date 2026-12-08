@@ -132,6 +132,7 @@ class Table:
     embedded_heading: bool = False
     html_id: str | None = None
     nearby: list[TextBlock] = field(default_factory=list)
+    preceding_blocks: list[TextBlock] = field(default_factory=list)
     row_sources: list[tuple[tuple[int, int], str | None]] = field(default_factory=list)
     preceding_title: Cell | None = None
 
@@ -152,6 +153,7 @@ class StatementHTML(HTMLParser):
         self._row_number = 0
         self._row_cell_number = 0
         self._blocks_before_table = 0
+        self._previous_table_end = (0, 0)
         self.unit_measures: dict[str, list[EvidenceText]] = {}
         self.contexts: dict[str, list[InlineContext]] = {}
         self.cover_facts: dict[str, list[EvidenceText]] = {}
@@ -230,12 +232,22 @@ class StatementHTML(HTMLParser):
         if tag == "table":
             self._depth += 1
             if self._depth == 1:
+                # Capture the original inter-table blocks before the legacy
+                # heading and preamble rules consume a partially open block.
+                preceding_blocks = []
+                if self._inventory:
+                    preceding_blocks = [block for block in self.blocks[self._blocks_before_table:]
+                                        if block.position > self._previous_table_end]
+                if (self._inventory and self._block and self._block.text
+                        and self._block.position > self._previous_table_end):
+                    preceding_blocks.append(TextBlock(self._block.position, [self._block.text]))
                 if self._block and (is_statement_heading(self._block.text)
                                     or (self._heading and self._is_preamble(self._block))):
                     self._finish_block()
                 self._table = Table(self._count, self.getpos(), self._heading,
                                     preamble=self._preamble, issuer=self._issuer, separate_title=self._separate_title,
-                                    wrapper=self._block.position if self._block and not self._block.text else None)
+                                    wrapper=self._block.position if self._block and not self._block.text else None,
+                                    preceding_blocks=preceding_blocks)
                 self._row_number = self._row_cell_number = 0
                 self._heading = None
                 self._preamble = None
@@ -321,6 +333,7 @@ class StatementHTML(HTMLParser):
                 self._table.complete = True
                 self._finish_table()
                 self._blocks_before_table = len(self.blocks)
+                self._previous_table_end = self.getpos()
         elif self._depth == 1 or (self._inventory and self._depth):
             if tag in {"ix:nonfraction", "td", "th", "tr"}:
                 self._inline_fact = None
