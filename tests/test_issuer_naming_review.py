@@ -1,0 +1,144 @@
+"""Replay the AbbVie and CDW issuer naming review through annual revenue lookup."""
+
+import importlib
+from hashlib import sha256
+from io import BytesIO
+import json
+from pathlib import Path
+from typing import Any
+from zipfile import ZipFile
+
+import pytest
+
+from frag.annual_note_claims import NoteDiscoveryCache
+from frag.citations import citation_text
+from test_model_periods import evaluation_case
+
+
+BASELINE = "interval-and-name-repair/captures.zip"
+EXPECTED_CELLS = {
+    "ABBV": (94, 3, (3, "56,334"), (7, "54,318"), (11, "58,054")),
+    "CDW": (31, 4, (3, "20,998.7"), (7, "21,376.0"), (11, "23,748.7")),
+}
+REVIEWED_PASSAGES = {
+    "ABBV": ((474226, "fiscal year ended December 31, 2024"),
+             (884169, "fiscal year ended December 31, 2023")),
+    "CDW": ((242923, "fiscal year ended December 31, 2024"),
+            (1266376, "fiscal year ended December 31."),
+            (1340029, "2024 annual reporting period")),
+}
+
+
+@pytest.mark.parametrize("ticker", ["ABBV", "CDW"])
+def test_original_fiscal_year_passages_reopen(ticker: str) -> None:
+    archive, _ = evaluation_case(f"{ticker}-2024", captures_path=BASELINE)
+    with ZipFile(BytesIO(archive)) as inputs:
+        source, = json.loads(inputs.read("manifest.json"))["sources"]
+        original = inputs.read(source["path"])
+    for character, wording in REVIEWED_PASSAGES[ticker]:
+        excerpt = citation_text(original, sha256(original).hexdigest(), {
+            "title": "Issuer fiscal-year review", "original_element": True,
+            "locator": {"line": 8, "character": character},
+        })
+        assert wording in excerpt
+
+
+def synthetic_filing(archive: bytes, passage: str) -> bytes:
+    """Append a labeled synthetic control while preserving original cell positions."""
+    buffer = BytesIO()
+    with ZipFile(BytesIO(archive)) as saved, ZipFile(buffer, "w") as variant:
+        manifest = json.loads(saved.read("manifest.json"))
+        source, = manifest["sources"]
+        original = saved.read(source["path"])
+        before, closing, after = original.rpartition(b"</body>")
+        assert closing
+        changed = before + f"<div>{passage}</div>".encode() + closing + after
+        source["synthetic_derivative_of_sha256"] = source["file_sha256"]["original.htm"]
+        source["file_sha256"]["original.htm"] = sha256(changed).hexdigest()
+        variant.writestr("manifest.json", json.dumps(manifest))
+        variant.writestr(source["path"], changed)
+    return buffer.getvalue()
+
+
+def replay_review(
+    monkeypatch: pytest.MonkeyPatch, case_id: str, passage: str = "",
+) -> tuple[dict[str, Any], dict[str, Any], list[str]]:
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
+    runner = importlib.import_module("lookup_model_periods")
+    archive, saved = evaluation_case(case_id, captures_path=BASELINE)
+    if passage:
+        archive = synthetic_filing(archive, passage)
+    stages = []
+
+    def reply(_: str, stage: str, request: dict[str, Any]) -> str:
+        stages.append(stage)
+        if passage and stage.startswith("period-names-"):
+            excerpts = json.loads(request["messages"][1]["content"])
+            nominations = [ref for ref, excerpt in excerpts.items() if excerpt["text"] in passage]
+            return json.dumps({"claims": nominations})
+        if passage and stage.startswith("period-confirm-"):
+            year = json.loads(request["messages"][1]["content"])["specified_fiscal_year"]
+            return json.dumps({"claims": [{"role": "period_end", "name": f"Fiscal year {year}"}]})
+        if passage and stage.startswith(("money-", "notes-")):
+            return '{"claims":[]}'
+        return str(runner.replay_case(saved, stage, request))
+
+    result = runner.run(
+        archive, reply, model_statements=True, model_money=True, model_notes=True,
+        include_selection_evidence=True, interval_header_chains=True, recover_fiscal_year_names=True,
+        note_discovery_cache=NoteDiscoveryCache(), planner_alias="frag-qwen25-15b-q4km",
+        validate_primary_statement=True, match_fiscal_calendar_evidence=True, ground_period_absence=True,
+        scoped_interval_headers=True, match_tagged_fiscal_year_names=True,
+    )[case_id]
+    return result, saved, stages
+
+
+@pytest.mark.parametrize("ticker", ["ABBV", "CDW"])
+@pytest.mark.parametrize("year", [2022, 2023, 2024])
+def test_lookup_preserves_dated_cells_when_issuer_names_are_unavailable(
+    monkeypatch: pytest.MonkeyPatch, ticker: str, year: int,
+) -> None:
+    result, saved, stages = replay_review(monkeypatch, f"{ticker}-{year}")
+    assert result == saved
+    answer = result["lookup"]["answer"]
+    assert answer["reason"] == "unverified"
+    assert "did not establish a unique fiscal-year name" in answer["message"]
+    table, row, *cells = EXPECTED_CELLS[ticker]
+    observations = answer["dated_observations"]
+    assert len(observations) == 3
+    for index, (observation, (cell, amount)) in enumerate(zip(observations, cells, strict=True), 1):
+        interval_year = 2025 - index
+        assert (observation["start"], observation["end"]) == (f"{interval_year}-01-01", f"{interval_year}-12-31")
+        assert (observation["value"]["table"], observation["value"]["row"], observation["value"]["cell"]) == (table, row, cell)
+        assert "fiscal_year" not in observation
+        assert amount in result["citation_excerpts"][f"dated-revenue-{index}"]
+    if ticker == "CDW":
+        assert "December 31 close without defining a fiscal-year name" in answer["message"]
+    assert not any(stage.startswith(("money-", "notes-")) for stage in stages)
+
+
+@pytest.mark.parametrize(("passage", "gap"), [
+    ("Fiscal year 2024 ended on December 31, 2024.", None),
+    ("Fiscal year 2024 ended on December 31, 2024. Fiscal year 2025 ended on December 31, 2024.",
+     "Direct filing sources disagree on the fiscal-year name"),
+    ("The fiscal year ended December 31, 2024. Fiscal year 2024 ended on December 30, 2024.",
+     "December 31 close without defining a fiscal-year name"),
+])
+def test_lookup_requires_a_unique_name_for_the_exact_interval(
+    monkeypatch: pytest.MonkeyPatch, passage: str, gap: str | None,
+) -> None:
+    result, _, stages = replay_review(monkeypatch, "CDW-2024", passage)
+    answer = result["lookup"]["answer"]
+    current = result["period_interpretation"]["dated_observations"][0]
+    assert current["raw_amount"] == "20,998.7"
+    assert current["end"] == "2024-12-31"
+    assert answer["reason"] == "unverified"
+    if gap is None:
+        assert current["fiscal_year"] == 2024
+        assert any(passage in excerpt for key, excerpt in result["citation_excerpts"].items()
+                   if key.startswith("fiscal-year-name-") and isinstance(excerpt, str))
+        assert any(stage.startswith("money-") for stage in stages)
+    else:
+        assert "fiscal_year" not in current
+        assert gap in current["gap"]
+        assert not any(stage.startswith(("money-", "notes-")) for stage in stages)

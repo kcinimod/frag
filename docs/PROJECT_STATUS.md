@@ -1,5 +1,13 @@
 # Project status
 
+## AbbVie and CDW issuer naming review (#143)
+
+All six FY2022 through FY2024 lookups reproduced their original dated
+revenue cells and intervals offline. Each still lacks an issuer fiscal-year
+assignment and stops before monetary review. The evidence review records
+the original passages and hands the unresolved period inventories to #146.
+[Evidence and offline checks](../artifacts/phase06/annual-lookup-evaluation/abbvie-cdw-naming-review/README.md)
+
 ## Annual interval and fiscal-year naming repair (#141)
 
 The focused annual lookup checks reopen all three Becton Dickinson
