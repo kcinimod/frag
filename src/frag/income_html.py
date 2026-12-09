@@ -374,8 +374,7 @@ class StatementHTML(HTMLParser):
         if tag == "ix:nonnumeric" and self._policy_block:
             self._policy_depth -= 1
             if not self._policy_depth:
-                line, column = self.getpos()
-                self._policy_block.end = (line, column + len(tag) + 3)
+                self._policy_block.end = self.getpos()
                 self.policy_blocks.append(self._policy_block)
                 self._policy_block = None
         if self._inventory and self._depth == 0 and tag in CONTAINER_TAGS:

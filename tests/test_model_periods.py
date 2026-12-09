@@ -1097,7 +1097,7 @@ def test_unfamiliar_original_title_and_row_are_linked(monkeypatch: pytest.Monkey
     "notes_stale_header", "notes_total_only", "notes_review_batches", "notes_statement_reference",
     "targeted_notes_clean", "targeted_notes_missing", "targeted_notes_conflict", "targeted_notes_wrong_period",
     "targeted_notes_wrong_scope", "targeted_notes_statement_reference", "targeted_notes_referenced_conflict",
-    "targeted_notes_mixed_policy", "targeted_notes_after_total",
+    "targeted_notes_mixed_policy", "targeted_notes_after_total", "targeted_notes_partial_with_total",
 ])
 def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.MonkeyPatch, control: str) -> None:
     targeted = control.startswith("targeted_")
@@ -1165,7 +1165,8 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
             intervening = ("<tr><td>Years ended January 31</td><td>2024</td></tr>"
                            if control == "notes_stale_header" else "")
             original_policy = "" if targeted and control == "notes_missing" else f"<div>{policy}</div>"
-            component = "<tr><td>Subscription and other receipts</td><td>6,131</td></tr>"
+            component_amount = "1,000" if control == "notes_partial_with_total" else "6,131"
+            component = f"<tr><td>Subscription and other receipts</td><td>{component_amount}</td></tr>"
             total_row = (
                 f'<tr><td>Sum across the group</td><td><ix:nonfraction name="{inline["name"]}" '
                 f'contextRef="{context}" unitRef="{inline["unitref"]}" scale="6" '
@@ -1451,6 +1452,7 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
                 notes_referenced_conflict="Note 23 shows a conflicting reporting scope.",
                 notes_mixed_policy="The standing policy also discloses a conflicting restatement.",
                 notes_after_total="revenue breakdown",
+                notes_partial_with_total="do not establish a reconciliation to the consolidated total",
             )
         if control in expected_gaps:
             assert answer["status"] == "evidence_unavailable"

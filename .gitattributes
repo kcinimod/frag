@@ -64,5 +64,11 @@ artifacts/phase06/fresh-live-lookup/measurement/hashes.json -text diff
 artifacts/phase06/whole-filing-disclosures/settings.json -text diff
 artifacts/phase06/whole-filing-disclosures/PINNED_V3_SHA256SUMS text eol=crlf
 artifacts/phase06/whole-filing-measurement/freeze.json -text diff
+artifacts/phase06/annual-lookup-evaluation/freeze.json -text diff
+artifacts/phase06/annual-lookup-evaluation/receipt.json -text diff
+artifacts/phase06/annual-lookup-evaluation/INVENTORY_AUDIT.md -text diff
+artifacts/phase06/annual_lookup_cohort.py -text diff
+artifacts/phase06/annual_lookup_measurement.py -text diff
+artifacts/phase06/score_annual_lookup_measurement.py -text diff
 artifacts/phase06/annual-lookup-evaluation/interval-headings/*/score.json -text diff
 artifacts/phase06/annual-lookup-evaluation/fiscal-year-naming/*/score.json -text diff

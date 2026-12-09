@@ -1,9 +1,10 @@
 """Interpret applicable notes for model-selected annual revenue observations."""
 
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import date
+from decimal import Decimal
 import json
 import re
 from time import perf_counter
@@ -163,6 +164,7 @@ class NoteDiscovery:
     referenced_notes: tuple[NoteCandidate, ...]
     gaps: tuple[str, ...]
     policy_containers: dict[str, dict[str, NoteSource]]
+    note_boundaries: list[tuple[int, int]]
 
 
 @dataclass
@@ -213,9 +215,12 @@ def _targeted_discovery(inventory: "FilingInventory", statement: int) -> NoteDis
     for block in inventory.document.policy_blocks:
         if block.end is None or not 0 < len(block.text) <= 3500:
             continue
+        end_line, end_column = block.end
+        while (terminator := inventory.lines[end_line - 1].find(">", end_column)) < 0:
+            end_line, end_column = end_line + 1, 0
         block_start = block.locator()
         ref = position_reference(block_start)
-        locator = {"start": block_start, "end_exclusive": {"line": block.end[0], "character": block.end[1] + 1}}
+        locator = {"start": block_start, "end_exclusive": {"line": end_line, "character": terminator + 2}}
         for key in selected:
             line, character = _position(key)
             if block.position < (line, character - 1) < block.end:
@@ -256,6 +261,7 @@ def _targeted_discovery(inventory: "FilingInventory", statement: int) -> NoteDis
         tuple(referenced_notes),
         tuple(gaps),
         policy_containers,
+        [_position(ref) for ref, source in narrative if NOTE_HEADING.match(source.text)],
     )
 
 
@@ -367,6 +373,7 @@ def _component_disclosure(
 
 def _policy_candidates(
     passages: dict[str, NoteSource], containers: dict[str, dict[str, NoteSource]],
+    note_boundaries: list[tuple[int, int]],
 ) -> Iterator[NoteCandidate]:
     consolidation_context: dict[str, NoteSource] = {}
     for key, source in passages.items():
@@ -410,20 +417,42 @@ def _policy_candidates(
         if RECOGNITION_HEADING.search(source.text):
             recognition_context = {key: source}
         if key in qualifications:
-            context = recognition_context if GROSS_VERSUS_NET.search(source.text) else {}
+            context = {}
+            if recognition_context and GROSS_VERSUS_NET.search(source.text):
+                heading_ref = next(iter(recognition_context))
+                if bisect_right(note_boundaries, _position(key)) == bisect_right(note_boundaries, _position(heading_ref)):
+                    context = recognition_context
             yield NoteCandidate("revenue_qualification", context | {key: source})
+
+
+def _reconciles_components(candidate: NoteCandidate) -> bool:
+    if candidate.total is None or candidate.period_header is None:
+        return False
+    total, header = (candidate.sources[ref] for ref in (candidate.total, candidate.period_header))
+    if total.cell is None or header.cell is None:
+        return False
+    amount = _normalize(total.text, 1)
+    components = [
+        Decimal(amount_text) for source in candidate.sources.values()
+        if source.cell and header.cell.row < source.cell.row < total.cell.row
+        and set(total.cell.columns) <= set(source.cell.columns)
+        and (amount_text := _normalize(source.text, 1)) is not None
+    ]
+    return bool(amount is not None and components and sum(components) == Decimal(amount))
 
 
 def _targeted_review(
     inventory: "FilingInventory", calls: ClaimCalls, fact: Record, discovery: NoteDiscovery,
-) -> tuple[list[Record], list[str]]:
-    candidates = [*_policy_candidates(discovery.passages, discovery.policy_containers), *discovery.referenced_notes]
+) -> tuple[list[Record], list[str], bool]:
+    candidates = [*_policy_candidates(discovery.passages, discovery.policy_containers, discovery.note_boundaries),
+                  *discovery.referenced_notes]
     for cells in discovery.tables.values():
         table = _observation_table(inventory, fact, cells) or _component_disclosure(inventory, fact, cells)
         if table:
             candidates.append(table)
     observation = _review_observation(fact)
     decisions, gaps = [], []
+    reconciled = False
     for number, batch in enumerate(_candidate_batches(candidates), 1):
         stage = f'notes-review-{fact["reporting_period"]["fiscal_year"]}-{number}'
         topic = next(iter(batch.values())).topic
@@ -472,13 +501,15 @@ def _targeted_review(
             candidate = batch[key]
             if status in ("conflicting", "unresolved"):
                 gaps.append(reason)
+            if candidate.topic == "revenue_breakdown" and status == "supported":
+                reconciled = reconciled or _reconciles_components(candidate)
             decisions.append({"topic": candidate.topic, "status": status, "reason": reason,
                               "sources": list(candidate.sources), "total": candidate.total,
                               "period_header": candidate.period_header, "observation": observation,
                               "locators": [source.locator for source in candidate.sources.values()]})
         if reviewed != batch.keys():
             gaps.append("The model left nominated original disclosures without an applicability decision.")
-    return decisions, gaps
+    return decisions, gaps, reconciled
 
 
 def _candidate_batches(candidates: list[NoteCandidate]) -> Iterator[dict[str, NoteCandidate]]:
@@ -814,7 +845,7 @@ def interpret_notes(
             continue
         corroboration: list[Record] = []
         if discovery is not None:
-            decisions, gaps = _targeted_review(inventory, calls, fact, discovery)
+            decisions, gaps, reconciled = _targeted_review(inventory, calls, fact, discovery)
             corroboration, calendar_gaps = _calendar_corroboration(fact, discovery.calendars)
             gaps.extend(calendar_gaps)
         else:
@@ -831,6 +862,8 @@ def interpret_notes(
         if "revenue_breakdown" not in supported and any(
             decision["topic"] == "revenue_breakdown" and decision["status"] == "supported" for decision in decisions
         ):
+            gaps.append("The applicable revenue components do not establish a reconciliation to the consolidated total.")
+        elif discovery is not None and not gaps and not missing and not reconciled:
             gaps.append("The applicable revenue components do not establish a reconciliation to the consolidated total.")
         gaps = list(dict.fromkeys([*scan_gaps, *gaps, *missing]))
         requirements = [item for item in fact["unresolved_requirements"] if item != "applicable_notes"]

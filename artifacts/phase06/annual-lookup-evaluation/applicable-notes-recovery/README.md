@@ -63,7 +63,8 @@ reference was reviewed with the original note body in separate candidates.
 The candidate reviews the recognition rule with its channel-specific terms
 and treats a note heading as context for a claim. The lookup keeps the
 reconciliation requirement even when it can cite a breakdown of some
-components from the requested year.
+components from the requested year. Displaying a matching consolidated
+total alongside partial components cannot satisfy the arithmetic check.
 
 | Fiscal year | Final verification condition in #136 |
 | --- | --- |
@@ -100,8 +101,10 @@ if ($LASTEXITCODE -ne 0) { throw 'Applicable-note replay failed.' }
 
 The synthetic controls use the same lookup path. They cover missing,
 conflicting, out-of-period, and wrong-scope disclosures and check that
-rejected cases preserve the revenue cell, partial note citations, and a
-specific verification gap.
+rejected cases preserve the revenue cell, partial note citations, and the
+unmet verification requirement. The wrong-period and wrong-scope controls
+both report missing annual consolidated breakdown evidence. A separate
+control supplies a matching total beside incomplete components.
 
 ```powershell
 & $python -m pytest -p no:cacheprovider -q tests/test_model_periods.py -k 'cites_original_disclosures or targeted'
