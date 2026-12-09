@@ -105,6 +105,44 @@ def test_targeted_annual_lookup_reuses_discovery_but_reviews_each_observation(
         assert case["lookup"]["original_cell"] == baselines[case_id]["lookup"]["original_cell"]
 
 
+@pytest.mark.parametrize(("case_id", "passages", "expected_status"), [
+    ("CAVA-2024", ("recognizes in-restaurant and digital revenue", "CPG revenue associated with dips"), "answered"),
+    ("WING-2023", ("disaggregation of revenue from contracts with customers", "186,455"), "evidence_unavailable"),
+])
+def test_annual_lookup_cites_original_disclosures_and_requires_a_reconciled_total(
+    monkeypatch: pytest.MonkeyPatch, case_id: str, passages: tuple[str, ...], expected_status: str,
+) -> None:
+    monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
+    runner = importlib.import_module("lookup_model_periods")
+    archive, baseline = evaluation_case(case_id, captures_path="combined-gap-recovery/captures.zip")
+
+    def reply(_: str, stage: str, request: dict[str, Any]) -> str:
+        if not stage.startswith("notes-"):
+            return str(runner.replay_case(baseline, stage, request))
+        candidates = json.loads(request["messages"][1]["content"])["candidates"]
+        claims = []
+        for key, candidate in candidates.items():
+            topic = candidate["topic"]
+            claims.append({"candidate": key, "status": "inapplicable" if topic == "revenue_qualification"
+                           else "supported", "reason": "Original policy or table reviewed."})
+        return json.dumps({"claims": claims})
+
+    case = runner.run(
+        archive, reply, model_statements=True, model_money=True, model_notes=True,
+        include_selection_evidence=True, interval_header_chains=True, recover_fiscal_year_names=True,
+        note_discovery_cache=NoteDiscoveryCache(), planner_alias="frag-qwen25-15b-q4km",
+        validate_primary_statement=True, match_fiscal_calendar_evidence=True, ground_period_absence=True,
+    )[case_id]
+    excerpts = " ".join(value for key, value in case["citation_excerpts"].items() if key.startswith("disclosure-"))
+    assert all(passage in excerpts for passage in passages)
+    assert case["lookup"]["original_cell"] == baseline["lookup"]["original_cell"]
+    answer = case["lookup"]["answer"]
+    assert answer["status"] == expected_status
+    if expected_status == "evidence_unavailable":
+        assert "do not establish a reconciliation to the consolidated total" in answer["message"]
+        assert "fact" not in answer
+
+
 @pytest.mark.parametrize(("case_id", "heading", "dates"), [
     ("SFM-2024", "8:791813", ["8:792072", "8:792380", "8:792688"]),
     ("WING-2024", "8:710590", ["8:711039", "8:711365", "8:711691"]),
@@ -1249,7 +1287,11 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
                                           or item.get("table", -1) == note_table]})
         if stage.startswith("notes-review-"):
             evidence = json.loads(payload["messages"][1]["content"])
-            assert evidence["observation"]["reporting_period"]["end"] == "2025-01-31"
+            period = evidence["observation"]["reporting_period"]
+            assert period["fiscal_year"] == 2025
+            if not targeted or any(candidate["topic"] != "revenue_breakdown"
+                                   for candidate in evidence["candidates"].values()):
+                assert period["end"] == "2025-01-31"
             assert evidence["observation"]["scope"] == "consolidated"
             if targeted:
                 claims = []
@@ -1414,6 +1456,11 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
             assert answer["status"] == "evidence_unavailable"
             assert "fact" not in answer
             assert expected_gaps[control] in answer["message"]
+            if targeted:
+                assert "6,131" in case["citation_excerpts"]["revenue"]
+                partial_disclosures = [value for key, value in case["citation_excerpts"].items()
+                                       if key.startswith("disclosure-")]
+                assert any(recognition in value for value in partial_disclosures)
         else:
             assert answer["status"] == "answered"
             assert answer["fact"]["normalized_amount"] == "6131000000"

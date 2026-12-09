@@ -1,5 +1,15 @@
 # Project status
 
+## Applicable notes and annual revenue verification (#136)
+
+With #134 upstream evidence fixed, the focused comparison credited 56 of
+58 required disclosure groups, up from 26. It restored Avnet FY2025's
+gross-versus-net citation, added five supported numeric answers, and
+preserved the supported Sprouts FY2024 control. Deckers FY2023 and FY2024
+retain specific applicability gaps. The combined opened-cohort check is
+tracked under #135.
+[Comparison, captures, and PowerShell replay](../artifacts/phase06/annual-lookup-evaluation/applicable-notes-recovery/README.md)
+
 ## Combined annual revenue gap recovery (#134)
 
 The 40 opened lookups passed all gates for proposing a fresh held-out

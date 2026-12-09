@@ -1,5 +1,15 @@
 # Decision log
 
+## Retain applicable revenue components while requiring reconciliation (#136)
+
+Keep discovery scoped to the original filing and selected statement. Review
+the applicability of each disclosure for the requested observation. Cite
+checked annual components when the filing establishes them, and keep the
+fact provisional if the disclosures do not reconcile to the consolidated
+total. Preserve the specific verification condition and partial citations
+for the next opened-cohort comparison.
+[Applicable-note comparison](../artifacts/phase06/annual-lookup-evaluation/applicable-notes-recovery/README.md)
+
 ## Propose a fresh held-out annual revenue evaluation (#134)
 
 Advance the combined candidate to consideration for a fresh evaluation

@@ -170,6 +170,9 @@ class StatementHTML(HTMLParser):
         self.unit_measures: dict[str, list[EvidenceText]] = {}
         self.contexts: dict[str, list[InlineContext]] = {}
         self.cover_facts: dict[str, list[EvidenceText]] = {}
+        self.policy_blocks: list[TextBlock] = []
+        self._policy_block: TextBlock | None = None
+        self._policy_depth = 0
         self.blocks: list[TextBlock] = []
         self.interrupted_blocks: list[TextBlock] = []
         self.unwrapped_text: list[EvidenceText] = []
@@ -243,6 +246,12 @@ class StatementHTML(HTMLParser):
             self._count += 1
         if self._visibility.hidden:
             return
+        if self._inventory and tag == "ix:nonnumeric":
+            if self._policy_block:
+                self._policy_depth += 1
+            elif (attrs.get("name") or "").casefold() in POLICY_FACTS:
+                self._policy_block = TextBlock(self.getpos())
+                self._policy_depth = 1
         if self._inventory and self._depth == 0 and tag in CONTAINER_TAGS:
             self._containers.append((tag, self.getpos()))
         if self._inventory and self._depth == 0 and tag == "span":
@@ -362,6 +371,13 @@ class StatementHTML(HTMLParser):
                 self._hidden_table_depth -= 1
             self._visibility.end(tag)
             return
+        if tag == "ix:nonnumeric" and self._policy_block:
+            self._policy_depth -= 1
+            if not self._policy_depth:
+                line, column = self.getpos()
+                self._policy_block.end = (line, column + len(tag) + 3)
+                self.policy_blocks.append(self._policy_block)
+                self._policy_block = None
         if self._inventory and self._depth == 0 and tag in CONTAINER_TAGS:
             for index in range(len(self._containers) - 1, -1, -1):
                 if self._containers[index][0] == tag:
@@ -415,6 +431,8 @@ class StatementHTML(HTMLParser):
             self._context_field.parts.append(data)
         if self._visibility.hidden:
             return
+        if self._policy_block:
+            self._policy_block.parts.append(data)
         if self._depth == 0 and self._span:
             self._span.parts.append(data)
         if self._depth == 1 or (self._inventory and self._depth):
@@ -497,6 +515,10 @@ HIDDEN_STYLE = re.compile(r"(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hid
 CONTEXT_FIELDS = {"xbrli:identifier", "xbrli:startdate", "xbrli:enddate"}
 COVER_FACTS = {"dei:documenttype", "dei:documentperiodenddate", "dei:entitycentralindexkey",
                "dei:entityregistrantname", "dei:entityincorporationstatecountrycode"}
+POLICY_FACTS = {
+    "us-gaap:basisofaccountingpolicypolicytextblock", "us-gaap:consolidationpolicytextblock",
+    "us-gaap:revenuerecognitionpolicytextblock",
+}
 
 
 @dataclass(frozen=True)
