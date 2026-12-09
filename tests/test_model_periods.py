@@ -245,16 +245,19 @@ def test_jacobs_lookup_requires_a_unique_issuer_name_for_the_requested_interval(
         assert not any(stage.startswith(("money-", "notes-")) for stage in stages)
 
 
+@pytest.mark.parametrize(("year", "amount"), [(2022, "564119000"), (2023, "728700000")])
 def test_cava_lookup_keeps_the_comparative_name_from_a_coordinated_date_list(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, year: int, amount: str,
 ) -> None:
-    result, stages = replay_interval_repair(monkeypatch, "CAVA-2022", "retained_answer")
+    result, stages = replay_interval_repair(monkeypatch, f"CAVA-{year}", "retained_answer")
     answer = result["lookup"]["answer"]
     assert answer["status"] == "answered"
-    assert result["lookup"]["fact"]["normalized_amount"] == "564119000"
+    assert result["lookup"]["fact"]["normalized_amount"] == amount
     assert "money-captions" in stages
-    assert any("December 25, 2022" in text and "fiscal 2022" in text for key, text in result["citation_excerpts"].items()
-               if key.startswith("fiscal-year-name-"))
+    assert any(
+        "December 25, 2022" in text and f"fiscal {year}" in text
+        for key, text in result["citation_excerpts"].items() if key.startswith("fiscal-year-name-")
+    )
 
 
 def test_targeted_annual_lookup_reuses_discovery_but_reviews_each_observation(

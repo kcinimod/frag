@@ -21,8 +21,9 @@ Run the focused checks from the repository root in PowerShell.
 .venv/Scripts/python.exe -m mypy --cache-dir build/issue141-mypy
 ```
 
-The focused check passed all 17 cases, including the CAVA regression
-found in the initial live run. Type checking passed for 86 source files.
+The focused check passed all 18 cases, including the two CAVA supported
+answers affected in the initial live run. Type checking passed for 86
+source files.
 
 ## Initial live comparison
 
