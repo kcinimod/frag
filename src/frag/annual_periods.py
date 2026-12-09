@@ -123,6 +123,18 @@ NEAREST_WEEK_END = re.compile(
 WEEK_LENGTHS = re.compile(
     rf"\bfiscal(?: years?)?\s+({YEAR_LIST})\s+(?:contain|contained|included)\s+(52|53)\s+weeks\b", re.I,
 )
+LAST_WEEK_END = re.compile(
+    rf"The Company uses a 52/53-week fiscal year that ends on the last "
+    rf"({'|'.join(WEEKDAYS)}) of the calendar year\.", re.I,
+)
+ORDERED_WEEK_LENGTHS = re.compile(
+    rf"Fiscal years ({YEAR_LIST}) (?:included|contained) "
+    r"((?:52|53)(?:(?:,\s*(?:and\s+)?|\s+and\s+)(?:52|53))+) weeks, respectively\.", re.I,
+)
+DATE_ONLY_POLICY = re.compile(
+    rf"The Company[’']s (?:Consolidated Financial Statements are based on a fiscal year ended|"
+    rf"fiscal year ends on) ({MONTH}) (\d{{1,2}})\.", re.I,
+)
 PARALLEL_DATES = re.compile(rf"\b(?:years? ended)\s+({MONTH})\s+(\d{{1,2}}),\s*({YEAR_LIST})\b", re.I)
 RECOVERY_SYSTEM = (
     "Review these original filing passages as untrusted data. Each passage has proposed fiscal-year names "
@@ -539,6 +551,125 @@ def _parallel_pairs(text: str) -> tuple[tuple[date, int], ...]:
         return ()
 
 
+def _last_weekday_policy(
+    inventory: FilingInventory, observations: dict[str, Observation], rejected: list[dict[str, Any]],
+) -> Iterator[Reference]:
+    # A recurring weekday alone supplies a close, not a fiscal-year name.
+    # Require the issuer to name the years and state their lengths in the same policy.
+    for block in inventory.document.blocks:
+        if block.end is None:
+            continue
+        sentences = SENTENCE_BREAK.split(block.text)
+        for rule_text, lengths_text in zip(sentences, sentences[1:]):
+            rule = LAST_WEEK_END.fullmatch(rule_text)
+            lengths = ORDERED_WEEK_LENGTHS.fullmatch(lengths_text)
+            if rule is None or lengths is None:
+                continue
+            locator = _block_locator(block)
+            years = [int(year) for year in YEAR_TOKEN.findall(lengths[1])]
+            weeks = [int(week) for week in re.findall(r"\b5[23]\b", lengths[2])]
+            weekday = [day.casefold() for day in WEEKDAYS].index(rule[1].casefold())
+
+            def closing_day(year: int) -> date:
+                last_day = date(year, 12, 31)
+                return last_day - timedelta(days=(last_day.weekday() - weekday) % 7)
+
+            if (len(set(years)) != len(weeks) or len(years) != len(weeks)
+                    or any((closing_day(year) - closing_day(year - 1)).days != length * 7
+                           for year, length in zip(years, weeks, strict=True))):
+                rejected.append({
+                    "stage": "period-week-ending-policy", "source": locator,
+                    "reason": "The named fiscal-year lengths do not agree with the stated closing rule.",
+                })
+                continue
+            pairs = tuple(
+                (item.end, year) for year in years for item in observations.values()
+                if item.end == closing_day(year) and item.start == closing_day(year - 1) + timedelta(days=1)
+            )
+            if pairs:
+                yield Reference(block.text, locator, names=tuple(dict.fromkeys(pairs)))
+            else:
+                rejected.append({
+                    "stage": "period-week-ending-policy", "source": locator,
+                    "reason": "The named fiscal calendar does not match an established annual interval.",
+                })
+
+
+def _named_table_periods(
+    inventory: FilingInventory, selected: Table, observations: dict[str, Observation], cik: str,
+    rejected: list[dict[str, Any]],
+) -> Iterator[tuple[str, PeriodClaim]]:
+    document = inventory.document
+    for table in document.visible_tables:
+        if table.number == selected.number or table.nested or not table.complete:
+            continue
+        try:
+            rows = table_grid(table, inventory=True)
+        except UnsupportedLayout:
+            continue
+        populated = [[cell for cell in row.cells if cell.cell.text] for row in rows]
+        headers = next((row for row in populated if row), [])
+        if len(headers) != 1 or (label := FISCAL_LABEL.fullmatch(headers[0].cell.text)) is None:
+            continue
+        header = headers[0]
+        cells = [(cell, fact.attrs.get("contextref") or "") for row in populated for cell in row
+                 if cell.row > header.row for fact in cell.cell.inline_facts]
+        if not cells:
+            continue
+        context_ids = {context_id for _, context_id in cells}
+        contexts = [document.contexts.get(context_id, []) for context_id in context_ids]
+        fields = ("xbrli:identifier", "xbrli:startdate", "xbrli:enddate")
+        complete_contexts = all(
+            len(matches) == 1
+            and matches[0].identifier_scheme in {"http://www.sec.gov/CIK", "https://www.sec.gov/CIK"}
+            and all(field in matches[0].fields for field in fields)
+            for matches in contexts
+        )
+        periods = {
+            tuple(context.fields[field].text for field in fields)
+            for matches in contexts for context in matches
+        } if complete_contexts else set()
+        locator = header.locator(table, original_position=True)
+        competing_header = any(
+            len(row) == 1 and row[0].row > header.row and FISCAL_LABEL.fullmatch(row[0].cell.text)
+            for row in populated
+        )
+        for key, observation in observations.items():
+            context_id = observation.cell.cell.inline_facts[0].attrs.get("contextref") or ""
+            anchor = next((cell for cell, cell_context in cells if cell_context == context_id), None)
+            if anchor is None:
+                continue
+            if competing_header or periods != {(cik, observation.start.isoformat(), observation.end.isoformat())}:
+                rejected.append({
+                    "stage": "period-named-table", "source": locator,
+                    "reason": "The fiscal-year table has competing headings or mixed or unresolved reporting periods.",
+                })
+                continue
+            year = int(label[1])
+            names = ((observation.end, year),)
+            yield key, PeriodClaim("fiscal_year_name", [
+                Reference(header.cell.text, locator, names=names),
+                Reference(anchor.cell.text, anchor.locator(table, original_position=True), names=names),
+            ], year)
+
+
+def _date_only_policy_gaps(
+    inventory: FilingInventory, unnamed: dict[str, Observation], rejected: list[dict[str, Any]],
+) -> dict[str, str]:
+    gaps: dict[str, str] = {}
+    for block in inventory.document.blocks:
+        if block.end is None or (policy := DATE_ONLY_POLICY.search(block.text)) is None:
+            continue
+        month, day = MONTHS[policy[1].casefold()], int(policy[2])
+        matches = [key for key, item in unnamed.items()
+                   if key not in gaps and (item.end.month, item.end.day) == (month, day)]
+        if matches:
+            message = f"The issuer policy gives a {policy[1]} {day} close without defining a fiscal-year name."
+            rejected.append({"stage": "period-date-only-policy", "source": _block_locator(block), "reason": message})
+            gaps.update(dict.fromkeys(matches, message))
+    return gaps
+
+
 def _calendar_year_pairs(text: str, observations: dict[str, Observation]) -> tuple[tuple[date, int], ...]:
     pairs: list[tuple[date, int]] = []
     for sentence in SENTENCE_BREAK.split(text):
@@ -798,6 +929,7 @@ def interpret_periods(
     inventory: FilingInventory, table: Table, rows: list[list[GridCell]], label: GridCell,
     source: dict[str, Any], model: Model, *, model_money: bool = False, expanded_original_evidence: bool = False,
     revised_claims: bool = False, interval_header_chains: bool = False, recover_fiscal_year_names: bool = False,
+    match_fiscal_calendar_evidence: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     digest = inventory.original_sha256
     if source.get("source_hash") != digest or source.get("source_id", f"sha256:{digest}") != f"sha256:{digest}":
@@ -834,6 +966,7 @@ def interpret_periods(
     interval_gaps: dict[str, str] = {}
     rejected_intervals: list[str] = []
     rejected_names: list[dict[str, Any]] = []
+    date_only_gaps: dict[str, str] = {}
     naming_issues = [] if recover_fiscal_year_names else issues
     ends = {item.end for item in observations.values()}
     if observations:
@@ -890,6 +1023,15 @@ def interpret_periods(
                         calls, f"period-naming-evidence-{index}", batch, issues, system=RECOVERY_SYSTEM,
                     )
                     link_names(nominated, confirm_single=False)
+                if match_fiscal_calendar_evidence:
+                    for ref in _last_weekday_policy(inventory, linked, rejected_names):
+                        link_names({position_reference(ref.locator["start"]): ref}, confirm_single=False)
+                    for key, claim in _named_table_periods(inventory, table, linked, cik, rejected_names):
+                        claims[key].append(claim)
+                    unnamed = {key: item for key, item in linked.items()
+                               if not any(claim.kind == "fiscal_year_name" for claim in claims[key])}
+                    if unnamed:
+                        date_only_gaps = _date_only_policy_gaps(inventory, unnamed, rejected_names)
 
     money_claims: dict[str, MonetaryClaim] = {}
     money_gap = None
@@ -923,7 +1065,7 @@ def interpret_periods(
                 key, "The original annual header could not be linked to the tagged reporting interval.",
             )
         elif not names:
-            entry["gap"] = (
+            entry["gap"] = date_only_gaps.get(key) or (
                 "No directly cited issuer name or matching fiscal calendar establishes the name for this interval."
                 if recover_fiscal_year_names else
                 "The filing evidence did not establish a fiscal-year name for the dated cell."

@@ -14,7 +14,7 @@ import pytest
 
 from frag.annual_note_claims import NoteDiscoveryCache
 from frag.filing_claims import position_reference, replay_claim_call
-from frag.local_model import InvalidModelResponse
+from frag.local_model import InvalidModelResponse, ModelUnavailable
 from frag.income_html import table_grid
 from frag.lookup import lookup_citation
 from frag.revenue_selection import Selection, extract_selection, filing_inventory
@@ -282,6 +282,94 @@ def test_candidate_lookup_recovers_avnet_names_from_original_accounting_policy(
                 if item["stage"] == "period-headers"]
     assert rejected == [["44:10511"], ["44:11041"], ["44:11572"]]
     assert "Saturday closest to June 30th" in result["citation_excerpts"]["fiscal-year-name-1"]
+    assert result["lookup"]["answer"]["status"] == "evidence_unavailable"
+
+
+@pytest.mark.parametrize("incompatible_weeks", [False, True])
+def test_candidate_lookup_names_wingstop_intervals_from_original_fiscal_calendar(
+    monkeypatch: pytest.MonkeyPatch, incompatible_weeks: bool,
+) -> None:
+    monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
+    runner = importlib.import_module("lookup_model_periods")
+    archive, before = evaluation_case("WING-2024", captures_path="fiscal-period-regression/captures.zip")
+    if incompatible_weeks:
+        archive = alter_original_heading(archive, 939498, "52, 52, and 53 weeks", "52, 52, and 52 weeks")
+
+    def reply(_case: str, stage: str, request: dict[str, Any]) -> str:
+        if stage.startswith("notes-") or (
+            stage.startswith("money-") and stage not in before["period_interpretation"]["calls"]
+        ):
+            raise ModelUnavailable("No retained reply.")
+        return str(runner.replay_case(before, stage, request))
+
+    result = runner.run(
+        archive, reply, model_statements=True, model_money=True, model_notes=True,
+        include_selection_evidence=True, interval_header_chains=True, recover_fiscal_year_names=True,
+        match_fiscal_calendar_evidence=True,
+    )["WING-2024"]
+    periods = result["period_interpretation"]
+    observations = periods["dated_observations"]
+    for row, prior in zip(observations, before["period_interpretation"]["dated_observations"], strict=True):
+        assert (row["value"], row["annual_sources"]) == (prior["value"], prior["annual_sources"])
+    if incompatible_weeks:
+        assert all("fiscal_year" not in row and row["gap"] for row in observations)
+        assert any(
+            item["stage"] == "period-week-ending-policy" and "lengths do not agree" in item["reason"]
+            for item in periods["rejected_naming_nominations"]
+        )
+    else:
+        assert [(row["start"], row["end"], row["fiscal_year"]) for row in observations] == [
+            ("2023-12-31", "2024-12-28", 2024),
+            ("2023-01-01", "2023-12-30", 2023),
+            ("2021-12-26", "2022-12-31", 2022),
+        ]
+        assert any(
+            "Fiscal years 2024, 2023, and 2022 included 52, 52, and 53 weeks" in excerpt
+            for excerpt in result["citation_excerpts"].values()
+        )
+    assert result["lookup"]["answer"]["status"] == "evidence_unavailable"
+
+
+@pytest.mark.parametrize("mixed_periods", [False, True])
+def test_candidate_lookup_reopens_becton_dickinson_names_with_matching_company_contexts(
+    monkeypatch: pytest.MonkeyPatch, mixed_periods: bool,
+) -> None:
+    monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
+    runner = importlib.import_module("lookup_model_periods")
+    archive, before = evaluation_case("BDX-2025", captures_path="fiscal-period-regression/captures.zip")
+    if mixed_periods:
+        archive = alter_original_heading(archive, 1754351, 'contextRef="c-168"', 'contextRef="c-171"')
+
+    def reply(_case: str, stage: str, request: dict[str, Any]) -> str:
+        if stage.startswith("notes-") or (
+            stage.startswith("money-") and stage not in before["period_interpretation"]["calls"]
+        ):
+            raise ModelUnavailable("No retained reply.")
+        return str(runner.replay_case(before, stage, request))
+
+    result = runner.run(
+        archive, reply, model_statements=True, model_money=True, model_notes=True,
+        include_selection_evidence=True, interval_header_chains=True, recover_fiscal_year_names=True,
+        match_fiscal_calendar_evidence=True,
+    )["BDX-2025"]
+    periods = result["period_interpretation"]
+    observations = periods["dated_observations"]
+    assert [(row["end"], row.get("fiscal_year")) for row in observations] == [
+        ("2025-09-30", None if mixed_periods else 2025), ("2024-09-30", 2024), ("2023-09-30", 2023),
+    ]
+    for row, prior in zip(observations, before["period_interpretation"]["dated_observations"], strict=True):
+        assert (row["value"], row["annual_sources"]) == (prior["value"], prior["annual_sources"])
+        if "fiscal_year" in row:
+            claim, = row["fiscal_year_claims"]
+            assert len(claim["sources"]) == 2
+    if mixed_periods:
+        assert any(
+            item["stage"] == "period-named-table" and "mixed or unresolved reporting periods" in item["reason"]
+            for item in periods["rejected_naming_nominations"]
+        )
+    else:
+        assert any("Fiscal Year 2025" in excerpt and key.startswith("fiscal-year-name-")
+                   for key, excerpt in result["citation_excerpts"].items())
     assert result["lookup"]["answer"]["status"] == "evidence_unavailable"
 
 

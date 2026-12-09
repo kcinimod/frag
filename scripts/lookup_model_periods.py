@@ -52,6 +52,7 @@ def run(
     revised_claims: bool = True, interval_header_chains: bool = False, recover_fiscal_year_names: bool = False,
     note_discovery_cache: NoteDiscoveryCache | None = None, planner_alias: str | None = None,
     validate_primary_statement: bool = False,
+    match_fiscal_calendar_evidence: bool = False,
 ) -> Record:
     if model_money and not model_statements:
         raise ValueError("Monetary interpretation requires model-led statement selection.")
@@ -93,7 +94,8 @@ def run(
                                                 revised_claims=revised_claims, interval_header_chains=interval_header_chains,
                                                 recover_fiscal_year_names=recover_fiscal_year_names,
                                                 note_discovery_cache=note_discovery_cache,
-                                                validate_primary_statement=validate_primary_statement)
+                                                validate_primary_statement=validate_primary_statement,
+                                                match_fiscal_calendar_evidence=match_fiscal_calendar_evidence)
                 nomination = selection["statement_interpretation"]
             else:
                 nomination = search(inventory, REVENUE_ROW_QUESTION, ask, expanded_inventory=True)
@@ -162,6 +164,8 @@ def main() -> None:
                         help="Link annual reporting intervals through per-cell original header chains.")
     parser.add_argument("--recover-fiscal-year-names", action="store_true",
                         help="Recover names from original issuer evidence after establishing annual intervals.")
+    parser.add_argument("--match-fiscal-calendar-evidence", action="store_true",
+                        help="Match original fiscal calendar evidence to established reporting intervals.")
     parser.add_argument("--validate-primary-statement", action="store_true",
                         help="Validate the nominated primary annual statement and its physical revenue row.")
     args = parser.parse_args()
@@ -173,6 +177,8 @@ def main() -> None:
         parser.error("--interval-header-chains requires --model-statements")
     if args.recover_fiscal_year_names and not args.model_statements:
         parser.error("--recover-fiscal-year-names requires --model-statements")
+    if args.match_fiscal_calendar_evidence and not args.recover_fiscal_year_names:
+        parser.error("--match-fiscal-calendar-evidence requires --recover-fiscal-year-names")
     if args.validate_primary_statement and not args.model_statements:
         parser.error("--validate-primary-statement requires --model-statements")
     archive = hashed_bytes(args.inputs, args.inputs_sha256)
@@ -194,6 +200,7 @@ def main() -> None:
         revised = saved["inputs"].get("revised_claims", False)
         interval_header_chains = saved["inputs"].get("interval_header_chains", False)
         recover_fiscal_year_names = saved["inputs"].get("recover_fiscal_year_names", False)
+        match_fiscal_calendar_evidence = saved["inputs"].get("match_fiscal_calendar_evidence", False)
         validate_primary_statement = saved["inputs"].get("validate_primary_statement", False)
         if args.interval_header_chains and not interval_header_chains:
             raise ValueError("The retained lookup did not use interval header chains.")
@@ -201,6 +208,10 @@ def main() -> None:
             identity["interval_header_chains"] = True
         if args.recover_fiscal_year_names and not recover_fiscal_year_names:
             raise ValueError("The retained lookup did not use fiscal-year naming recovery.")
+        if args.match_fiscal_calendar_evidence and not match_fiscal_calendar_evidence:
+            raise ValueError("The retained lookup did not match fiscal calendar evidence.")
+        if match_fiscal_calendar_evidence:
+            identity["match_fiscal_calendar_evidence"] = True
         if args.validate_primary_statement and not validate_primary_statement:
             raise ValueError("The retained lookup did not use primary statement validation.")
         if validate_primary_statement:
@@ -220,7 +231,8 @@ def main() -> None:
         cases = run(archive, recorded, model_statements=args.model_statements, model_money=args.model_money,
                     model_notes=args.model_notes, expanded_original_evidence=expanded, revised_claims=revised,
                     interval_header_chains=interval_header_chains, recover_fiscal_year_names=recover_fiscal_year_names,
-                    validate_primary_statement=validate_primary_statement)
+                    validate_primary_statement=validate_primary_statement,
+                    match_fiscal_calendar_evidence=match_fiscal_calendar_evidence)
     else:
         if args.model_statements:
             identity["expanded_original_evidence"] = True
@@ -229,6 +241,8 @@ def main() -> None:
             identity["interval_header_chains"] = True
         if args.recover_fiscal_year_names:
             identity["recover_fiscal_year_names"] = True
+        if args.match_fiscal_calendar_evidence:
+            identity["match_fiscal_calendar_evidence"] = True
         if args.validate_primary_statement:
             identity["validate_primary_statement"] = True
 
@@ -243,7 +257,8 @@ def main() -> None:
             return run(archive, live, model_statements=args.model_statements, model_money=args.model_money,
                        model_notes=args.model_notes, interval_header_chains=args.interval_header_chains,
                        recover_fiscal_year_names=args.recover_fiscal_year_names,
-                       validate_primary_statement=args.validate_primary_statement)
+                       validate_primary_statement=args.validate_primary_statement,
+                       match_fiscal_calendar_evidence=args.match_fiscal_calendar_evidence)
 
         cases = live_run(settings, args.output, capture)
     canonical = gzip.compress(json_bytes({"inputs": identity, "cases": cases}), mtime=0)

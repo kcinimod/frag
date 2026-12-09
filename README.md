@@ -788,3 +788,19 @@ if ($LASTEXITCODE -ne 0) { throw 'Applicable-note replay failed' }
 ```
 
 [Comparison, evidence gaps, and controls](artifacts/phase06/model-notes/README.md)
+
+## Phase 6 fiscal-calendar naming replay
+
+Run from the repository root in Windows PowerShell. The runner reopens
+original issuer naming evidence and checks all 18 lookup records and the
+score byte for byte with sockets blocked.
+
+```powershell
+$out = Join-Path build ('issue132-replay-' + [guid]::NewGuid())
+.venv/Scripts/python.exe scripts/compare_fiscal_calendar_naming.py $out --replay
+if ($LASTEXITCODE -ne 0) { throw 'Fiscal-calendar naming replay failed' }
+```
+
+The candidate lookup uses `--match-fiscal-calendar-evidence` with
+`--recover-fiscal-year-names` and `--model-statements`.
+[Comparison, original evidence, and replay](artifacts/phase06/annual-lookup-evaluation/fiscal-calendar-naming/README.md)

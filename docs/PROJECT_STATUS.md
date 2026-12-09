@@ -1,5 +1,14 @@
 # Project status
 
+## Issuer fiscal-calendar naming (#132)
+
+The socket-blocked comparison recovered all six Wingstop and Becton
+Dickinson fiscal-year names. Three CDW intervals retained naming evidence
+gaps, and all nine previously exact issuer fiscal-year links survived.
+No incorrect fiscal-year links or incorrect or unsupported numeric answers
+were observed. All 18 case records and the score reproduce offline.
+[Original evidence, comparison, and replay](../artifacts/phase06/annual-lookup-evaluation/fiscal-calendar-naming/README.md)
+
 ## Primary annual statement and revenue row validation (#131)
 
 The socket-blocked comparison recovered 18 exact original cells on the 19
