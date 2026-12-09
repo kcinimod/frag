@@ -1,6 +1,6 @@
 # Annual interval and fiscal-year naming repair (#141)
 
-Approved in the project conversation before live inference.
+Both runs were approved in the project conversation before their live inference.
 
 ## Question and decision
 
@@ -15,8 +15,8 @@ result to decide whether #141 meets its opened-cohort acceptance gates.
 | --- | --- | --- |
 | #134 | `e9f50f13194306cd3f27f052cd44ab24af30882f` | `5c8461d1c104b5881cb6e425b69daccc5ddcef76d9dc69a437a6fbb345bec144` |
 | #140 | `5ea8bfa92be36982847198f93c54d603b7cd901d` | `091d90cafaab3e18c466640cdbc9606559a671ea1b46d4003eba94d71d31ff82` |
-| #141 initial candidate | `89cbc1cc08f383bef24bfc304619865174325c87` | See the capture record |
-| #141 follow-up candidate | `781ae0b658eb0ce683a1322c42f4916b9db7b82b` | Proposed repeat of the same comparison |
+| #141 initial candidate | `89cbc1cc08f383bef24bfc304619865174325c87` | `ff639a110917fc441a68685e70d612af94dd9e732931777b45c7de61fb936c31` |
+| #141 follow-up candidate | `781ae0b658eb0ce683a1322c42f4916b9db7b82b` | `7fa433a6ad32ddcc5ee588f00cf3657a4c772553069bfa239700384780a6138e` |
 
 The initial candidate repaired the Becton Dickinson and Jacobs cases.
 It dropped a CAVA FY2022 fiscal-year link and the independently reviewed

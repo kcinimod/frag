@@ -9,7 +9,10 @@ name to an interval only when the filing directly assigns that name or
 establishes an applicable naming convention. A recurring close rule can
 corroborate the interval. Preserve dated cells and a specific evidence gap
 when the requested fiscal-year name remains unresolved.
-[Comparison brief](../artifacts/phase06/annual-lookup-evaluation/interval-and-name-repair/BRIEF.md)
+Accept explicit name-to-date pairs that share an annual-period phrase.
+The repeat opened-cohort comparison passed all preservation and
+zero-error gates, and its records and score reproduced offline.
+[Comparison and replay](../artifacts/phase06/annual-lookup-evaluation/interval-and-name-repair/README.md)
 
 ## Keep the combined annual revenue candidate on the opened cohort (#140)
 
