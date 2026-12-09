@@ -1,5 +1,16 @@
 # Decision log
 
+## Require original interval and naming evidence before monetary review (#141)
+
+An adjoining annual caption can supply the month and day when the selected
+statement prints a year in each value column. Reopen the caption and the
+original year cell and check the tagged interval. Give an issuer fiscal-year
+name to an interval only when the filing directly assigns that name or
+establishes an applicable naming convention. A recurring close rule can
+corroborate the interval. Preserve dated cells and a specific evidence gap
+when the requested fiscal-year name remains unresolved.
+[Comparison brief](../artifacts/phase06/annual-lookup-evaluation/interval-and-name-repair/BRIEF.md)
+
 ## Keep the combined annual revenue candidate on the opened cohort (#140)
 
 The candidate gained five supported numeric answers. Its scoped heading
