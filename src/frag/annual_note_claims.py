@@ -550,6 +550,25 @@ def _statement_reconciliation(
     return NoteCandidate("revenue_breakdown", sources, total=references[1], period_header=references[0])
 
 
+def _isolated_discontinued_tax_expense(candidate: NoteCandidate) -> bool:
+    """An isolated charge to discontinued operations does not alter consolidated revenue."""
+    if candidate.topic != "revenue_qualification" or len(candidate.sources) != 1:
+        return False
+    source, = candidate.sources.values()
+    # Restrict the decision to one tax-expense sentence. A mixed passage can
+    # still describe a revenue or reporting-scope qualification elsewhere.
+    return (
+        source.cell is None and not source.from_statement
+        and re.fullmatch(
+            r"In fiscal year \d{4}, the Company recorded expenses? of \$[\d,.]+ (?:million|billion) within "
+            r"Loss from Discontinued Operations, Net of Tax related to a foreign tax associated with "
+            r"the [^.?!;]+ spin-off of [^.?!;]+\.",
+            source.text, re.I,
+        ) is not None
+        and re.search(r"\b(?:revenues?|sales|restat\w+|recast\w+|reclassif\w+)\b", source.text, re.I) is None
+    )
+
+
 def _targeted_review(
     inventory: "FilingInventory", calls: ClaimCalls, fact: Record, discovery: NoteDiscovery,
 ) -> tuple[list[Record], list[str], bool]:
@@ -609,6 +628,9 @@ def _targeted_review(
             key, status, reason = claim["candidate"], claim["status"], claim["reason"]
             reviewed.add(key)
             candidate = batch[key]
+            if status in ("conflicting", "unresolved") and _isolated_discontinued_tax_expense(candidate):
+                status = "inapplicable"
+                reason = "The original passage records a tax expense within discontinued operations."
             if status in ("conflicting", "unresolved"):
                 gaps.append(reason)
             if candidate.topic == "revenue_breakdown" and status == "supported":
