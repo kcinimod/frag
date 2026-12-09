@@ -1,5 +1,15 @@
 # Decision log
 
+## Propose a fresh held-out annual revenue evaluation (#134)
+
+Advance the combined candidate to consideration for a fresh evaluation
+after it passed both zero-error gates, preserved every previously exact
+link and the grounded Avnet abstention, added a supported numeric answer,
+and reduced full-cohort p95. The next evaluation requires separate
+approval. The 37 remaining evidence gaps and higher median lookup time
+carry forward as measures to track.
+[Opened-cohort comparison and replay](../artifacts/phase06/annual-lookup-evaluation/combined-gap-recovery/README.md)
+
 ## Ground annual revenue absence in the statement and issuer calendar (#133)
 
 Require a validated primary statement, a complete inventory of named annual

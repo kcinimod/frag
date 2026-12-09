@@ -147,7 +147,7 @@ def lookup_stage(case, result):
     return "applicable_notes_or_answer_verification"
 
 
-def score(output, retained=None):
+def score(output, retained=None, *, revisions=REVISIONS):
     sys.path.insert(0, str(PHASE))
     from annual_lookup_measurement import frozen_config, require
     from live_revenue_lookup import SETTINGS_PATH, SETTINGS_SHA
@@ -161,7 +161,7 @@ def score(output, retained=None):
     for name, sha in archives.items():
         check_hash(custody / name, sha)
     check_hash(SETTINGS_PATH, SETTINGS_SHA)
-    cases = {arm: {} for arm in REVISIONS}
+    cases = {arm: {} for arm in revisions}
     with ZipFile(custody / "runner/inputs.zip") as runner, ZipFile(custody / "scorer/expected.zip") as scorer:
         independent = json.loads(scorer.read("review.json"))
         references = {item["accession"]: item for item in independent["reviews"]}
@@ -170,7 +170,7 @@ def score(output, retained=None):
             reference = references[source["accession"]]
             for question in questions:
                 key = question["case_id"]
-                for arm in REVISIONS:
+                for arm in revisions:
                     record = read_record(output / arm / f"{key}.json.gz")
                     case = record["case"]
                     result = score_case(original, source["file_sha256"]["original.htm"], case, expected[key],
@@ -214,7 +214,7 @@ def score(output, retained=None):
                 "incorrect_numeric", "unsupported_numeric",
             } for case in records.values()),
         }
-    baseline, candidate = (cases[arm] for arm in REVISIONS)
+    baseline, candidate = (cases[arm] for arm in revisions)
     changes = {key: {
         field: [baseline[key][field], candidate[key][field]] for field in
         ("stage", "outcome", "exact_cell", "exact_interval", "exact_fiscal_year")
@@ -222,7 +222,7 @@ def score(output, retained=None):
     } for key in expected}
     canonical = output / "score.json.gz"
     save(canonical, {
-        "revisions": REVISIONS, "archives": archives, "settings_sha256": SETTINGS_SHA,
+        "revisions": revisions, "archives": archives, "settings_sha256": SETTINGS_SHA,
         "totals": totals, "cases": cases, "changes": {key: row for key, row in changes.items() if row},
         "zero_error_gates_met": all(not totals["candidate"][metric] for metric in (
             "incorrect_fiscal_year_links", "incorrect_or_unsupported_numeric_answers",
@@ -231,9 +231,9 @@ def score(output, retained=None):
     if retained is not None:
         require(canonical.read_bytes() == (retained / canonical.name).read_bytes(), "The replayed score differs.")
         print("All 80 case records and the score match byte for byte with sockets blocked.", flush=True)
-    elif all((output / arm / "startup.json").is_file() for arm in REVISIONS):
+    elif all((output / arm / "startup.json").is_file() for arm in revisions):
         timings = {}
-        for arm in REVISIONS:
+        for arm in revisions:
             seconds = {key: read_json(output / arm / f"{key}-timings.json")["wall_seconds"] for key in expected}
             timings[arm] = {
                 "startup": read_json(output / arm / "startup.json"), "lookup_seconds": seconds,

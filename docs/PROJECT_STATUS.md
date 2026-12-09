@@ -1,5 +1,15 @@
 # Project status
 
+## Combined annual revenue gap recovery (#134)
+
+The 40 opened lookups passed all gates for proposing a fresh held-out
+evaluation. Exact original cells rose from 18 to 36, annual intervals
+from 18 to 24, and fiscal-year links from 9 to 18. Sprouts FY2024 was the
+sole supported numeric answer. Two abstentions were grounded and 37
+evidence gaps remained. Full-lookup p95 fell from 296.88 s to 33.34 s,
+and the median rose from 0.45 s to 4.14 s.
+[Results, original evidence, and replay](../artifacts/phase06/annual-lookup-evaluation/combined-gap-recovery/README.md)
+
 ## Original annual revenue absence evidence (#133)
 
 Sprouts FY2021 and Avnet FY2022 reopen their complete statement period
