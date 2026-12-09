@@ -6,8 +6,9 @@ The focused annual lookup checks reopen all three Becton Dickinson
 intervals and issuer names. Jacobs retains all three dated revenue cells
 and reopens its issuer calendar. An unresolved fiscal-year name stops the
 requested lookup before monetary and applicable-note review.
-The 40-question live comparison is pending approval of the
-[comparison brief](../artifacts/phase06/annual-lookup-evaluation/interval-and-name-repair/BRIEF.md).
+The first 40-question live comparison confirmed both repairs and found
+a CAVA naming regression. The follow-up revision passes the focused CAVA
+check. See the [retained comparison](../artifacts/phase06/annual-lookup-evaluation/interval-and-name-repair/README.md).
 
 ## Combined annual revenue evidence recovery (#140)
 

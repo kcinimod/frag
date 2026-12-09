@@ -1,6 +1,6 @@
 # Annual interval and fiscal-year naming repair (#141)
 
-Proposed for approval before live inference.
+Approved in the project conversation before live inference.
 
 ## Question and decision
 
@@ -15,7 +15,14 @@ result to decide whether #141 meets its opened-cohort acceptance gates.
 | --- | --- | --- |
 | #134 | `e9f50f13194306cd3f27f052cd44ab24af30882f` | `5c8461d1c104b5881cb6e425b69daccc5ddcef76d9dc69a437a6fbb345bec144` |
 | #140 | `5ea8bfa92be36982847198f93c54d603b7cd901d` | `091d90cafaab3e18c466640cdbc9606559a671ea1b46d4003eba94d71d31ff82` |
-| #141 | `89cbc1cc08f383bef24bfc304619865174325c87` | Collect in this run |
+| #141 initial candidate | `89cbc1cc08f383bef24bfc304619865174325c87` | See the capture record |
+| #141 follow-up candidate | `781ae0b658eb0ce683a1322c42f4916b9db7b82b` | Proposed repeat of the same comparison |
+
+The initial candidate repaired the Becton Dickinson and Jacobs cases.
+It dropped a CAVA FY2022 fiscal-year link and the independently reviewed
+naming citation for CAVA FY2023. The follow-up revision recognizes multiple
+explicit name-to-date pairs governed by one annual-period phrase. Keep the
+questions, filings, scorer, model, runtime, and reply-reuse policy fixed.
 
 Use #140's combined lookup options. Change the validation of the original
 annual header chain, issuer fiscal-year evidence, and the prerequisite
