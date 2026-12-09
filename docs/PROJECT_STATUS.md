@@ -16,6 +16,25 @@ These focused checks precede the combined cohort evaluation in #152.
 | [#150](https://github.com/kcinimod/frag/issues/150) | Becton Dickinson FY2024 verifies USD 20.178 billion with retained replies. FY2023 still needs a supported decision on deductions and obligations. FY2025 still needs an exact component reconciliation. [Qualification evidence and replay](../artifacts/phase06/annual-lookup-evaluation/becton-dickinson-qualification-review/README.md) |
 | [#151](https://github.com/kcinimod/frag/issues/151) | Retained replies now verify CAVA FY2024 and Deckers FY2023 and FY2024. An applicable consolidated revenue conflict still withholds the amount. [Qualification evidence and replay](../artifacts/phase06/annual-lookup-evaluation/cava-deckers-qualification/README.md) |
 
+All 62 focused socket-blocked checks passed. Type checking covered 95
+source files. The full suite ran in the isolated integration worktree.
+
+```powershell
+.venv/Scripts/python.exe -m mypy --cache-dir build/mypy
+.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider --tb=short -ra --basetemp build/combined-suite
+```
+
+The full suite recorded 800 passed, 4 skipped, and 5 failed. The optional
+FinQA checks skipped because their pinned evaluator was unavailable.
+The applicable-note experiment, opened-note applicability, and original
+note replays compare archived 1.5B planner aliases with the clean
+branch's 0.5B alias. All three mismatches reproduced on the base code.
+The disclosure-recovery and Hershey replays failed the #110 receipt
+byte comparison. Both the base and integration Windows checkouts have
+CRLF endings in that receipt and match the published blob after LF
+normalization. Seven artifact Python files also differ from the older
+replay freeze in both revisions.
+
 ## AbbVie and CDW issuer naming review (#143)
 
 All six FY2022 through FY2024 lookups reproduced their original dated
