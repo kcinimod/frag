@@ -214,7 +214,7 @@ def score(output, retained=None, *, revisions=REVISIONS):
                 "incorrect_numeric", "unsupported_numeric",
             } for case in records.values()),
         }
-    baseline, candidate = (cases[arm] for arm in revisions)
+    baseline, candidate = cases["baseline"], cases["candidate"]
     changes = {key: {
         field: [baseline[key][field], candidate[key][field]] for field in
         ("stage", "outcome", "exact_cell", "exact_interval", "exact_fiscal_year")

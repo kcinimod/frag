@@ -804,3 +804,29 @@ if ($LASTEXITCODE -ne 0) { throw 'Fiscal-calendar naming replay failed' }
 The candidate lookup uses `--match-fiscal-calendar-evidence` with
 `--recover-fiscal-year-names` and `--model-statements`.
 [Comparison, original evidence, and replay](artifacts/phase06/annual-lookup-evaluation/fiscal-calendar-naming/README.md)
+
+## Phase 6 combined annual revenue comparison
+
+From the repository root in PowerShell, capture the #134 candidate on all
+40 opened questions against the retained #128 baseline.
+
+```powershell
+$python = '.venv/Scripts/python.exe'
+$live = Join-Path build ('annual-gap-recovery-live-' + [guid]::NewGuid())
+& $python scripts/compare_annual_gap_recovery.py $live
+if ($LASTEXITCODE -ne 0) { throw 'Combined annual revenue capture failed.' }
+```
+
+Replay the archived comparison with sockets blocked.
+
+```powershell
+$python = '.venv/Scripts/python.exe'
+$evidence = 'artifacts/phase06/annual-lookup-evaluation/combined-gap-recovery'
+$retained = Join-Path build ('annual-gap-recovery-retained-' + [guid]::NewGuid())
+$replay = Join-Path build ('annual-gap-recovery-replay-' + [guid]::NewGuid())
+Expand-Archive -LiteralPath "$evidence/captures.zip" -DestinationPath $retained
+& $python scripts/compare_annual_gap_recovery.py $replay --replay $retained
+if ($LASTEXITCODE -ne 0) { throw 'Combined annual revenue replay failed.' }
+```
+
+[Results and retained evidence](artifacts/phase06/annual-lookup-evaluation/combined-gap-recovery/README.md)

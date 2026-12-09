@@ -51,6 +51,19 @@ of dollars for the year ended December 29, 2024. The case record includes
 the original cell at table 31, line 8, character 793412 and its reopened
 supporting disclosures and fiscal calendar.
 
+The scorer credited 29 of 120 required disclosure group-years, up from
+8 in #128. The Avnet FY2025 lookup lost its previously credited
+gross-versus-net citation and continued to withhold the amount.
+
+| Cases with changed disclosure coverage | Change in credited required citations |
+| --- | --- |
+| Avnet FY2023 | Added recognition |
+| Avnet FY2024 | Added consolidation scope |
+| Avnet FY2025 | Lost gross-versus-net policy |
+| CAVA FY2022–FY2024 | Added disaggregation and consolidation scope for each year |
+| Deckers FY2023–FY2025 | Added disaggregation and consolidation scope for each year, plus held-for-sale evidence for FY2025 |
+| Sprouts FY2022–FY2024 | Added recognition and consolidation scope for each year, plus disaggregation for FY2024 |
+
 | Model stage | #128 call wall time | #134 call wall time | Live calls #128 / #134 | Reused replies #128 / #134 | Truncations #128 / #134 | Other failures #128 / #134 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Statement selection | 66.22 s | 59.73 s | 54 / 54 | 122 / 122 | 0 / 0 | 0 / 0 |
