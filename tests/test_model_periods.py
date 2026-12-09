@@ -56,6 +56,7 @@ def alter_original_heading(archive: bytes, start: int, printed: str, replacement
         assert printed in heading[:310]
         lines[7] = first + heading.replace(printed, replacement, 1)
         variant = "\n".join(lines).encode()
+        filing["synthetic_derivative_of_sha256"] = filing["file_sha256"]["original.htm"]
         filing["file_sha256"]["original.htm"] = sha256(variant).hexdigest()
         output.writestr("manifest.json", json.dumps(manifest))
         output.writestr(filing["path"], variant)
@@ -71,12 +72,18 @@ def replay_interval_repair(
     monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
     runner = importlib.import_module("lookup_model_periods")
     archive, before = evaluation_case(case_id, captures_path=ISSUE_141_BASELINE)
+    _, earlier = evaluation_case(case_id, captures_path="combined-gap-recovery/captures.zip")
     if control in {"missing_heading", "conflicting_heading"}:
         replacement = "Other Notes September&#160;30" if control == "missing_heading" else "Years Ended September&#160;29"
         archive = alter_original_heading(archive, 1154645, "Years Ended September&#160;30", replacement)
+    if control == "conflicting_start":
+        archive = alter_original_heading(archive, 4494, "2024-10-01", "2024-10-02")
     authored = {
         "direct_name": "Fiscal year 2025 ended on September 26, 2025.",
         "conflicting_name": "Fiscal year 2025 ended on September 26, 2025. Fiscal year 2026 ended on September 26, 2025.",
+        "ordered_names": (
+            "Fiscal years 2024 and 2025 were years ending on September 27, 2024 and September 26, 2025, respectively."
+        ),
     }.get(control)
     if authored:
         changed = BytesIO()
@@ -86,6 +93,7 @@ def replay_interval_repair(
             original = saved.read(source["path"])
             assert b"</body>" in original
             original = original.replace(b"</body>", f"<div>{authored}</div></body>".encode(), 1)
+            source["synthetic_derivative_of_sha256"] = source["file_sha256"]["original.htm"]
             source["file_sha256"]["original.htm"] = sha256(original).hexdigest()
             output.writestr("manifest.json", json.dumps(manifest))
             output.writestr(source["path"], original)
@@ -94,6 +102,11 @@ def replay_interval_repair(
 
     def reply(_: str, stage: str, request: dict[str, Any]) -> str:
         stages.append(stage)
+        if control == "retained_notes" and stage.startswith("money-"):
+            return str(runner.replay_case(earlier, stage, request))
+        if control == "retained_notes" and stage.startswith("notes-review-") and stage.endswith("-1"):
+            evidence = json.loads(request["messages"][1]["content"])
+            assert evidence["observation"]["reporting_period"] == earlier["lookup"]["fact"]["reporting_period"]
         if stage.startswith("notes-"):
             return '{"claims":[]}'
         if stage.startswith("money-"):
@@ -109,6 +122,10 @@ def replay_interval_repair(
         if stage not in ledger["calls"]:
             return '{"claims":[]}'
         saved = ledger["calls"][stage]["request"]
+        # The retained scoped reply omitted the caption. Reuse that reply to
+        # exercise whether the original governing source can complete it.
+        if not control and stage.startswith("statement-"):
+            return str(runner.replay_case(before, stage, request))
         replayed = str(runner.replay_case(before, stage, saved))
         if stage == "period-scoped-interval-chains" and control == "wrong_column":
             claims = json.loads(replayed)["claims"]
@@ -120,7 +137,12 @@ def replay_interval_repair(
         archive, reply, model_statements=True, model_money=True, model_notes=True,
         validate_primary_statement=True, recover_fiscal_year_names=True, ground_period_absence=True,
         scoped_interval_headers=True, match_fiscal_calendar_evidence=True, match_tagged_fiscal_year_names=True,
+        note_discovery_cache=NoteDiscoveryCache(), planner_alias="frag-qwen25-15b-q4km",
     )[case_id]
+    actual = result["period_interpretation"]["dated_observations"]
+    for history in (earlier, before):
+        expected = history["period_interpretation"]["dated_observations"]
+        assert [row["value"] for row in actual] == [row["value"] for row in expected]
     return result, stages
 
 
@@ -147,6 +169,7 @@ def test_becton_dickinson_lookup_reopens_the_shared_heading_and_each_year(
     ("missing_heading", "governing annual duration"),
     ("wrong_column", "another physical column"),
     ("conflicting_heading", "tagged end date"),
+    ("conflicting_start", "tagged start"),
 ])
 def test_becton_dickinson_lookup_preserves_the_dated_cell_after_rejecting_headings(
     monkeypatch: pytest.MonkeyPatch, control: str, reason: str,
@@ -158,6 +181,19 @@ def test_becton_dickinson_lookup_preserves_the_dated_cell_after_rejecting_headin
     assert first["annual_sources"] == []
     assert reason in first["gap"]
     assert not any(stage.startswith(("money-", "notes-")) for stage in stages)
+
+
+@pytest.mark.parametrize("year", [2023, 2024, 2025])
+def test_becton_dickinson_lookup_reaches_the_retained_disclosure_outcome(
+    monkeypatch: pytest.MonkeyPatch, year: int,
+) -> None:
+    case_id = f"BDX-{year}"
+    _, earlier = evaluation_case(case_id, captures_path="combined-gap-recovery/captures.zip")
+    result, stages = replay_interval_repair(monkeypatch, case_id, "retained_notes")
+    assert any(stage.startswith("notes-review-") for stage in stages)
+    assert result["lookup"]["answer"]["status"] == earlier["lookup"]["answer"]["status"] == "evidence_unavailable"
+    assert "applicable filing disclosures" in result["lookup"]["answer"]["message"]
+    assert result["lookup"]["original_cell"] == earlier["lookup"]["original_cell"]
 
 
 @pytest.mark.parametrize("year", [2023, 2024, 2025])
@@ -180,7 +216,7 @@ def test_jacobs_lookup_reopens_calendar_and_stops_before_money_for_unresolved_na
         assert "which were divested" not in excerpt
 
 
-@pytest.mark.parametrize("control", ["direct_name", "conflicting_name"])
+@pytest.mark.parametrize("control", ["direct_name", "ordered_names", "conflicting_name"])
 def test_jacobs_lookup_requires_a_unique_issuer_name_for_the_requested_interval(
     monkeypatch: pytest.MonkeyPatch, control: str,
 ) -> None:
@@ -188,13 +224,20 @@ def test_jacobs_lookup_requires_a_unique_issuer_name_for_the_requested_interval(
     answer = result["lookup"]["answer"]
     first = answer["dated_observations"][0]
     assert first["end"] == "2025-09-26"
-    assert answer["dated_observations"][1]["fiscal_year_claims"] == []
-    if control == "direct_name":
+    comparison = answer["dated_observations"][1]
+    if control == "ordered_names":
+        assert comparison["fiscal_year"] == 2024
+        assert first["fiscal_year"] == 2025
+        assert "respectively" in result["citation_excerpts"]["fiscal-year-name-1"]
+        assert "money-captions" in stages
+    elif control == "direct_name":
+        assert comparison["fiscal_year_claims"] == []
         assert first["fiscal_year"] == 2025
         assert [claim["fiscal_year"] for claim in first["fiscal_year_claims"]] == [2025]
         assert "Fiscal year 2025 ended on September 26, 2025" in result["citation_excerpts"]["fiscal-year-name-1"]
         assert "money-captions" in stages
     else:
+        assert comparison["fiscal_year_claims"] == []
         assert "fiscal_year" not in first
         assert "Direct filing sources disagree" in first["gap"]
         assert not any(stage.startswith(("money-", "notes-")) for stage in stages)

@@ -472,28 +472,27 @@ def _scoped_interval_claim(
         if (refs[0].outside_header is None or _dates(refs[0].text)
                 or _physical_dates(refs) != {observations[target].end}):
             raise ValueError("The cited headers do not establish the tagged end date in the physical column.")
-        end = observations[target].end
-        try:
-            expected_start = end.replace(year=end.year - 1) + timedelta(days=1)
-        except ValueError:
-            expected_start = end.replace(day=28, year=end.year - 1) + timedelta(days=1)
-        if observations[target].start != expected_start:
-            raise ValueError("The tagged start does not agree with the fixed annual close.")
     column_headers = [ref for ref in full_chain if ref.header is not None]
     visible = _physical_dates(column_headers)
     visible_years = {int(ref.text) for ref in column_headers if YEAR_TOKEN.fullmatch(ref.text)}
     if visible - {observations[target].end} or visible_years - {observations[target].end.year}:
         raise ValueError("The physical column contains conflicting end dates.")
+    observation = observations[target]
     for ref in full_chain:
-        if ref.outside_header is None:
-            continue
-        dates = set(_dates(ref.text))
-        if dates and dates != {item.end for item in observations.values()}:
+        if ref.outside_header is not None and (dates := set(_dates(ref.text))) and dates != {
+            item.end for item in observations.values()
+        }:
             raise ValueError("A governing outside caption contains conflicting end dates.")
-        if not dates and MONTH_DAY.search(ref.text):
-            close = _physical_dates([ref, refs[-1]])
-            if YEAR_TOKEN.fullmatch(refs[-1].text) and close != {observations[target].end}:
+        if ANNUAL_DURATION.match(ref.text) and (month_day := MONTH_DAY.search(ref.text)):
+            end = observation.end
+            if _dates(f"{month_day.group()} {end.year}") != [end]:
                 raise ValueError("A governing outside caption conflicts with the tagged end date.")
+            try:
+                prior_close = end.replace(year=end.year - 1)
+            except ValueError:
+                prior_close = end.replace(day=28, year=end.year - 1)
+            if (observation.start - prior_close).days != 1:
+                raise ValueError("The tagged start does not agree with the fixed annual close.")
     return target, PeriodClaim("annual_period", refs, None)
 
 
@@ -752,7 +751,7 @@ def _direct_name_pairs(text: str) -> set[tuple[date, int]]:
         pairs.update((end, int(first_name or second_name or last_name))
                      for end in _dates(first_date or second_date or last_date))
     for names, dates in ORDERED_NAMED_CLOSES.findall(text):
-        years = [int(year) for year in FISCAL_LABEL.findall(names)]
+        years = [int(year) for year in YEAR_TOKEN.findall(names)]
         ends = _dates(dates)
         if len(years) == len(ends) and len(set(years)) == len(years) and len(set(ends)) == len(ends):
             pairs.update(zip(ends, years, strict=True))

@@ -17,7 +17,7 @@ REVISIONS = {
     "candidate": "5ea8bfa92be36982847198f93c54d603b7cd901d",
 }
 BASELINE_SHA = "5c8461d1c104b5881cb6e425b69daccc5ddcef76d9dc69a437a6fbb345bec144"
-ISSUE_140_SHA = "091d90cafaab3e18c466640cdbc9606559a671ea1b46d4003eba94d71d31ff82"
+ISSUE_140_CAPTURE_SHA256 = "091d90cafaab3e18c466640cdbc9606559a671ea1b46d4003eba94d71d31ff82"
 
 
 def unpack_history(history, destination, score_path, digest):
@@ -65,7 +65,7 @@ def compare(output, retained, repair_revision=None):
         unpack_history(PUBLIC / "combined-gap-recovery/captures.zip", output / "issue-134",
                        output / "issue-134-score.json.gz", BASELINE_SHA)
         unpack_history(PUBLIC / "post-134-evidence-recovery/captures.zip", output / "baseline",
-                       output / "baseline-score.json.gz", ISSUE_140_SHA)
+                       output / "baseline-score.json.gz", ISSUE_140_CAPTURE_SHA256)
     else:
         unpack_history(PUBLIC / "combined-gap-recovery/captures.zip", output / "baseline",
                        output / "baseline-score.json.gz", BASELINE_SHA)
