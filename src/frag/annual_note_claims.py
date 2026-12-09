@@ -385,13 +385,16 @@ def _policy_candidates(
 
     policy: dict[str, NoteSource] = {}
     has_rule = False
+    policy_note = -1
     for key, source in passages.items():
         heading = RECOGNITION_HEADING.search(source.text)
         wording = RECOGNITION_TEXT.search(source.text)
-        if heading or not wording:
+        note = bisect_right(note_boundaries, _position(key))
+        if heading or not wording or note != policy_note:
             if has_rule:
                 yield NoteCandidate("revenue_recognition", policy)
             policy, has_rule = {}, False
+        policy_note = note
         if heading:
             policy[key] = source
         if wording:
@@ -425,20 +428,38 @@ def _policy_candidates(
             yield NoteCandidate("revenue_qualification", context | {key: source})
 
 
-def _reconciles_components(candidate: NoteCandidate) -> bool:
+def _reconciles_components(inventory: "FilingInventory", fact: Record, candidate: NoteCandidate) -> bool:
     if candidate.total is None or candidate.period_header is None:
         return False
     total, header = (candidate.sources[ref] for ref in (candidate.total, candidate.period_header))
     if total.cell is None or header.cell is None:
         return False
-    amount = _normalize(total.text, 1)
-    components = [
-        Decimal(amount_text) for source in candidate.sources.values()
-        if source.cell and header.cell.row < source.cell.row < total.cell.row
-        and set(total.cell.columns) <= set(source.cell.columns)
-        and (amount_text := _normalize(source.text, 1)) is not None
-    ]
-    return bool(amount is not None and components and sum(components) == Decimal(amount))
+    subtotals = {source.cell.row for source in candidate.sources.values()
+                 if source.cell and source.cell.columns.start == 1
+                 and re.search(r"\b(?:sub\s*total|total)\b", source.text, re.I)}
+    axis = None
+    components: dict[str, Decimal] = {}
+    for source in candidate.sources.values():
+        cell = source.cell
+        if (cell is None or cell.row in subtotals or not header.cell.row < cell.row < total.cell.row
+                or not set(total.cell.columns) <= set(cell.columns)):
+            continue
+        try:
+            amount = _checked_tagged_amount(inventory, fact, cell, dimensioned=True)
+        except ValueError:
+            continue
+        context_ref = cell.cell.inline_facts[0].attrs.get("contextref") or ""
+        dimensions = inventory.document.contexts[context_ref][0].dimensions
+        if len(dimensions) != 1:
+            continue
+        name, member = dimensions[0]
+        if not name or member is None or not member.text:
+            continue
+        if (axis is not None and name != axis) or member.text in components:
+            return False
+        axis = name
+        components[member.text] = Decimal(amount)
+    return bool(components and sum(components.values()) == Decimal(fact["normalized_amount"]))
 
 
 def _targeted_review(
@@ -502,7 +523,7 @@ def _targeted_review(
             if status in ("conflicting", "unresolved"):
                 gaps.append(reason)
             if candidate.topic == "revenue_breakdown" and status == "supported":
-                reconciled = reconciled or _reconciles_components(candidate)
+                reconciled = reconciled or _reconciles_components(inventory, fact, candidate)
             decisions.append({"topic": candidate.topic, "status": status, "reason": reason,
                               "sources": list(candidate.sources), "total": candidate.total,
                               "period_header": candidate.period_header, "observation": observation,

@@ -63,8 +63,9 @@ reference was reviewed with the original note body in separate candidates.
 The candidate reviews the recognition rule with its channel-specific terms
 and treats a note heading as context for a claim. The lookup keeps the
 reconciliation requirement even when it can cite a breakdown of some
-components from the requested year. Displaying a matching consolidated
-total alongside partial components cannot satisfy the arithmetic check.
+components from the requested year. To pass the arithmetic check, the
+components must carry checked revenue tags for distinct members of one
+Inline XBRL axis. The lookup excludes subtotals and unrelated numeric rows.
 
 | Fiscal year | Final verification condition in #136 |
 | --- | --- |
@@ -104,7 +105,8 @@ conflicting, out-of-period, and wrong-scope disclosures and check that
 rejected cases preserve the revenue cell, partial note citations, and the
 unmet verification requirement. The wrong-period and wrong-scope controls
 both report missing annual consolidated breakdown evidence. A separate
-control supplies a matching total beside incomplete components.
+control supplies a matching total beside incomplete components and a store
+count that would close the difference if treated as revenue.
 
 ```powershell
 & $python -m pytest -p no:cacheprovider -q tests/test_model_periods.py -k 'cites_original_disclosures or targeted'

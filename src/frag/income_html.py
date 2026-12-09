@@ -117,6 +117,7 @@ class InlineContext:
     fields: dict[str, EvidenceText] = field(default_factory=dict)
     dimensioned: bool = False
     identifier_scheme: str | None = None
+    dimensions: list[tuple[str, EvidenceText | None]] = field(default_factory=list)
 
 
 @dataclass
@@ -180,6 +181,7 @@ class StatementHTML(HTMLParser):
         self._cover_depth = 0
         self._context: InlineContext | None = None
         self._context_field: EvidenceText | None = None
+        self._context_member: EvidenceText | None = None
         self._unit: str | None = None
         self._measure: EvidenceText | None = None
         self._count = 0
@@ -242,6 +244,9 @@ class StatementHTML(HTMLParser):
             elif tag in {"xbrli:segment", "xbrli:scenario", "xbrli:instant",
                          "xbrldi:explicitmember", "xbrldi:typedmember"}:
                 self._context.dimensioned = True
+                if tag in {"xbrldi:explicitmember", "xbrldi:typedmember"}:
+                    self._context_member = EvidenceText(self.getpos()) if tag == "xbrldi:explicitmember" else None
+                    self._context.dimensions.append((attrs.get("dimension") or "", self._context_member))
         if tag == "table":
             self._count += 1
         if self._visibility.hidden:
@@ -364,8 +369,11 @@ class StatementHTML(HTMLParser):
         elif tag == "xbrli:context":
             self._context = None
             self._context_field = None
+            self._context_member = None
         elif tag in CONTEXT_FIELDS:
             self._context_field = None
+        elif tag == "xbrldi:explicitmember":
+            self._context_member = None
         if self._visibility.hidden:
             if tag == "table" and self._hidden_table_depth:
                 self._hidden_table_depth -= 1
@@ -428,6 +436,8 @@ class StatementHTML(HTMLParser):
             self._measure.parts.append(data)
         if self._context_field:
             self._context_field.parts.append(data)
+        if self._context_member:
+            self._context_member.parts.append(data)
         if self._visibility.hidden:
             return
         if self._policy_block:

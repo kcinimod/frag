@@ -1152,21 +1152,32 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
                 changed = "\n".join(lines).encode()
             inline = table_grid(statement)[9].cells[1].cell.inline_facts[0].attrs
             context = inline["contextref"]
-            if control == "notes_wrong_scope":
+            component_context = None
+            if targeted or control == "notes_wrong_scope":
                 original_fields = {key: value.text for key, value in document.contexts[str(context)][0].fields.items()}
-                context = next(
+                component_context = next(
                     key for key, contexts in document.contexts.items()
-                    if contexts[0].dimensioned and {
+                    if len(contexts[0].dimensions) == 1 and contexts[0].dimensions[0][1] is not None and {
                         field: value.text for field, value in contexts[0].fields.items()
                     } == original_fields
                 )
+            if control == "notes_wrong_scope":
+                context = component_context
             header = "2021" if control == "notes_wrong_period" else "2025"
             total = "6,132" if control == "notes_wrong_amount" else "6,131"
             intervening = ("<tr><td>Years ended January 31</td><td>2024</td></tr>"
                            if control == "notes_stale_header" else "")
             original_policy = "" if targeted and control == "notes_missing" else f"<div>{policy}</div>"
             component_amount = "1,000" if control == "notes_partial_with_total" else "6,131"
+            if targeted:
+                component_amount = (
+                    f'<ix:nonfraction name="{inline["name"]}" contextRef="{component_context}" '
+                    f'unitRef="{inline["unitref"]}" scale="6" format="{inline["format"]}">'
+                    f'{component_amount}</ix:nonfraction>'
+                )
             component = f"<tr><td>Subscription and other receipts</td><td>{component_amount}</td></tr>"
+            if control == "notes_partial_with_total":
+                component += "<tr><td>Number of stores</td><td>5,131</td></tr>"
             total_row = (
                 f'<tr><td>Sum across the group</td><td><ix:nonfraction name="{inline["name"]}" '
                 f'contextRef="{context}" unitRef="{inline["unitref"]}" scale="6" '
