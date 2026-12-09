@@ -1,5 +1,13 @@
 # Project status
 
+## AbbVie and CDW FY2021 absence recheck (#139)
+
+The focused normal lookup recovered all three AbbVie intervals and retained
+all three CDW intervals. Both FY2021 lookups keep dated cells and a naming
+evidence gap. Avnet and Sprouts retained grounded abstentions, and all
+emitted citations reopened against the original filings.
+[Frozen scores and PowerShell replay](../artifacts/phase06/annual-lookup-evaluation/period-absence-recheck/README.md)
+
 ## Issuer fiscal-year names for CDW and HEICO (#138)
 
 Original tagged prose established HEICO's FY2023–FY2025 names for the

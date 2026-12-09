@@ -1,5 +1,14 @@
 # Decision log
 
+## Retain AbbVie and CDW FY2021 as naming evidence gaps (#139)
+
+Carry the six exact dated intervals into the combined comparison and keep
+the two FY2021 abstentions withheld until original issuer naming evidence
+establishes a complete statement period inventory. CDW's recurring
+December 31 closing policy establishes the close and leaves fiscal-year
+naming unresolved.
+[Lookup records and frozen score](../artifacts/phase06/annual-lookup-evaluation/period-absence-recheck/README.md)
+
 ## Match printed fiscal-year names to shared Inline XBRL contexts (#138)
 
 Accept an explicit ordered list of fiscal-year names when its tagged
