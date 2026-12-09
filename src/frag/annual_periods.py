@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
@@ -898,11 +899,15 @@ def _tagged_fiscal_year_names(
     inventory: FilingInventory, observations: dict[str, Observation],
 ) -> Iterator[tuple[str, PeriodClaim]]:
     """Read explicit parallel fiscal-year names from visible, same-context amounts."""
-    targets = {
-        item.cell.cell.inline_facts[0].attrs.get("contextref"): key for key, item in observations.items()
-    }
+    contexts_by_cell = [
+        (item.cell.cell.inline_facts[0].attrs.get("contextref"), key) for key, item in observations.items()
+    ]
+    counts = Counter(context for context, _ in contexts_by_cell)
+    targets = {context: key for context, key in contexts_by_cell if context and counts[context] == 1}
     for block in inventory.document.blocks:
         if block.end is None or len(block.tagged_amounts) < 2:
+            continue
+        if any(block.position < table.position < block.end for table in inventory.document.visible_tables):
             continue
         text = "".join(block.parts)
         for index, first in enumerate(block.tagged_amounts):

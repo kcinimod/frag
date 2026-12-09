@@ -15,7 +15,7 @@ import pytest
 from frag.annual_note_claims import NoteDiscoveryCache
 from frag.filing_claims import position_reference, replay_claim_call
 from frag.local_model import InvalidModelResponse, ModelUnavailable
-from frag.income_html import table_grid
+from frag.income_html import original_span, table_grid
 from frag.lookup import lookup_citation
 from frag.revenue_selection import Selection, extract_selection, filing_inventory
 from frag.store import SourceError
@@ -521,15 +521,35 @@ def test_candidate_lookup_reopens_becton_dickinson_names_with_matching_company_c
     assert result["lookup"]["answer"]["status"] == "evidence_unavailable"
 
 
+@pytest.mark.parametrize("interrupted_prose", [False, True])
 def test_candidate_lookup_reopens_heico_names_from_original_tagged_prose(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, interrupted_prose: bool,
 ) -> None:
     monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
     runner = importlib.import_module("lookup_model_periods")
     case_id = "HEI-2025"
     archive, before = evaluation_case(case_id, captures_path="combined-gap-recovery/captures.zip")
+    if interrupted_prose:
+        # Synthetic source: an intervening table must not connect names to amounts.
+        variant = BytesIO()
+        with ZipFile(BytesIO(archive)) as inputs, ZipFile(variant, "w") as output:
+            manifest = json.loads(inputs.read("manifest.json"))
+            filing, = manifest["sources"]
+            original = inputs.read(filing["path"]).decode()
+            paragraph = original_span(original.split("\n"), {"line": 8, "character": 2109852},
+                                      {"line": 8, "character": 2111160})
+            fragment = paragraph.replace("2025, 2024 and 2023", "2024, 2025 and 2023", 1)
+            label_end = fragment.index("totaled $") + len("totaled $")
+            fragment = fragment[:label_end] + "<table><tr><td>Unrelated table</td></tr></table>" + fragment[label_end:]
+            changed = original.replace("</body>", fragment + "</body>", 1).encode()
+            filing["file_sha256"]["original.htm"] = sha256(changed).hexdigest()
+            output.writestr("manifest.json", json.dumps(manifest))
+            output.writestr(filing["path"], changed)
+        archive = variant.getvalue()
 
     def reply(_: str, stage: str, request: dict[str, Any]) -> str:
+        if interrupted_prose and stage.startswith("statement-"):
+            return str(before["search"]["calls"][stage]["reply"])
         if stage.startswith("notes-") or (
             stage.startswith("money-") and stage not in before["period_interpretation"]["calls"]
         ):
