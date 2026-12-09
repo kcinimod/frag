@@ -1,5 +1,14 @@
 # Project status
 
+## Original annual revenue absence evidence (#133)
+
+Sprouts FY2021 and Avnet FY2022 reopen their complete statement period
+inventories and issuer calendars and pass the frozen #128 scorer. An
+unsupported header chain or unresolved issuer naming produces an evidence gap
+with all available dated cells. The historical 80-case replay and score
+reproduced byte for byte.
+[Evidence review and replay](../artifacts/phase06/annual-lookup-evaluation/period-absence/README.md)
+
 ## Issuer fiscal-calendar naming (#132)
 
 The socket-blocked comparison recovered all six Wingstop and Becton

@@ -721,6 +721,89 @@ def test_model_lookup_cites_complete_original_inventory_for_absent_year(monkeypa
                if key.startswith("fiscal-year-name-") and isinstance(text, str))
 
 
+@pytest.mark.parametrize("case_id", ["SFM-2021", "AVT-2022"])
+def test_opened_absence_reopens_frozen_inventory_and_issuer_policy(
+    monkeypatch: pytest.MonkeyPatch, case_id: str,
+) -> None:
+    monkeypatch.syspath_prepend(str(PHASE.parent.parent / "scripts"))
+    monkeypatch.syspath_prepend(str(PHASE))
+    runner = importlib.import_module("lookup_model_periods")
+    scorer = importlib.import_module("score_annual_lookup_measurement")
+    archive, history = evaluation_case(case_id, captures_path="fiscal-period-regression/captures.zip")
+    with (
+        ZipFile(EVALUATION / "custody.zip") as custody,
+        ZipFile(BytesIO(custody.read("scorer/expected.zip"))) as frozen,
+        ZipFile(BytesIO(archive)) as inputs,
+    ):
+        review = json.loads(frozen.read("review.json"))
+        filing, = json.loads(inputs.read("manifest.json"))["sources"]
+        original = inputs.read(filing["path"])
+    question, = (item for item in review["expected"] if item["case_id"] == case_id)
+    reference, = (item for item in review["reviews"] if item["accession"] == filing["accession"])
+
+    def replay(case: str, stage: str, request: dict[str, Any]) -> str:
+        assert case == case_id
+        return str(runner.replay_case(history, stage, request))
+
+    result = runner.run(
+        archive, replay, model_statements=True, model_money=True, model_notes=True,
+        include_selection_evidence=True, recover_fiscal_year_names=True,
+        validate_primary_statement=True, match_fiscal_calendar_evidence=True, ground_period_absence=True,
+    )[case_id]
+    score = scorer.score_case(original, result["original_sha256"], result, question, reference, [])
+    assert score["outcome"] == "grounded_abstention"
+    assert score["reviewed_fiscal_naming_cited"]
+    assert score["citations"] == score["reopened_citations"]
+
+
+@pytest.mark.parametrize("missing", ["annual header chain", "issuer naming", "consistent fiscal calendar"])
+def test_opened_absence_retains_dated_evidence_when_verification_is_incomplete(
+    monkeypatch: pytest.MonkeyPatch, missing: str,
+) -> None:
+    monkeypatch.syspath_prepend(str(PHASE.parent.parent / "scripts"))
+    runner = importlib.import_module("lookup_model_periods")
+    case_id = "SFM-2021" if missing == "consistent fiscal calendar" else "AVT-2022"
+    archive, history = evaluation_case(case_id, captures_path="fiscal-period-regression/captures.zip")
+    if missing == "consistent fiscal calendar":
+        archive = alter_original_heading(archive, 1009319, "Sunday", "Monday")
+
+    def replay(case: str, stage: str, request: dict[str, Any]) -> str:
+        assert case == case_id
+        if stage.startswith("money-") and missing == "annual header chain":
+            raise ModelUnavailable("No reply retained for the reduced set of annual cells.")
+        if stage == "period-naming-evidence-1" and missing == "annual header chain":
+            # The unchanged policy remains available for the two established intervals.
+            return '{"claims":["48:3109"]}'
+        # Simulate an unsupported model nomination against the unchanged original.
+        retained = str(runner.replay_case(history, stage, request))
+        if missing == "annual header chain" and stage == "period-interval-chains":
+            claims = json.loads(retained)["claims"]
+            claims[-1]["sources"] = claims[0]["sources"]
+            return json.dumps({"claims": claims})
+        if missing == "issuer naming" and stage.startswith(("period-names-", "period-naming-evidence-")):
+            return '{"claims":[]}'
+        return retained
+
+    result = runner.run(
+        archive, replay, model_statements=True, model_money=True, model_notes=True,
+        include_selection_evidence=True, interval_header_chains=True, recover_fiscal_year_names=True,
+        ground_period_absence=True,
+    )[case_id]
+    answer = result["lookup"]["answer"]
+    assert answer["reason"] == "unverified"
+    assert "complete, unambiguous inventory" in answer["message"]
+    assert result["statement_periods"] is None
+    assert result["lookup"]["plan"] is None
+    assert [item["end"] for item in answer["dated_observations"]] == [
+        item["end"] for item in history["period_interpretation"]["dated_observations"]
+    ]
+    assert all(isinstance(result["citation_excerpts"][f"dated-revenue-{index}"], str) for index in range(1, 4))
+    if missing == "issuer naming":
+        assert all("fiscal_year" not in item for item in answer["dated_observations"])
+    if missing == "consistent fiscal calendar":
+        assert "disagrees with the printed fiscal calendar" in answer["message"]
+
+
 @pytest.mark.parametrize(("control", "expected_gap"), [
     ("missing", "did not establish a fiscal-year name"),
     ("conflict", "Direct filing sources disagree"),

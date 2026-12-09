@@ -267,11 +267,12 @@ def interpret_statement(
     model_notes: bool = False, note_year: int | None = None, expanded_original_evidence: bool = True,
     revised_claims: bool = True, interval_header_chains: bool = False, recover_fiscal_year_names: bool = False,
     note_discovery_cache: NoteDiscoveryCache | None = None, validate_primary_statement: bool = False,
-    match_fiscal_calendar_evidence: bool = False,
+    match_fiscal_calendar_evidence: bool = False, ground_period_absence: bool = False,
 ) -> dict[str, Any]:
     """Discover and extract the unique model-selected statement through the annual evidence checks."""
     if model_notes and not model_money:
         raise ValueError("Note interpretation requires model-led monetary evidence.")
+    validate_primary_statement = validate_primary_statement or ground_period_absence
     if match_fiscal_calendar_evidence and not recover_fiscal_year_names:
         raise ValueError("Matching fiscal calendar evidence requires fiscal-year naming recovery.")
     digest = inventory.original_sha256
@@ -331,6 +332,7 @@ def interpret_statement(
                 revised_claims=revised_claims, interval_header_chains=interval_header_chains,
                 recover_fiscal_year_names=recover_fiscal_year_names,
                 match_fiscal_calendar_evidence=match_fiscal_calendar_evidence,
+                ground_period_absence=ground_period_absence,
             )
         except UnsupportedLayout as exc:
             result = selection_stop("unsupported_layout", str(exc), match.selection)

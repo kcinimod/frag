@@ -52,7 +52,7 @@ def run(
     revised_claims: bool = True, interval_header_chains: bool = False, recover_fiscal_year_names: bool = False,
     note_discovery_cache: NoteDiscoveryCache | None = None, planner_alias: str | None = None,
     validate_primary_statement: bool = False,
-    match_fiscal_calendar_evidence: bool = False,
+    match_fiscal_calendar_evidence: bool = False, ground_period_absence: bool = False,
 ) -> Record:
     if model_money and not model_statements:
         raise ValueError("Monetary interpretation requires model-led statement selection.")
@@ -66,6 +66,8 @@ def run(
         raise ValueError("Targeted discovery requires note interpretation.")
     if validate_primary_statement and not model_statements:
         raise ValueError("Primary statement validation requires model-led statement selection.")
+    if ground_period_absence and not model_statements:
+        raise ValueError("Grounding period absence requires model-led statement selection.")
     cases: Record = {}
     with ZipFile(BytesIO(archive_bytes)) as archive:
         manifest = json.loads(archive.read("manifest.json"))
@@ -95,7 +97,8 @@ def run(
                                                 recover_fiscal_year_names=recover_fiscal_year_names,
                                                 note_discovery_cache=note_discovery_cache,
                                                 validate_primary_statement=validate_primary_statement,
-                                                match_fiscal_calendar_evidence=match_fiscal_calendar_evidence)
+                                                match_fiscal_calendar_evidence=match_fiscal_calendar_evidence,
+                                                ground_period_absence=ground_period_absence)
                 nomination = selection["statement_interpretation"]
             else:
                 nomination = search(inventory, REVENUE_ROW_QUESTION, ask, expanded_inventory=True)
@@ -168,6 +171,8 @@ def main() -> None:
                         help="Match original fiscal calendar evidence to established reporting intervals.")
     parser.add_argument("--validate-primary-statement", action="store_true",
                         help="Validate the nominated primary annual statement and its physical revenue row.")
+    parser.add_argument("--ground-period-absence", action="store_true",
+                        help="Ground annual period absence in the complete statement and issuer policy.")
     args = parser.parse_args()
     if args.model_money and not args.model_statements:
         parser.error("--model-money requires --model-statements")
@@ -181,6 +186,8 @@ def main() -> None:
         parser.error("--match-fiscal-calendar-evidence requires --recover-fiscal-year-names")
     if args.validate_primary_statement and not args.model_statements:
         parser.error("--validate-primary-statement requires --model-statements")
+    if args.ground_period_absence and not args.model_statements:
+        parser.error("--ground-period-absence requires --model-statements")
     archive = hashed_bytes(args.inputs, args.inputs_sha256)
     settings = json.loads(gzip.decompress(hashed_bytes(SETTINGS_PATH, SETTINGS_SHA)))["settings"]
     identity = {"runner_sha256": args.inputs_sha256, "model_settings": settings, "search_question": REVENUE_ROW_QUESTION}
@@ -202,6 +209,11 @@ def main() -> None:
         recover_fiscal_year_names = saved["inputs"].get("recover_fiscal_year_names", False)
         match_fiscal_calendar_evidence = saved["inputs"].get("match_fiscal_calendar_evidence", False)
         validate_primary_statement = saved["inputs"].get("validate_primary_statement", False)
+        ground_period_absence = saved["inputs"].get("ground_period_absence", False)
+        if args.ground_period_absence and not ground_period_absence:
+            raise ValueError("The retained lookup did not ground period absence.")
+        if ground_period_absence:
+            identity["ground_period_absence"] = True
         if args.interval_header_chains and not interval_header_chains:
             raise ValueError("The retained lookup did not use interval header chains.")
         if args.model_statements and interval_header_chains:
@@ -232,7 +244,8 @@ def main() -> None:
                     model_notes=args.model_notes, expanded_original_evidence=expanded, revised_claims=revised,
                     interval_header_chains=interval_header_chains, recover_fiscal_year_names=recover_fiscal_year_names,
                     validate_primary_statement=validate_primary_statement,
-                    match_fiscal_calendar_evidence=match_fiscal_calendar_evidence)
+                    match_fiscal_calendar_evidence=match_fiscal_calendar_evidence,
+                    ground_period_absence=ground_period_absence)
     else:
         if args.model_statements:
             identity["expanded_original_evidence"] = True
@@ -245,6 +258,8 @@ def main() -> None:
             identity["match_fiscal_calendar_evidence"] = True
         if args.validate_primary_statement:
             identity["validate_primary_statement"] = True
+        if args.ground_period_absence:
+            identity["ground_period_absence"] = True
 
         def capture(model: Model) -> Record:
             def live(case_id: str, stage: str, request: Record) -> str:
@@ -258,7 +273,8 @@ def main() -> None:
                        model_notes=args.model_notes, interval_header_chains=args.interval_header_chains,
                        recover_fiscal_year_names=args.recover_fiscal_year_names,
                        validate_primary_statement=args.validate_primary_statement,
-                       match_fiscal_calendar_evidence=args.match_fiscal_calendar_evidence)
+                       match_fiscal_calendar_evidence=args.match_fiscal_calendar_evidence,
+                       ground_period_absence=args.ground_period_absence)
 
         cases = live_run(settings, args.output, capture)
     canonical = gzip.compress(json_bytes({"inputs": identity, "cases": cases}), mtime=0)

@@ -123,6 +123,13 @@ NEAREST_WEEK_END = re.compile(
 WEEK_LENGTHS = re.compile(
     rf"\bfiscal(?: years?)?\s+({YEAR_LIST})\s+(?:contain|contained|included)\s+(52|53)\s+weeks\b", re.I,
 )
+DATED_FISCAL_YEAR = re.compile(
+    rf"Fiscal year ([1-9][0-9]{{3}}) ended on ((?:{MONTH}) \d{{1,2}}, \d{{4}}) "
+    r"and included (52|53) weeks\.", re.I,
+)
+COMPANY_WEEK_CALENDAR = re.compile(
+    r"The Company reports its results of operations on a 52- or 53-week fiscal calendar\b", re.I,
+)
 LAST_WEEK_END = re.compile(
     rf"The Company uses a 52/53-week fiscal year that ends on the last "
     rf"({'|'.join(WEEKDAYS)}) of the calendar year\.", re.I,
@@ -501,26 +508,25 @@ def _naming_sources(
     return {key: batch[key] for key in nominations}
 
 
+def _nearest_weekday_close(year: int, weekday: str, month: str, day: str) -> date:
+    weekday_index = next(index for index, name in enumerate(WEEKDAYS) if name.casefold() == weekday.casefold())
+    anchor = date(year, MONTHS[month.casefold()], int(day))
+    return anchor + timedelta(days=(weekday_index - anchor.weekday() + 3) % 7 - 3)
+
+
 def _policy_pairs(text: str, observations: dict[str, Observation]) -> tuple[tuple[date, int], ...]:
     rule = NEAREST_WEEK_END.search(text)
     lengths = list(WEEK_LENGTHS.finditer(text))
     if rule is None or not lengths:
         return ()
-    weekday, month, day = rule.groups()
-    weekday_index = next(index for index, name in enumerate(WEEKDAYS) if name.casefold() == weekday.casefold())
-    anchors = MONTHS[month.casefold()], int(day)
-
-    def closing_day(year: int) -> date:
-        anchor = date(year, *anchors)
-        return anchor + timedelta(days=(weekday_index - anchor.weekday() + 3) % 7 - 3)
-
     pairs = []
     for lengths_match in lengths:
         years, weeks = lengths_match.groups()
         for token in YEAR_TOKEN.findall(years):
             year = int(token)
             try:
-                end, previous = closing_day(year), closing_day(year - 1)
+                end = _nearest_weekday_close(year, *rule.groups())
+                previous = _nearest_weekday_close(year - 1, *rule.groups())
             except (ValueError, OverflowError):
                 continue
             if (end - previous).days == int(weeks) * 7 and any(
@@ -549,6 +555,42 @@ def _parallel_pairs(text: str) -> tuple[tuple[date, int], ...]:
                      for year, name in zip(years, names, strict=True))
     except ValueError:
         return ()
+
+
+def _dated_calendar_policies(
+    inventory: FilingInventory, observations: dict[str, Observation], gaps: list[str],
+) -> Iterator[Reference]:
+    for block in inventory.document.blocks:
+        if block.end is None or not COMPANY_WEEK_CALENDAR.match(block.text):
+            continue
+        rule = NEAREST_WEEK_END.search(block.text)
+        if rule is None:
+            continue
+        pairs = []
+        for sentence in SENTENCE_BREAK.split(block.text):
+            match = DATED_FISCAL_YEAR.fullmatch(sentence)
+            if match is None:
+                continue
+            name, printed_date, weeks = match.groups()
+            year = int(name)
+            ends = _dates(printed_date)
+            if not ends or not any(item.end == ends[0] for item in observations.values()):
+                continue
+            try:
+                end = _nearest_weekday_close(year, *rule.groups())
+                previous = _nearest_weekday_close(year - 1, *rule.groups())
+                agrees = ends[0] == end and (end - previous).days == int(weeks) * 7 and any(
+                    item.end == end and (item.start - previous).days == 1 for item in observations.values()
+                )
+            except (ValueError, OverflowError):
+                agrees = False
+            if not agrees:
+                gaps.append(f"The dated annual interval ending {ends[0]} disagrees with the printed fiscal calendar for FY{year}.")
+                break
+            pairs.append((ends[0], year))
+        else:
+            if pairs:
+                yield Reference(block.text, _block_locator(block), names=tuple(dict.fromkeys(pairs)))
 
 
 def _last_weekday_policy(
@@ -929,8 +971,9 @@ def interpret_periods(
     inventory: FilingInventory, table: Table, rows: list[list[GridCell]], label: GridCell,
     source: dict[str, Any], model: Model, *, model_money: bool = False, expanded_original_evidence: bool = False,
     revised_claims: bool = False, interval_header_chains: bool = False, recover_fiscal_year_names: bool = False,
-    match_fiscal_calendar_evidence: bool = False,
+    match_fiscal_calendar_evidence: bool = False, ground_period_absence: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
+    interval_header_chains = interval_header_chains or ground_period_absence
     digest = inventory.original_sha256
     if source.get("source_hash") != digest or source.get("source_id", f"sha256:{digest}") != f"sha256:{digest}":
         raise SourceError("The preserved filing identity differs from the interpretation input.")
@@ -964,6 +1007,7 @@ def interpret_periods(
     calls = ClaimCalls(model)
     claims: dict[str, list[PeriodClaim]] = {key: [] for key in observations}
     interval_gaps: dict[str, str] = {}
+    absence_calendar_gaps: list[str] = []
     rejected_intervals: list[str] = []
     rejected_names: list[dict[str, Any]] = []
     date_only_gaps: dict[str, str] = {}
@@ -1014,6 +1058,9 @@ def interpret_periods(
             )
         if interval_header_chains:
             interval_gaps = _header_chain_claims(calls, table, observations, refs, claims, issues)
+        if ground_period_absence:
+            for policy in _dated_calendar_policies(inventory, observations, absence_calendar_gaps):
+                link_names({position_reference(policy.locator["start"]): policy}, confirm_single=False)
         if recover_fiscal_year_names:
             linked = {key: item for key, item in observations.items()
                       if any(claim.kind == "annual_period" for claim in claims[key])}
@@ -1115,6 +1162,15 @@ def interpret_periods(
                    for detail in [*issues, *(naming_issues if recover_fiscal_year_names else []),
                                   *(entry["gap"] for entry in dated if "gap" in entry)]]
     period_inventory = _complete_period_inventory(table, rows, label, observations, claims, dated, cover_end)
+    if ground_period_absence and (period_inventory is None or interval_gaps or absence_calendar_gaps):
+        period_inventory = None
+        if dated:
+            diagnostics.append({
+                "code": "statement_period_inventory",
+                "message": "The original statement did not establish a complete, unambiguous inventory of named annual periods.",
+            })
+            diagnostics.extend({"code": "statement_period_inventory", "message": message}
+                               for message in absence_calendar_gaps)
     return {
         "facts": facts, "diagnostics": diagnostics, "parser_version": PARSER_VERSION,
         "evidence_version": EVIDENCE_VERSION, "unresolved_requirements": ["applicable_notes"] if facts else [],

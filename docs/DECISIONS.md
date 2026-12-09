@@ -1,5 +1,13 @@
 # Decision log
 
+## Ground annual revenue absence in the statement and issuer calendar (#133)
+
+Require a validated primary statement, a complete inventory of named annual
+periods, and agreement with applicable issuer calendar evidence. Keep dated
+cells available when a header or naming claim remains unresolved. Carry the
+option into the combined opened-cohort check with the frozen scoring references.
+[Evidence review and replay](../artifacts/phase06/annual-lookup-evaluation/period-absence/README.md)
+
 ## Carry primary statement validation into the combined opened-cohort check (#131)
 
 Keep model nomination and review, then require original evidence for the
