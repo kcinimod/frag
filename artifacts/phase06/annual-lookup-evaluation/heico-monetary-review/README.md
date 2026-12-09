@@ -51,14 +51,10 @@ records against the retained records.
 
 ## Offline verification
 
-Run from the root of the ticket or integration worktree in PowerShell.
-The commands use the main checkout's Python environment.
+Run from the checkout containing this change in PowerShell, after the project's locked dependencies are available.
 
 ```powershell
-$python = '../../.venv/Scripts/python.exe'
-$env:PYTHONPATH = (Resolve-Path src).Path
-& $python -B -c "import sys; sys.path.insert(0, 'artifacts/phase06'); from revenue_extraction_fresh_replay import block_sockets; import pytest; sys.addaudithook(block_sockets); raise SystemExit(pytest.main(['-q', '-p', 'no:cacheprovider', 'tests/test_heico_monetary_review.py']))"
-& $python -m mypy --cache-dir build/mypy-147
+.venv/Scripts/python.exe -B -c "import sys; sys.path.insert(0, 'artifacts/phase06'); from revenue_extraction_fresh_replay import block_sockets; import pytest; sys.addaudithook(block_sockets); raise SystemExit(pytest.main(['-q', '-p', 'no:cacheprovider', 'tests/test_heico_monetary_review.py']))"
 ```
 
 Nine focused checks passed with sockets blocked. Type checking passed for

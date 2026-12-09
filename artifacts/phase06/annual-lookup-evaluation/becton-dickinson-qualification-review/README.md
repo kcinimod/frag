@@ -47,6 +47,9 @@ The synthetic FY2024 control adds a passage stating that the issuer restated
 consolidated revenue and that the restated amount differs from the statement.
 An authored boundary decision identifies the conflict. The lookup reopens the
 passage and withholds the otherwise verified answer.
+The mixed-tax control adds a consolidated revenue conflict within the
+tax-expense sentence itself. The lookup reopens that passage and continues
+to withhold the amount.
 
 [Preserved issuer filing](https://www.sec.gov/Archives/edgar/data/10795/000001079525000099/bdx-20250930.htm)
 
@@ -54,19 +57,17 @@ passage and withholds the otherwise verified answer.
 
 [Focused records](focused-lookups.json.gz) retain the three original replays,
 the authored FY2023 deduction review on original evidence, and the labeled
-synthetic FY2024 conflict. They include model calls, decisions, results, and
+synthetic FY2024 conflicts. They include model calls, decisions, results, and
 reopened citations. Originals and scoring references remain in
 [custody.zip](../custody.zip). The original model requests and replies come
 from the [#141 comparison](../interval-and-name-repair/captures.zip).
 No live inference was used.
 
-Run from the ticket or integration worktree under the project's `build`
-directory in PowerShell.
+Run from the checkout containing this change in PowerShell, after the project's locked dependencies are available.
 
 ```powershell
-$env:PYTHONPATH = (Resolve-Path src).Path
-../../.venv/Scripts/python.exe -B -c "import sys; sys.path.insert(0, 'artifacts/phase06'); from revenue_extraction_fresh_replay import block_sockets; import pytest; sys.addaudithook(block_sockets); raise SystemExit(pytest.main(['-q', '-p', 'no:cacheprovider', 'tests/test_bdx_qualification_review.py']))"
+.venv/Scripts/python.exe -B -c "import sys; sys.path.insert(0, 'artifacts/phase06'); from revenue_extraction_fresh_replay import block_sockets; import pytest; sys.addaudithook(block_sockets); raise SystemExit(pytest.main(['-q', '-p', 'no:cacheprovider', 'tests/test_bdx_qualification_review.py']))"
 ```
 
-All five focused checks passed with sockets blocked. Type checking passed for
+All six focused checks passed with sockets blocked. Type checking passed for
 88 source files.

@@ -82,10 +82,8 @@ and try to credit both Table 80 segment components as an exact breakdown.
 The lookup reopens the attempted breakdown and correctly withholds the
 numeric answer at the exact total check.
 
-From the dedicated ticket or integration worktree under the project's
-`build` directory, run the eight checks with sockets blocked.
+Run from the checkout containing this change in PowerShell, after the project's locked dependencies are available.
 
 ```powershell
-$env:PYTHONPATH = (Resolve-Path src).Path
-../../.venv/Scripts/python.exe -B -c "import sys; sys.path.insert(0, 'artifacts/phase06'); from revenue_extraction_fresh_replay import block_sockets; import pytest; sys.addaudithook(block_sockets); raise SystemExit(pytest.main(['-q', '-p', 'no:cacheprovider', 'tests/test_avnet_revenue_breakdown.py']))"
+.venv/Scripts/python.exe -B -c "import sys; sys.path.insert(0, 'artifacts/phase06'); from revenue_extraction_fresh_replay import block_sockets; import pytest; sys.addaudithook(block_sockets); raise SystemExit(pytest.main(['-q', '-p', 'no:cacheprovider', 'tests/test_avnet_revenue_breakdown.py']))"
 ```

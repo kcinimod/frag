@@ -35,15 +35,10 @@ model calls were used.
 
 ## Offline verification
 
-From the repository root in PowerShell, with the project's Python environment
-available, run the socket-blocked replay. The dedicated ticket worktree uses
-the main checkout's virtual environment at `../../.venv/Scripts/python.exe`.
+Run from the checkout containing this change in PowerShell, after the project's locked dependencies are available.
 
 ```powershell
-$python = '../../.venv/Scripts/python.exe'
-$env:PYTHONPATH = (Resolve-Path src).Path
-& $python -B -c "import sys; sys.path.insert(0, 'artifacts/phase06'); from revenue_extraction_fresh_replay import block_sockets; import pytest; sys.addaudithook(block_sockets); raise SystemExit(pytest.main(['-q', '-p', 'no:cacheprovider', 'tests/test_annual_absence_followup.py']))"
-& $python -B -m mypy --cache-dir build/mypy-146
+.venv/Scripts/python.exe -B -c "import sys; sys.path.insert(0, 'artifacts/phase06'); from revenue_extraction_fresh_replay import block_sockets; import pytest; sys.addaudithook(block_sockets); raise SystemExit(pytest.main(['-q', '-p', 'no:cacheprovider', 'tests/test_annual_absence_followup.py']))"
 ```
 
 Seven focused checks passed with sockets blocked. Type checking passed for 88

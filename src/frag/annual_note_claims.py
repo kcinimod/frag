@@ -654,44 +654,68 @@ def _independent_measure(candidate: NoteCandidate) -> str | None:
         r"consolidated (?:amounts?|results|scope)|restat\w+ (?:the )?(?:reported|consolidated|prior)|recalculat\w+)\b", text,
     ):
         return None
+    printed_date = rf"(?:{MONTH.lower()}) \d{{1,2}}, \d{{4}}"
     if re.fullmatch(
         r"in fiscal year \d{4}, the company recorded expenses? of \$[\d,.]+ (?:million|billion) within "
         r"loss from discontinued operations, net of tax related to a foreign tax associated with "
-        r"the [^.?!;]+ spin-off of [^.?!;]+\.", text,
-    ) and not re.search(r"\b(?:restat\w+|recast\w+|reclassif\w+)\b", text):
+        rf"the {printed_date} spin-off of the company[’']s former (?:[a-z]+ ){{1,5}}business "
+        r"as a separate publicly traded company named [\w-]+\.", text,
+    ):
         return "The original passage records a tax expense within discontinued operations."
     sentences = [sentence.casefold() for sentence in re.split(r"(?<=\.)\s+(?=[A-Z])", source.text)]
+    share_count = r"\d[\d,]*"
     if _describes_only(sentences, (
-        r"at [a-z]+ \d{1,2}, \d{4}, the company assessed .*future taxable income .*deferred tax assets",
-        r"a significant piece of objective positive evidence .*cumulative income earned",
-        r"such objective evidence, in addition to forecasted future taxable income .*dtas will be realized\.$",
-        r"on the basis of this evaluation, as of .*valuation allowance against the dtas of .+ was fully released\.$",
+        rf"at {printed_date}, the company assessed the available positive and negative evidence to estimate "
+        r"whether sufficient future taxable income will be generated to permit the use of existing deferred "
+        r"tax assets \([\"'“”‘’]?dtas[\"'“”‘’]?\)\.",
+        r"a significant piece of objective positive evidence evaluated was the cumulative income earned over "
+        rf"the three-year period ended {printed_date}\.",
+        r"such objective evidence, in addition to forecasted future taxable income and available tax planning "
+        r"strategies that could be implemented, were determined to support that it is more likely than not "
+        r"the existing dtas will be realized\.",
+        rf"on the basis of this evaluation, as of {printed_date}, the valuation allowance against the dtas of "
+        r"\$[\d,.]+ (?:million|billion) was fully released\.",
     )):
         return "The passage releases a valuation allowance against deferred tax assets."
     if re.fullmatch(
-        r"previously, the company[^.]+reportable operating segments included [^.]+\. "
+        r"previously, the company[’']s [a-z]+ reportable operating segments included the worldwide wholesale "
+        r"operations of the (?:(?:[a-z][\w&-]* )+brand, )+and other brands \(primarily the "
+        r"(?:[a-z][\w&-]* )+brand and the (?:[a-z][\w&-]* )+brand\), and [a-z]{2,5}\. "
         r"reportable operating segment results for all prior periods presented in this annual report "
         r"have been recast to reflect the change in reportable operating segments\.", text,
     ):
         return "The recast changes comparison of reportable segment results."
     if _describes_only(sentences, (
-        r"forward stock split and authorized share increase\.$",
-        r"on [a-z]+ \d{1,2}, \d{4}, the company .*stock split .*number of authorized shares",
-        r"the stock split and the authorized share increase were effected through .*charter amendment",
-        r"the charter amendment did not provide for any increase in the number of authorized shares",
-        r"there are no shares of preferred stock outstanding as of ",
-        r"as a result of the stock split, .*automatically split into .*shares of common stock\.$",
-        r"the common stock commenced trading on a post-stock split adjusted basis on [^.]+\.$",
+        r"forward stock split and authorized share increase\.",
+        rf"on {printed_date}, the company \(1\) effected a [a-z]+-for-[a-z]+ forward stock split of its common "
+        r"stock and preferred stock \(the stock split\), and \(2\) increased the number of authorized shares of "
+        rf"its common stock from {share_count} to {share_count}, and the number of authorized shares of its "
+        rf"capital stock from {share_count} to {share_count} \(the authorized share increase\)\.",
+        r"the stock split and the authorized share increase were effected through the filing of an amendment "
+        r"to the company[’']s amended and restated certificate of incorporation \(charter amendment\) with the "
+        r"secretary of state of the state of [a-z ]+, which was approved by the company[’']s stockholders "
+        rf"at the annual meeting of stockholders held on {printed_date} \(annual meeting\)\.",
+        r"the charter amendment did not provide for any increase in the number of authorized shares "
+        rf"of preferred stock, which remains at {share_count} shares\.",
+        rf"there are no shares of preferred stock outstanding as of {printed_date}, and \d{{4}}\.",
+        rf"as a result of the stock split, every one share of common stock outstanding on {printed_date}, "
+        r"the record date for the stock split, was automatically split into [a-z]+ shares of common stock\.",
+        rf"the common stock commenced trading on a post-stock split adjusted basis on {printed_date}\.",
     )):
         return "The passage changes share counts and share presentation."
     if _describes_only(sentences, (
-        r"allowances for doubtful accounts\.$",
-        r"the company provides an allowance against trade accounts receivable for estimated losses",
-        r"the company determines the amount of the allowance by analyzing known uncollectible accounts",
-        r"trade accounts receivable that are subsequently determined to be uncollectible are charged or written off",
-        r"the allowance includes specific allowances for trade accounts",
+        r"allowances for doubtful accounts\.",
+        r"the company provides an allowance against trade accounts receivable for estimated losses that may "
+        r"result from customers[’'] inability to pay\.",
+        r"the company determines the amount of the allowance by analyzing known uncollectible accounts, aged "
+        r"trade accounts receivable, economic conditions and forecasts, historical experience, and the "
+        r"customers[’'] creditworthiness\.",
+        r"trade accounts receivable that are subsequently determined to be uncollectible are charged or written "
+        r"off against this allowance\.",
+        r"the allowance includes specific allowances for trade accounts, for which all or a portion are "
+        r"identified as potentially uncollectible based on known or anticipated losses\.",
         r"additions to the allowance represent bad debt expense estimates which are recorded in sg&a expenses "
-        r"in the consolidated statements of comprehensive income\.$",
+        r"in the consolidated statements of comprehensive income\.",
     )):
         return "The estimate is recorded in SG&A expenses against trade accounts receivable."
     return None
@@ -700,7 +724,7 @@ def _independent_measure(candidate: NoteCandidate) -> str | None:
 def _describes_only(sentences: list[str], purposes: tuple[str, ...]) -> bool:
     """Require each sentence in an isolated paragraph to have a known role."""
     return len(sentences) == len(purposes) and all(
-        re.match(purpose, sentence) for sentence, purpose in zip(sentences, purposes, strict=True)
+        re.fullmatch(purpose, sentence) for sentence, purpose in zip(sentences, purposes, strict=True)
     )
 
 

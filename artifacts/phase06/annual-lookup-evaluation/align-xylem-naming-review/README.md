@@ -59,11 +59,10 @@ the same revenue cell and introduces an explicit FY2024 assignment. Its retained
 case reopens the synthetic citation and reaches monetary review. The control
 stops there because it supplies no monetary claims.
 
-Run from the ticket or integration worktree under the project’s `build` directory.
+Run from the checkout containing this change in PowerShell, after the project's locked dependencies are available.
 
 ```powershell
-$env:PYTHONPATH = (Resolve-Path src).Path
-../../.venv/Scripts/python.exe -c "import sys; sys.path.insert(0, 'artifacts/phase06'); from revenue_extraction_fresh_replay import block_sockets; import pytest; sys.addaudithook(block_sockets); raise SystemExit(pytest.main(['-q', '-p', 'no:cacheprovider', 'tests/test_align_xylem_naming.py']))"
+.venv/Scripts/python.exe -B -c "import sys; sys.path.insert(0, 'artifacts/phase06'); from revenue_extraction_fresh_replay import block_sockets; import pytest; sys.addaudithook(block_sockets); raise SystemExit(pytest.main(['-q', '-p', 'no:cacheprovider', 'tests/test_align_xylem_naming.py']))"
 ```
 
 Expect nine passing checks. The six original outcomes match their full #141

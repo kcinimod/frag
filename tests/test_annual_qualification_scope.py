@@ -12,7 +12,7 @@ import pytest
 
 from frag.annual_note_claims import NoteDiscoveryCache
 from test_issuer_naming_review import BASELINE
-from test_model_periods import EVALUATION, PHASE, evaluation_case
+from test_model_periods import EVALUATION, PHASE, alter_original_heading, evaluation_case
 
 
 AMOUNTS = {
@@ -31,8 +31,16 @@ QUALIFICATIONS = {
 REPLAY_RECORDS = EVALUATION / "cava-deckers-qualification/cases.json.gz"
 
 
-def conflicting_qualification(archive: bytes) -> bytes:
-    """Substitute a synthetic contradiction in an otherwise preserved stock-split paragraph."""
+def conflicting_qualification(archive: bytes, conflict_kind: str) -> bytes:
+    """Insert a synthetic revenue contradiction in a share or segment passage."""
+    if conflict_kind == "segment-conflict":
+        original_comparison = ("worldwide wholesale operations of the UGG brand, HOKA brand, Teva brand, Sanuk brand, "
+                               "and Other brands (primarily the AHNU brand and the Koolaburra brand), and DTC.")
+        revised_comparison = ("worldwide wholesale operations of the UGG brand and DTC, and the consolidated top line "
+                              "for FY2023 was revised to $3,527,286,000.")
+        return alter_original_heading(
+            archive, 1420990, original_comparison, revised_comparison.ljust(len(original_comparison)),
+        )
     output = BytesIO()
     with ZipFile(BytesIO(archive)) as source, ZipFile(output, "w") as variant:
         manifest = json.loads(source.read("manifest.json"))
@@ -41,14 +49,19 @@ def conflicting_qualification(archive: bytes) -> bytes:
         lines = original.decode().split("\n")
         anchor = 1421461
         preceding, paragraph = lines[7][:anchor], lines[7][anchor:]
-        start = paragraph.index("The stock split and the authorized share increase were effected")
-        end_marker = "(Annual Meeting)."
-        end = paragraph.index(end_marker, start) + len(end_marker)
-        assert end < 4000
-        conflict = ("The Company restated consolidated net sales for the fiscal year ended March 31, 2024 "
-                    "from $4,287,763,000 to $4,187,763,000.")
-        assert len(conflict) <= end - start
-        lines[7] = preceding + paragraph[:start] + conflict.ljust(end - start) + paragraph[end:]
+        if conflict_kind == "same-sentence-conflict":
+            marker = "5,000,000</ix:nonFraction> shares."
+            start = paragraph.index(marker) + len(marker) - 1
+            end = start + 1
+            conflict = "; the amount we reported for the year ended March 31, 2024 should instead read $4,187,763,000."
+        else:
+            start = paragraph.index("The stock split and the authorized share increase were effected")
+            end_marker = "(Annual Meeting)."
+            end = paragraph.index(end_marker, start) + len(end_marker)
+            assert end < 4000
+            conflict = ("The Company restated consolidated net sales for the fiscal year ended March 31, 2024 "
+                        "from $4,287,763,000 to $4,187,763,000.").ljust(end - start)
+        lines[7] = preceding + paragraph[:start] + conflict + paragraph[end:]
         changed = "\n".join(lines).encode()
         filing["synthetic_derivative_of_sha256"] = sha256(original).hexdigest()
         filing["file_sha256"]["original.htm"] = sha256(changed).hexdigest()
@@ -58,28 +71,30 @@ def conflicting_qualification(archive: bytes) -> bytes:
 
 
 def replay_qualification(
-    monkeypatch: pytest.MonkeyPatch, case_id: str, *, conflicting: bool = False,
+    monkeypatch: pytest.MonkeyPatch, case_id: str, *, conflict_kind: str | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any], bytes]:
     monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
     runner = importlib.import_module("lookup_model_periods")
     archive, saved = evaluation_case(case_id, captures_path=BASELINE)
-    if conflicting:
-        archive = conflicting_qualification(archive)
+    if conflict_kind is not None:
+        archive = conflicting_qualification(archive, conflict_kind)
 
     def reply(_: str, stage: str, request: dict[str, Any]) -> str:
-        if not conflicting:
+        if conflict_kind is None:
             return str(runner.replay_case(saved, stage, request))
         # Source-bound IDs and offsets change in the synthetic derivative.
         ledger = (saved["notes_interpretation"] if stage.startswith("notes-")
                   else saved["period_interpretation"] if stage.startswith(("period-", "money-"))
                   else saved["search"])
         retained = str(runner.replay_case(saved, stage, ledger["calls"][stage]["request"]))
-        if stage != "notes-review-2024-2":
+        if stage != f"notes-review-{case_id.rsplit('-', 1)[-1]}-2":
             return retained
         candidates = json.loads(request["messages"][1]["content"])["candidates"]
         claims = json.loads(retained)["claims"]
         conflict, = (claim for claim in claims if any(
-            "restated consolidated net sales" in source["text"]
+            "should instead read $4,187,763,000" in source["text"]
+            or "restated consolidated net sales" in source["text"]
+            or "consolidated top line for FY2023 was revised" in source["text"]
             for source in candidates[claim["candidate"]]["sources"].values()
         ))
         conflict.update(status="conflicting", reason="The note contradicts the reported consolidated net sales amount.")
@@ -141,14 +156,21 @@ def test_previously_supported_lookup_replays_unchanged(monkeypatch: pytest.Monke
     assert case == saved
 
 
-def test_stock_split_passage_with_applicable_conflict_still_withholds(monkeypatch: pytest.MonkeyPatch) -> None:
-    case, saved, _ = replay_qualification(monkeypatch, "DECK-2024", conflicting=True)
+@pytest.mark.parametrize(("case_id", "conflict_kind", "wording"), [
+    ("DECK-2024", "genuine-conflict", "restated consolidated net sales"),
+    ("DECK-2024", "same-sentence-conflict", "should instead read $4,187,763,000"),
+    ("DECK-2023", "segment-conflict", "consolidated top line for FY2023 was revised"),
+])
+def test_mixed_qualification_with_applicable_conflict_still_withholds(
+    monkeypatch: pytest.MonkeyPatch, case_id: str, conflict_kind: str, wording: str,
+) -> None:
+    case, saved, _ = replay_qualification(monkeypatch, case_id, conflict_kind=conflict_kind)
     lookup = case["lookup"]
     assert lookup["fact"]["locators"]["value"] == saved["lookup"]["fact"]["locators"]["value"]
     assert lookup["fact"]["reporting_period"] == saved["lookup"]["fact"]["reporting_period"]
     assert lookup["answer"]["reason"] == "unverified"
     assert "The note contradicts the reported consolidated net sales amount." in lookup["answer"]["message"]
-    assert any("restated consolidated net sales" in excerpt for excerpt in case["citation_excerpts"].values())
+    assert any(wording in excerpt for excerpt in case["citation_excerpts"].values())
     assert all(isinstance(excerpt, str) for excerpt in case["citation_excerpts"].values())
     assert "Allowance for doubtful accounts reduces revenue" not in lookup["answer"]["message"]
-    assert case == json.loads(gzip.decompress(REPLAY_RECORDS.read_bytes()))["genuine-conflict"]
+    assert case == json.loads(gzip.decompress(REPLAY_RECORDS.read_bytes()))[conflict_kind]

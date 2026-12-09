@@ -54,12 +54,10 @@ documents from the original custody input and checks the complete cases.
 
 ## Offline verification
 
-Run from an issue or integration worktree under the repository's `build`
-directory, using the virtual environment in the original checkout.
+Run from the checkout containing this change in PowerShell, after the project's locked dependencies are available.
 
 ```powershell
-$env:PYTHONPATH = (Resolve-Path src).Path
-../../.venv/Scripts/python.exe -B -c "import sys; sys.path.insert(0, 'artifacts/phase06'); from revenue_extraction_fresh_replay import block_sockets; import pytest; sys.addaudithook(block_sockets); raise SystemExit(pytest.main(['-q','-p','no:cacheprovider','tests/test_wingstop_revenue_reconciliation.py']))"
+.venv/Scripts/python.exe -B -c "import sys; sys.path.insert(0, 'artifacts/phase06'); from revenue_extraction_fresh_replay import block_sockets; import pytest; sys.addaudithook(block_sockets); raise SystemExit(pytest.main(['-q','-p','no:cacheprovider','tests/test_wingstop_revenue_reconciliation.py']))"
 ```
 
 The seven checks pass with sockets blocked. The three original cases return

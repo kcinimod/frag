@@ -30,25 +30,28 @@ restatement while preserving the other share disclosures and original value
 locator. The normal lookup reaches applicable-note review, cites the synthetic
 conflict, and withholds the answer there. The synthetic case retains the
 original Deckers naming diagnostics, while the already supported issuer naming
-and dated statement cell remain available.
+and dated statement cell remain available. A second synthetic control appends
+a contradictory amount within the same sentence as an authorized-share
+statement. The complete sentence must match the narrow share-only wording
+before the passage can be ruled inapplicable. A third synthetic control
+adds a contradictory consolidated amount within the reportable segment
+recast. Both continue to withhold the amount.
 
-The original cases and synthetic negative in [cases.json.gz](cases.json.gz)
+The original cases and three synthetic negatives in [cases.json.gz](cases.json.gz)
 retain the requests, replies, decisions, results, and citation excerpts.
 Original filing bytes and hashes are in [custody.zip](../custody.zip). The
-synthetic case uses an authored conflict reply with original replies reused for
+synthetic cases use authored conflict replies with original replies reused for
 the other decisions. CAVA FY2022 and FY2023 and Deckers FY2025 replay from
 the #141 capture with the same answers and reopened citations. The one-question
 controls use a fresh original note-discovery cache.
 
 ## Offline replay
 
-From this worktree with the main FRAG virtual environment available:
+Run from the checkout containing this change in PowerShell, after the project's locked dependencies are available.
 
 ```powershell
-$env:PYTHONPATH = (Resolve-Path src).Path
-../../.venv/Scripts/python.exe -B -c "import sys; sys.path.insert(0, 'artifacts/phase06'); from revenue_extraction_fresh_replay import block_sockets; import pytest; sys.addaudithook(block_sockets); raise SystemExit(pytest.main(['-q', '-p', 'no:cacheprovider', 'tests/test_annual_qualification_scope.py']))"
-../../.venv/Scripts/python.exe -m mypy --cache-dir build/mypy-151
+.venv/Scripts/python.exe -B -c "import sys; sys.path.insert(0, 'artifacts/phase06'); from revenue_extraction_fresh_replay import block_sockets; import pytest; sys.addaudithook(block_sockets); raise SystemExit(pytest.main(['-q', '-p', 'no:cacheprovider', 'tests/test_annual_qualification_scope.py']))"
 ```
 
-Expect three newly supported answers, three preserved supported answers and one
-withheld synthetic control. No live model requests are used.
+Expect three newly supported answers, three preserved supported answers, and
+three withheld synthetic controls. No live model requests are used.

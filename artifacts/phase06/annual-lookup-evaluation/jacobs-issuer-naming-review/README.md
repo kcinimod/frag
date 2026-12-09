@@ -53,18 +53,10 @@ A mismatched amount in the fiscal 2025 comparison leaves the statement
 cell dated and blocks review for that year.
 All original source bytes and hashes are in [custody.zip](../custody.zip).
 
-Run this PowerShell command from the FRAG repository root.
+Run from the checkout containing this change in PowerShell, after the project's locked dependencies are available.
 
 ```powershell
-$root = (Get-Location).Path
-Push-Location build/issue-145
-try {
-    $env:PYTHONPATH = (Resolve-Path src).Path
-    & "$root/.venv/Scripts/python.exe" -c "import sys; sys.path.insert(0, 'artifacts/phase06'); from revenue_extraction_fresh_replay import block_sockets; import pytest; sys.addaudithook(block_sockets); raise SystemExit(pytest.main(['-q', '-p', 'no:cacheprovider', 'tests/test_jacobs_issuer_naming.py']))"
-}
-finally {
-    Pop-Location
-}
+.venv/Scripts/python.exe -B -c "import sys; sys.path.insert(0, 'artifacts/phase06'); from revenue_extraction_fresh_replay import block_sockets; import pytest; sys.addaudithook(block_sockets); raise SystemExit(pytest.main(['-q', '-p', 'no:cacheprovider', 'tests/test_jacobs_issuer_naming.py']))"
 ```
 
 All seven focused lookup checks passed with sockets blocked.

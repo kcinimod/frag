@@ -13,7 +13,7 @@ import pytest
 from frag.annual_note_claims import NoteDiscoveryCache
 from frag.citations import citation_text
 from test_issuer_naming_review import append_synthetic_naming_passage
-from test_model_periods import EVALUATION, evaluation_case
+from test_model_periods import EVALUATION, alter_original_heading, evaluation_case
 
 
 BASELINE = "interval-and-name-repair/captures.zip"
@@ -23,6 +23,7 @@ REVENUE_CONFLICT = (
     "In fiscal year 2024, the Company restated consolidated revenue to include sales from discontinued operations. "
     "The affected consolidated revenue for fiscal year 2024 differs from the amount in the statement."
 )
+MIXED_TAX_CONFLICT = "Embecta, with fiscal 2024 consolidated top line reduced to $20,132,000,000."
 OBSERVATIONS = {
     2023: (11, 1158727, "19372000000"),
     2024: (7, 1157877, "20178000000"),
@@ -32,6 +33,7 @@ OBSERVATIONS = {
 
 def lookup(
     monkeypatch: pytest.MonkeyPatch, year: int, *, conflict: bool = False, review_deductions: bool = False,
+    mixed_tax: bool = False,
 ) -> tuple[bytes, dict[str, Any], dict[str, Any]]:
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
     runner = importlib.import_module("lookup_model_periods")
@@ -39,8 +41,22 @@ def lookup(
     archive, baseline = evaluation_case(case_id, captures_path=BASELINE)
     if conflict:
         archive = append_synthetic_naming_passage(archive, REVENUE_CONFLICT)
+    if mixed_tax:
+        original_subject = "the Company&#8217;s former Diabetes Care business as a separate publicly traded company named Embecta."
+        archive = alter_original_heading(
+            archive, 1400076, original_subject, MIXED_TAX_CONFLICT.ljust(len(original_subject)),
+        )
 
     def reply(_: str, stage: str, request: dict[str, Any]) -> str:
+        if mixed_tax and stage == "notes-review-2024-3":
+            saved_request = baseline["notes_interpretation"]["calls"][stage]["request"]
+            decisions = json.loads(runner.replay_case(baseline, stage, saved_request))
+            candidates = json.loads(request["messages"][1]["content"])["candidates"]
+            decision, = (claim for claim in decisions["claims"] if any(
+                MIXED_TAX_CONFLICT in source["text"] for source in candidates[claim["candidate"]]["sources"].values()
+            ))
+            decision.update(status="conflicting", reason="The tax passage also changes the reported consolidated amount.")
+            return json.dumps(decisions)
         if not conflict or not stage.startswith("notes-review-"):
             result: str = runner.replay_case(baseline, stage, request)
             if review_deductions and stage == "notes-review-2023-2":
@@ -156,3 +172,13 @@ def test_bdx_revenue_lookup_with_a_reviewed_deduction_policy(monkeypatch: pytest
     original, result, _ = lookup(monkeypatch, 2023, review_deductions=True)
     assert result == json.loads(gzip.decompress(RECORDS.read_bytes()))["authored-deduction-review"]
     assert disclosure_score(original, result, 2023)["outcome"] == "supported_answer"
+
+
+def test_bdx_tax_passage_with_applicable_conflict_still_withholds(monkeypatch: pytest.MonkeyPatch) -> None:
+    _, result, _ = lookup(monkeypatch, 2024, mixed_tax=True)
+    answer = result["lookup"]["answer"]
+    assert answer["status"] == "evidence_unavailable"
+    assert "The tax passage also changes the reported consolidated amount." in answer["message"]
+    assert any(isinstance(excerpt, str) and MIXED_TAX_CONFLICT in excerpt
+               for excerpt in result["citation_excerpts"].values())
+    assert result == json.loads(gzip.decompress(RECORDS.read_bytes()))["mixed-tax-conflict"]
