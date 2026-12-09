@@ -87,6 +87,7 @@ SCOPED_INTERVAL_SYSTEM = (
 )
 ANNUAL_DURATION = re.compile(r"^(?:for (?:the )?)?(?:fiscal )?years? (?:ended|ending)\b", re.I)
 MONTH_DAY = re.compile(rf"\b(?:{MONTH}) \d{{1,2}},?\s*$", re.I)
+ISSUER_FISCAL_CLOSE = re.compile(r"^(?:The Company[’']s|Our) fiscal year ends on\b", re.I)
 NAMING_SYSTEM = (
     "Decide which candidate excerpts explicitly define an issuer fiscal-year name and end date. "
     "Each candidate includes proposed pairs copied from its text. Approve an excerpt only if its "
@@ -133,6 +134,18 @@ TAGGED_AMOUNT_SEPARATOR = re.compile(
 )
 TAGGED_AMOUNT_END = re.compile(r"^\s*(?:(thousand|million|billion)\s*)?,\s*respectively\b", re.I)
 FISCAL_LABEL = re.compile(r"\b(?:FY\s*|fiscal\s+(?:year\s+)?)([1-9][0-9]{3})\b", re.I)
+PRINTED_DATE = rf"(?:(?:{MONTH}) \d{{1,2}}(?:,\s*|\s+)\d{{4}}|\d{{4}}-\d{{2}}-\d{{2}})"
+NAMED_CLOSE = re.compile(
+    rf"{FISCAL_LABEL.pattern}\s+(?:ended|closed|ends|closes)(?:\s+on)?\s+({PRINTED_DATE})\b"
+    rf"|{FISCAL_LABEL.pattern}\s+was a (?:52|53)-week period that ended on\s+({PRINTED_DATE})\b"
+    rf"|\byears? ended\s+({PRINTED_DATE})\s*\([“\"']?{FISCAL_LABEL.pattern}[”\"']?\)",
+    re.I,
+)
+ORDERED_NAMED_CLOSES = re.compile(
+    rf"\b(fiscal(?: years?)?\s+{YEAR_LIST})\s+were\s+(?:\d+-week\s+)?years? ending on\s+"
+    rf"({PRINTED_DATE}(?:(?:,\s*(?:and\s+)?|\s+and\s+){PRINTED_DATE})+),\s*respectively\b",
+    re.I,
+)
 CALENDAR_NAMING_WORD = re.compile(r"\b(?:nam\w*|call\w*|refer\w*|designat\w*|label\w*|denot\w*)\b", re.I)
 CALENDAR_YEAR_ANCHOR = re.compile(
     r"\bcalendar year\b[^.!?]{0,120}?\b(begins?|starts?|ends?|closes?)\b", re.I,
@@ -361,7 +374,7 @@ def _outside_header_references(table: Table) -> dict[str, Reference]:
 
 
 def _scoped_interval_sources(
-    table: Table, rows: list[list[GridCell]], label: GridCell, observations: dict[str, Observation],
+    table: Table, rows: list[list[GridCell]], label: GridCell, observations: dict[str, Observation], company: str,
 ) -> tuple[dict[str, Reference], dict[str, list[str]]]:
     candidates: dict[str, Reference] = {}
     heading = table.heading
@@ -371,9 +384,11 @@ def _scoped_interval_sources(
         for block in table.preceding_blocks:
             if block.position <= heading.position:
                 continue
-            if block == table.preamble:
+            if block.text.casefold() == company.casefold():
                 continue
             if not (ANNUAL_DURATION.match(block.text) or SUBANNUAL_CAPTION.search(block.text)):
+                if block == table.preamble:
+                    continue
                 break
             candidates[position_reference(block.locator())] = Reference(
                 block.text, block.locator(), outside_header=block,
@@ -457,16 +472,28 @@ def _scoped_interval_claim(
         if (refs[0].outside_header is None or _dates(refs[0].text)
                 or _physical_dates(refs) != {observations[target].end}):
             raise ValueError("The cited headers do not establish the tagged end date in the physical column.")
+        end = observations[target].end
+        try:
+            expected_start = end.replace(year=end.year - 1) + timedelta(days=1)
+        except ValueError:
+            expected_start = end.replace(day=28, year=end.year - 1) + timedelta(days=1)
+        if observations[target].start != expected_start:
+            raise ValueError("The tagged start does not agree with the fixed annual close.")
     column_headers = [ref for ref in full_chain if ref.header is not None]
     visible = _physical_dates(column_headers)
     visible_years = {int(ref.text) for ref in column_headers if YEAR_TOKEN.fullmatch(ref.text)}
     if visible - {observations[target].end} or visible_years - {observations[target].end.year}:
         raise ValueError("The physical column contains conflicting end dates.")
     for ref in full_chain:
-        if ref.outside_header is None or not (dates := set(_dates(ref.text))):
+        if ref.outside_header is None:
             continue
-        if dates != {item.end for item in observations.values()}:
+        dates = set(_dates(ref.text))
+        if dates and dates != {item.end for item in observations.values()}:
             raise ValueError("A governing outside caption contains conflicting end dates.")
+        if not dates and MONTH_DAY.search(ref.text):
+            close = _physical_dates([ref, refs[-1]])
+            if YEAR_TOKEN.fullmatch(refs[-1].text) and close != {observations[target].end}:
+                raise ValueError("A governing outside caption conflicts with the tagged end date.")
     return target, PeriodClaim("annual_period", refs, None)
 
 
@@ -543,6 +570,18 @@ def _header_chain_claims(
 
     def validate(nomination: Any) -> tuple[str, PeriodClaim]:
         if scoped_sources is not None:
+            # A bare physical year may be completed by the one original
+            # adjoining annual caption that supplies its month and day.
+            if (isinstance(nomination, dict) and nomination.get("kind") == "annual_period"
+                    and isinstance(target := nomination.get("target"), str) and target in chains
+                    and isinstance(sources := nomination.get("sources"), list) and len(sources) == 1
+                    and isinstance(year := sources[0], str) and year in chains[target]
+                    and YEAR_TOKEN.fullmatch(candidates[year].text)):
+                captions = [key for key in chains[target] if candidates[key].outside_header is not None
+                            and ANNUAL_DURATION.match(candidates[key].text)
+                            and MONTH_DAY.search(candidates[key].text)]
+                if len(captions) == 1:
+                    nomination = nomination | {"sources": [*captions, year]}
             return _scoped_interval_claim(nomination, candidates, chains, observations)
         key, claim = _claim_refs(nomination, observations, candidates, kinds, revised_claims=True,
                                  require_shared_header=True)
@@ -691,10 +730,55 @@ def _naming_sources(
     return {key: batch[key] for key in nominations}
 
 
-def _nearest_weekday_close(year: int, weekday: str, month: str, day: str) -> date:
+def _nearest_weekday_close(year: int, weekday: str, month: str, day: str, *, workdays: bool = False) -> date:
     weekday_index = next(index for index, name in enumerate(WEEKDAYS) if name.casefold() == weekday.casefold())
     anchor = date(year, MONTHS[month.casefold()], int(day))
-    return anchor + timedelta(days=(weekday_index - anchor.weekday() + 3) % 7 - 3)
+    offset = (weekday_index - anchor.weekday()) % 7
+    if not workdays or not offset:
+        return anchor + timedelta(days=(offset + 3) % 7 - 3)
+
+    def distance(offset: int) -> tuple[int, int]:
+        step = 1 if offset > 0 else -1
+        return sum((anchor.weekday() + day) % 7 < 5 for day in range(step, offset + step, step)), abs(offset)
+
+    return anchor + timedelta(days=min((offset, offset - 7), key=distance))
+
+
+def _direct_name_pairs(text: str) -> set[tuple[date, int]]:
+    """Require the printed name and close to share an explicit reporting-period construction."""
+    pairs: set[tuple[date, int]] = set()
+    for match in NAMED_CLOSE.finditer(text):
+        first_name, first_date, second_name, second_date, last_date, last_name = match.groups()
+        pairs.update((end, int(first_name or second_name or last_name))
+                     for end in _dates(first_date or second_date or last_date))
+    for names, dates in ORDERED_NAMED_CLOSES.findall(text):
+        years = [int(year) for year in FISCAL_LABEL.findall(names)]
+        ends = _dates(dates)
+        if len(years) == len(ends) and len(set(years)) == len(years) and len(set(ends)) == len(ends):
+            pairs.update(zip(ends, years, strict=True))
+    return pairs
+
+
+def _matching_calendar_closes(
+    inventory: FilingInventory, observations: dict[str, Observation],
+) -> dict[str, list[dict[str, Any]]]:
+    evidence: dict[str, list[dict[str, Any]]] = {}
+    for block in inventory.document.blocks:
+        if block.end is None or not ISSUER_FISCAL_CLOSE.match(block.text) or not (rule := NEAREST_WEEK_END.search(block.text)):
+            continue
+        workdays = bool(re.match(r"\s*\(determined on the basis of the number of workdays\)", block.text[rule.end():], re.I))
+        for key, item in observations.items():
+            # The anchor can be in a different calendar year from the week end.
+            for anchor in range(max(2, item.end.year - 1), min(9999, item.end.year + 1) + 1):
+                try:
+                    close = _nearest_weekday_close(anchor, *rule.groups(), workdays=workdays)
+                    previous = _nearest_weekday_close(anchor - 1, *rule.groups(), workdays=workdays)
+                except (ValueError, OverflowError):
+                    continue
+                if item.end == close and (item.start - previous).days == 1:
+                    evidence.setdefault(key, []).append(block.locator())
+                    break
+    return evidence
 
 
 def _policy_pairs(text: str, observations: dict[str, Observation]) -> tuple[tuple[date, int], ...]:
@@ -1198,6 +1282,7 @@ def interpret_periods(
     revised_claims: bool = False, interval_header_chains: bool = False, recover_fiscal_year_names: bool = False,
     match_fiscal_calendar_evidence: bool = False, ground_period_absence: bool = False,
     scoped_interval_headers: bool = False, match_tagged_fiscal_year_names: bool = False,
+    requested_year: int | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     interval_header_chains = interval_header_chains or ground_period_absence or scoped_interval_headers
     digest = inventory.original_sha256
@@ -1251,6 +1336,12 @@ def interpret_periods(
               claims, issues, revised_claims=revised_claims,
               rejected_intervals=rejected_intervals if interval_header_chains else None,
               rejected_names=rejected_names if recover_fiscal_year_names else None)
+        if scoped_interval_headers:
+            for key, original_claims in claims.items():
+                claims[key] = [
+                    claim for claim in original_claims if claim.kind != "fiscal_year_name"
+                    or FISCAL_LABEL.fullmatch(claim.references[0].text) is not None
+                ]
         if expanded_original_evidence and not issues and not rejected_intervals:
             external_refs = _outside_header_references(table)
             if external_refs:
@@ -1259,6 +1350,11 @@ def interpret_periods(
                       rejected_intervals=rejected_intervals if interval_header_chains else None)
         def link_names(nominated: dict[str, Reference], *, confirm_single: bool) -> None:
             for ref_id, ref in nominated.items():
+                if (scoped_interval_headers and confirm_single
+                        and not set(ref.names) <= _direct_name_pairs(ref.text)):
+                    rejected_names.append({"stage": "period-names", "source": ref.locator,
+                                           "reason": "The passage does not explicitly assign the name to this annual close."})
+                    continue
                 if confirm_single and len(ref.names) == 1 and not _confirm_single_mapping(
                     calls, ref_id, ref, naming_issues,
                 ):
@@ -1283,7 +1379,10 @@ def interpret_periods(
                 inventory, calls, observations, claims, issues, require_printed_convention=recover_fiscal_year_names,
             )
         if interval_header_chains:
-            scoped_sources = _scoped_interval_sources(table, rows, label, observations) if scoped_interval_headers else None
+            scoped_sources = (
+                _scoped_interval_sources(table, rows, label, observations, company)
+                if scoped_interval_headers else None
+            )
             interval_gaps = _header_chain_claims(calls, table, observations, refs, claims, issues,
                                                scoped_sources=scoped_sources)
         if ground_period_absence:
@@ -1312,9 +1411,18 @@ def interpret_periods(
                     if unnamed:
                         date_only_gaps = _date_only_policy_gaps(inventory, unnamed, rejected_names)
 
+    named_years = {
+        key: {claim.fiscal_year for claim in linked_claims if claim.fiscal_year is not None}
+        for key, linked_claims in claims.items() if any(claim.kind == "annual_period" for claim in linked_claims)
+    }
+    requested_name_established = (
+        requested_year is None
+        or ([years for years in named_years.values() if requested_year in years] == [{requested_year}])
+    )
     money_claims: dict[str, MonetaryClaim] = {}
     money_gap = None
-    if model_money and not issues:
+    verify_money = model_money and (not scoped_interval_headers or requested_name_established)
+    if verify_money and not issues:
         targets = {}
         for key, observation in observations.items():
             annual_claim = next((claim for claim in claims[key] if claim.kind == "annual_period"), None)
@@ -1322,6 +1430,11 @@ def interpret_periods(
                 targets[key] = (observation.cell, header)
         money_claims, money_gap = interpret_money(document, table, rows, label, targets, calls)
 
+    unnamed = {key: observations[key] for key, years in named_years.items() if len(years) != 1}
+    calendar_closes = (
+        _matching_calendar_closes(inventory, unnamed)
+        if unnamed and scoped_interval_headers and match_fiscal_calendar_evidence else {}
+    )
     facts, dated = [], []
     focus = document.cover_facts.get("dei:documentfiscalyearfocus", [])
     for key, observation in observations.items():
@@ -1337,6 +1450,8 @@ def interpret_periods(
                                    for year, refs in sorted(names.items())],
         }
         dated.append(entry)
+        if key in calendar_closes:
+            entry["calendar_sources"] = calendar_closes[key]
         if len(names) > 1:
             entry["gap"] = "Direct filing sources disagree on the fiscal-year name."
         elif not annual:
@@ -1349,6 +1464,8 @@ def interpret_periods(
                 if recover_fiscal_year_names else
                 "The filing evidence did not establish a fiscal-year name for the dated cell."
             )
+            if key in calendar_closes:
+                entry["gap"] = "The cited issuer calendar corroborates this interval. The issuer fiscal-year name remains unresolved."
         elif issues:
             entry["gap"] = "Filing interpretation has invalid, missing, or conflicting evidence."
         else:
@@ -1368,6 +1485,8 @@ def interpret_periods(
                 }
             try:
                 money = money_claims.get(key)
+                if model_money and not verify_money:
+                    continue
                 if model_money and money is None:
                     raise UnsupportedLayout(money_gap or "No original monetary caption establishes the revenue units.")
                 if money is not None:

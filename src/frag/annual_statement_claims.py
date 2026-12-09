@@ -336,6 +336,7 @@ def interpret_statement(
                 ground_period_absence=ground_period_absence,
                 scoped_interval_headers=scoped_interval_headers,
                 match_tagged_fiscal_year_names=match_tagged_fiscal_year_names,
+                requested_year=note_year,
             )
         except UnsupportedLayout as exc:
             result = selection_stop("unsupported_layout", str(exc), match.selection)

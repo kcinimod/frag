@@ -1,4 +1,4 @@
-"""Capture and replay the #140 annual revenue comparison against #134."""
+"""Capture and replay #140 against #134, or compare a #141 revision against both."""
 
 import argparse
 from contextlib import nullcontext
@@ -17,9 +17,23 @@ REVISIONS = {
     "candidate": "5ea8bfa92be36982847198f93c54d603b7cd901d",
 }
 BASELINE_SHA = "5c8461d1c104b5881cb6e425b69daccc5ddcef76d9dc69a437a6fbb345bec144"
+ISSUE_140_SHA = "091d90cafaab3e18c466640cdbc9606559a671ea1b46d4003eba94d71d31ff82"
 
 
-def compare(output, retained):
+def unpack_history(history, destination, score_path, digest):
+    from whole_filing_measurement import check_hash
+
+    check_hash(history, digest)
+    destination.mkdir()
+    with ZipFile(history) as archive:
+        for name in archive.namelist():
+            path = Path(name)
+            if path.parent == Path("candidate") and path.suffix in {".gz", ".json"}:
+                (destination / path.name).write_bytes(archive.read(name))
+        score_path.write_bytes(archive.read("score.json.gz"))
+
+
+def compare(output, retained, repair_revision=None):
     sys.path.insert(0, str(PHASE))
     from annual_lookup_measurement import ALIAS, PUBLIC, frozen_config, require
     from live_revenue_lookup import SETTINGS_PATH, SETTINGS_SHA
@@ -28,8 +42,6 @@ def compare(output, retained):
     from whole_filing_measurement import check_hash, local_server, read_record
 
     _, hashes = frozen_config(FREEZE_REVISION)
-    history = PUBLIC / "combined-gap-recovery/captures.zip"
-    check_hash(history, BASELINE_SHA)
     check_hash(SETTINGS_PATH, SETTINGS_SHA)
     settings = read_record(SETTINGS_PATH)["settings"]
     if retained is None:
@@ -47,38 +59,45 @@ def compare(output, retained):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(custody.read(name))
             check_hash(target, digest)
-    baseline = output / "baseline"
-    baseline.mkdir()
-    with ZipFile(history) as archive:
-        for name in archive.namelist():
-            path = Path(name)
-            if path.parent == Path("candidate") and path.suffix in {".gz", ".json"}:
-                (baseline / path.name).write_bytes(archive.read(name))
-        (output / "baseline-score.json.gz").write_bytes(archive.read("score.json.gz"))
+    revisions = REVISIONS
+    if repair_revision:
+        revisions = {"baseline": REVISIONS["candidate"], "candidate": repair_revision}
+        unpack_history(PUBLIC / "combined-gap-recovery/captures.zip", output / "issue-134",
+                       output / "issue-134-score.json.gz", BASELINE_SHA)
+        unpack_history(PUBLIC / "post-134-evidence-recovery/captures.zip", output / "baseline",
+                       output / "baseline-score.json.gz", ISSUE_140_SHA)
+    else:
+        unpack_history(PUBLIC / "combined-gap-recovery/captures.zip", output / "baseline",
+                       output / "baseline-score.json.gz", BASELINE_SHA)
 
     candidate = output / "candidate"
     candidate.mkdir()
     server = local_server(candidate, settings, ALIAS) if retained is None else nullcontext()
     with server:
         run_worker("candidate", output, retained / "candidate" if retained else None,
-                   revisions=REVISIONS, driver=DRIVER)
+                   revisions=revisions, driver=DRIVER)
     # This scorer also checks the retained score byte for byte on replay.
-    score(output, retained, revisions=REVISIONS)
-    report(output, retained or output)
+    score(output, retained, revisions=revisions)
+    report(output, retained or output, repair=repair_revision is not None)
 
 
-def report(output, timing_source):
+def report(output, timing_source, *, repair=False):
     from annual_lookup_measurement import ALIAS, require
     from whole_filing_measurement import file_inputs, read_json, read_record, save
 
     summary = read_record(output / "score.json.gz")
     before, after = (summary["cases"][arm] for arm in REVISIONS)
     historical = read_record(output / "baseline-score.json.gz")
-    require(before == historical["cases"]["candidate"], "Frozen scoring changed the #134 baseline cases.")
+    require(before == historical["cases"]["candidate"], "Frozen scoring changed the historical baseline cases.")
+    earlier = None
+    if repair:
+        earlier = read_record(output / "issue-134-score.json.gz")["cases"]["candidate"]
+        require(earlier == historical["cases"]["baseline"], "The two retained scores disagree about #134.")
     with ZipFile(output / "custody/runner/inputs.zip") as runner:
         order = [(q, index == 0) for _, _, questions in file_inputs(runner) for index, q in enumerate(questions)]
     metrics = {}
-    for arm, timings in (("baseline", output / "baseline"), ("candidate", timing_source / "candidate")):
+    for arm in ("issue-134", "baseline", "candidate") if repair else ("baseline", "candidate"):
+        timings = (timing_source if arm == "candidate" else output) / arm
         metrics[arm] = timing_metrics(
             lambda key: read_record(output / arm / f"{key}.json.gz"),
             lambda key: read_json(timings / f"{key}-timings.json"), order, ALIAS,
@@ -100,8 +119,8 @@ def report(output, timing_source):
             lost_notes[key] = lost
 
     def evidence_keys(records, predicate):
-        return {(case["accession"], row["expected_fiscal_year"])
-                for case in records.values() for row in case["observations"] if predicate(row)}
+        return {(key if repair else case["accession"], row["expected_fiscal_year"])
+                for key, case in records.items() for row in case["observations"] if predicate(row)}
 
     evidence_checks = {
         "cell": lambda row: True,
@@ -110,6 +129,9 @@ def report(output, timing_source):
     }
     losses = {field: sorted(evidence_keys(before, predicate) - evidence_keys(after, predicate))
               for field, predicate in evidence_checks.items()}
+    if earlier is not None:
+        losses = {field: sorted(set(losses[field]) | (evidence_keys(earlier, predicate) - evidence_keys(after, predicate)))
+                  for field, predicate in evidence_checks.items()}
     new_answers = [key for key in before if before[key]["outcome"] != "supported_answer"
                    and after[key]["outcome"] == "supported_answer"]
     candidate_totals = summary["totals"]["candidate"]
@@ -125,11 +147,23 @@ def report(output, timing_source):
         "zero_unsupported_abstentions": not candidate_totals["outcomes"].get("unsupported_abstention"),
         "all_citations_reopened": all(case["citations"] == case["reopened_citations"] for case in after.values()),
     }
+    comparison = {}
+    if earlier is not None:
+        del gates["additional_supported_numeric_answer"], gates["preserved_sprouts_fy2024_answer"]
+        gates["preserved_supported_numeric_answers"] = all(
+            after[key]["outcome"] == "supported_answer" for key, old in before.items()
+            if old["outcome"] == "supported_answer"
+        )
+        comparison["case_results"] = {
+            key: {"issue-134": earlier[key], "issue-140": before[key], "candidate": after[key]}
+            for key in after
+        }
     path = output / "comparison.json"
     save(path, {
         "timings": metrics, "changes": {key: row for key, row in changes.items() if row},
         "exact_evidence_losses": losses, "credited_disclosure_losses": lost_notes,
         "supported_answer_gains": new_answers, "gates": gates, "meets_evidence_gates": all(gates.values()),
+        **comparison,
     })
     if timing_source != output:
         require(path.read_bytes() == (timing_source / path.name).read_bytes(), "The replayed comparison differs.")
@@ -140,6 +174,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--replay", type=Path)
+    parser.add_argument("--repair-revision", help="Pinned #141 candidate commit to compare against #134 and #140.")
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--inputs", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -147,7 +182,7 @@ def main():
         lookup = partial(candidate_lookup, scoped_interval_headers=True, match_tagged_fiscal_year_names=True)
         candidate_worker(args.inputs, args.output, args.replay, lookup=lookup)
     else:
-        compare(args.output.resolve(), args.replay.resolve() if args.replay else None)
+        compare(args.output.resolve(), args.replay.resolve() if args.replay else None, args.repair_revision)
 
 
 if __name__ == "__main__":

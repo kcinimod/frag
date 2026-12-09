@@ -391,6 +391,8 @@ def _lookup_gap(source: dict[str, Any], eligible: list[dict[str, Any]], year: in
                         for number, locator in enumerate(item["annual_sources"], 1)}
                        if (interpretation.get("interval_header_chains")
                            or interpretation.get("recover_fiscal_year_names")) else {}),
+                    **{f"fiscal_calendar_{number}": locator
+                       for number, locator in enumerate(item.get("calendar_sources", []), 1)},
                     "inline_context": item["inline_context"],
                 },
             } for index, item in enumerate(observations, 1)]

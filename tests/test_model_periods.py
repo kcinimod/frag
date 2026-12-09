@@ -62,6 +62,144 @@ def alter_original_heading(archive: bytes, start: int, printed: str, replacement
     return mutated.getvalue()
 
 
+ISSUE_141_BASELINE = "post-134-evidence-recovery/captures.zip"
+
+
+def replay_interval_repair(
+    monkeypatch: pytest.MonkeyPatch, case_id: str, control: str = "",
+) -> tuple[dict[str, Any], list[str]]:
+    monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
+    runner = importlib.import_module("lookup_model_periods")
+    archive, before = evaluation_case(case_id, captures_path=ISSUE_141_BASELINE)
+    if control in {"missing_heading", "conflicting_heading"}:
+        replacement = "Other Notes September&#160;30" if control == "missing_heading" else "Years Ended September&#160;29"
+        archive = alter_original_heading(archive, 1154645, "Years Ended September&#160;30", replacement)
+    authored = {
+        "direct_name": "Fiscal year 2025 ended on September 26, 2025.",
+        "conflicting_name": "Fiscal year 2025 ended on September 26, 2025. Fiscal year 2026 ended on September 26, 2025.",
+    }.get(control)
+    if authored:
+        changed = BytesIO()
+        with ZipFile(BytesIO(archive)) as saved, ZipFile(changed, "w") as output:
+            manifest = json.loads(saved.read("manifest.json"))
+            source, = manifest["sources"]
+            original = saved.read(source["path"])
+            assert b"</body>" in original
+            original = original.replace(b"</body>", f"<div>{authored}</div></body>".encode(), 1)
+            source["file_sha256"]["original.htm"] = sha256(original).hexdigest()
+            output.writestr("manifest.json", json.dumps(manifest))
+            output.writestr(source["path"], original)
+        archive = changed.getvalue()
+    stages: list[str] = []
+
+    def reply(_: str, stage: str, request: dict[str, Any]) -> str:
+        stages.append(stage)
+        if stage.startswith("notes-"):
+            return '{"claims":[]}'
+        if stage.startswith("money-"):
+            return '{"claims":[]}'
+        if authored and stage.startswith("period-names-"):
+            excerpts = json.loads(request["messages"][1]["content"])
+            return json.dumps({"claims": [key for key, excerpt in excerpts.items() if excerpt["text"] in authored]})
+        if authored and stage.startswith("period-confirm-"):
+            evidence = json.loads(request["messages"][1]["content"])
+            year = evidence["specified_fiscal_year"]
+            return json.dumps({"claims": [{"role": "period_end", "name": f"Fiscal year {year}"}]})
+        ledger = before["search"] if stage.startswith("statement-") else before["period_interpretation"]
+        if stage not in ledger["calls"]:
+            return '{"claims":[]}'
+        saved = ledger["calls"][stage]["request"]
+        replayed = str(runner.replay_case(before, stage, saved))
+        if stage == "period-scoped-interval-chains" and control == "wrong_column":
+            claims = json.loads(replayed)["claims"]
+            claims[0]["sources"] = ["8:1154646", "8:1156068"]
+            return json.dumps({"claims": claims})
+        return replayed
+
+    result = runner.run(
+        archive, reply, model_statements=True, model_money=True, model_notes=True,
+        validate_primary_statement=True, recover_fiscal_year_names=True, ground_period_absence=True,
+        scoped_interval_headers=True, match_fiscal_calendar_evidence=True, match_tagged_fiscal_year_names=True,
+    )[case_id]
+    return result, stages
+
+
+@pytest.mark.parametrize("year", [2023, 2024, 2025])
+def test_becton_dickinson_lookup_reopens_the_shared_heading_and_each_year(
+    monkeypatch: pytest.MonkeyPatch, year: int,
+) -> None:
+    result, stages = replay_interval_repair(monkeypatch, f"BDX-{year}")
+    assert "money-captions" in stages
+    for index, (item, fiscal_year, position) in enumerate(zip(
+        result["period_interpretation"]["dated_observations"],
+        [2025, 2024, 2023], ["8:1155822", "8:1156068", "8:1156314"], strict=True,
+    ), 1):
+        assert (item["start"], item["end"], item["fiscal_year"]) == (
+            f"{fiscal_year - 1}-10-01", f"{fiscal_year}-09-30", fiscal_year,
+        )
+        assert [position_reference(ref) for ref in item["annual_sources"]] == ["8:1154646", position]
+        excerpt = result["citation_excerpts"][f"dated-revenue-{index}"]
+        assert "Years Ended September 30" in excerpt
+        assert f"\n{fiscal_year}\n" in excerpt
+
+
+@pytest.mark.parametrize(("control", "reason"), [
+    ("missing_heading", "governing annual duration"),
+    ("wrong_column", "another physical column"),
+    ("conflicting_heading", "tagged end date"),
+])
+def test_becton_dickinson_lookup_preserves_the_dated_cell_after_rejecting_headings(
+    monkeypatch: pytest.MonkeyPatch, control: str, reason: str,
+) -> None:
+    result, stages = replay_interval_repair(monkeypatch, "BDX-2025", control)
+    first = result["lookup"]["answer"]["dated_observations"][0]
+    assert first["raw_amount"] == "21,840"
+    assert first["end"] == "2025-09-30"
+    assert first["annual_sources"] == []
+    assert reason in first["gap"]
+    assert not any(stage.startswith(("money-", "notes-")) for stage in stages)
+
+
+@pytest.mark.parametrize("year", [2023, 2024, 2025])
+def test_jacobs_lookup_reopens_calendar_and_stops_before_money_for_unresolved_names(
+    monkeypatch: pytest.MonkeyPatch, year: int,
+) -> None:
+    result, stages = replay_interval_repair(monkeypatch, f"J-{year}")
+    answer = result["lookup"]["answer"]
+    assert answer["status"] == "evidence_unavailable"
+    assert not any(stage.startswith(("money-", "notes-")) for stage in stages)
+    for index, (item, interval) in enumerate(zip(answer["dated_observations"], [
+        ("2024-09-28", "2025-09-26"), ("2023-09-30", "2024-09-27"), ("2022-10-01", "2023-09-29"),
+    ], strict=True), 1):
+        assert (item["start"], item["end"]) == interval
+        assert item["annual_sources"]
+        assert item["fiscal_year_claims"] == []
+        assert "issuer" in item["gap"] and "name" in item["gap"]
+        excerpt = result["citation_excerpts"][f"dated-revenue-{index}"]
+        assert "Friday closest to September 30" in excerpt
+        assert "which were divested" not in excerpt
+
+
+@pytest.mark.parametrize("control", ["direct_name", "conflicting_name"])
+def test_jacobs_lookup_requires_a_unique_issuer_name_for_the_requested_interval(
+    monkeypatch: pytest.MonkeyPatch, control: str,
+) -> None:
+    result, stages = replay_interval_repair(monkeypatch, "J-2025", control)
+    answer = result["lookup"]["answer"]
+    first = answer["dated_observations"][0]
+    assert first["end"] == "2025-09-26"
+    assert answer["dated_observations"][1]["fiscal_year_claims"] == []
+    if control == "direct_name":
+        assert first["fiscal_year"] == 2025
+        assert [claim["fiscal_year"] for claim in first["fiscal_year_claims"]] == [2025]
+        assert "Fiscal year 2025 ended on September 26, 2025" in result["citation_excerpts"]["fiscal-year-name-1"]
+        assert "money-captions" in stages
+    else:
+        assert "fiscal_year" not in first
+        assert "Direct filing sources disagree" in first["gap"]
+        assert not any(stage.startswith(("money-", "notes-")) for stage in stages)
+
+
 def test_targeted_annual_lookup_reuses_discovery_but_reviews_each_observation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
