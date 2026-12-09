@@ -1,5 +1,14 @@
 # Project status
 
+## Original annual reporting intervals (#137)
+
+With the twelve #134 statement cells fixed, the scoped evidence check
+recovered all twelve annual reporting intervals across AbbVie, Align,
+Jacobs, and Xylem. It preserved the six Avnet and Sprouts regression
+intervals and reduced Align's prompt from 7,565 to 413 tokens. The six
+focused case records and score reproduced byte for byte with sockets blocked.
+[Comparison, citations, and replay](../artifacts/phase06/annual-lookup-evaluation/annual-interval-recovery/README.md)
+
 ## Applicable notes and annual revenue verification (#136)
 
 With #134 upstream evidence fixed, the focused comparison credited 56 of

@@ -188,6 +188,116 @@ def test_candidate_lookup_reopens_original_annual_header_chains(
     assert result["lookup"]["answer"]["status"] == "evidence_unavailable"
 
 
+@pytest.mark.parametrize(("case_id", "header", "dates"), [
+    ("ABBV-2024", "8:1519310", ["8:1519573", "8:1519816", "8:1520059"]),
+    ("ALGN-2024", "8:997868", ["8:998410", "8:998766", "8:999122"]),
+    ("J-2025", "8:1431324", ["8:1432424", "8:1432689", "8:1432954"]),
+    ("XYL-2024", "8:1670326", ["8:1670542", "8:1670780", "8:1671018"]),
+])
+def test_scoped_interval_lookup_binds_the_original_annual_caption(
+    monkeypatch: pytest.MonkeyPatch, case_id: str, header: str, dates: list[str],
+) -> None:
+    monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
+    runner = importlib.import_module("lookup_model_periods")
+    archive, before = evaluation_case(case_id, captures_path="combined-gap-recovery/captures.zip")
+    original = before["period_interpretation"]["dated_observations"]
+
+    def reply(_: str, stage: str, request: dict[str, Any]) -> str:
+        if stage == "period-scoped-interval-chains":
+            evidence = json.loads(request["messages"][1]["content"])
+            if case_id.startswith("XYL"):
+                assert evidence["statement"]["id"] == "8:1669424"
+                assert evidence["statement"]["text"] == "CONSOLIDATED INCOME STATEMENTS"
+            if case_id.startswith("ALGN"):
+                assert "PricewaterhouseCoopers" not in request["messages"][1]["content"]
+            return json.dumps({"claims": [
+                {"target": target, "kind": "annual_period", "sources": [header, date]}
+                for target, date in zip(evidence["columns"], dates, strict=True)
+            ]})
+        return str(runner.replay_case(before, stage, request))
+
+    result = runner.run(
+        archive, reply, model_statements=True, validate_primary_statement=True, scoped_interval_headers=True,
+    )[case_id]
+    assert result["selection"] == before["selection"]
+    observations = result["period_interpretation"]["dated_observations"]
+    for item, previous, day in zip(observations, original, dates, strict=True):
+        assert all(item[key] == previous[key] for key in ("value", "start", "end", "inline_context"))
+        assert [position_reference(ref) for ref in item["annual_sources"]] == [header, day]
+
+
+@pytest.mark.parametrize(("control", "gap"), [
+    ("wrong_column", "another physical column"),
+    ("conflicting_date", "do not establish the tagged end date"),
+    ("outside_scope", "outside the selected statement scope"),
+    ("context_budget", "exceeded the reserved context budget"),
+])
+def test_scoped_interval_lookup_retains_original_cells_when_evidence_is_unresolved(
+    monkeypatch: pytest.MonkeyPatch, control: str, gap: str,
+) -> None:
+    monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
+    runner = importlib.import_module("lookup_model_periods")
+    archive, before = evaluation_case("ALGN-2024", captures_path="combined-gap-recovery/captures.zip")
+    if control == "conflicting_date":
+        archive = alter_original_heading(archive, 998409, "2024", "2025")
+
+    def reply(_: str, stage: str, request: dict[str, Any]) -> str:
+        if stage == "period-scoped-interval-chains":
+            if control == "context_budget":
+                with ZipFile(EVALUATION / "combined-gap-recovery/captures.zip") as captures:
+                    record = json.loads(gzip.decompress(captures.read("candidate/ALGN-2024.json.gz")))
+                index = record["stages"].index("period-interval-chains")
+                raise InvalidModelResponse(record["calls"][index]["reply"]["error"])
+            sources = {
+                "wrong_column": ["8:997868", "8:998766"],
+                "conflicting_date": ["8:997868", "8:998410"],
+                "outside_scope": ["8:980072", "8:998410"],
+            }
+            return json.dumps({"claims": [
+                {"target": "8:999959", "kind": "annual_period", "sources": sources[control]},
+            ]})
+        if control == "conflicting_date":
+            ledger = before["search"] if stage.startswith("statement-") else before["period_interpretation"]
+            if stage in ledger["calls"]:
+                request = ledger["calls"][stage]["request"]
+        return str(runner.replay_case(before, stage, request))
+
+    result = runner.run(
+        archive, reply, model_statements=True, validate_primary_statement=True, scoped_interval_headers=True,
+    )["ALGN-2024"]
+    first = result["period_interpretation"]["dated_observations"][0]
+    assert first["value"] == before["period_interpretation"]["dated_observations"][0]["value"]
+    assert first["end"] == "2024-12-31"
+    assert first["annual_sources"] == []
+    assert gap in first["gap"]
+    assert result["lookup"]["answer"]["status"] == "evidence_unavailable"
+    assert "3,999,012" in result["citation_excerpts"]["dated-revenue-1"]
+
+
+def test_scoped_interval_lookup_rejects_an_omitted_conflicting_year(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
+    runner = importlib.import_module("lookup_model_periods")
+    archive, before = evaluation_case("SFM-2024", captures_path="combined-gap-recovery/captures.zip")
+    empty_cell = '<td style="width:14.051%"/>'
+    archive = alter_original_heading(archive, 791415, empty_cell, "<td>2025</td>".ljust(len(empty_cell)))
+
+    def reply(_: str, stage: str, request: dict[str, Any]) -> str:
+        if stage == "period-scoped-interval-chains":
+            return json.dumps({"claims": [
+                {"target": "8:793412", "kind": "annual_period", "sources": ["8:791813", "8:792072"]},
+            ]})
+        ledger = before["search"] if stage.startswith("statement-") else before["period_interpretation"]
+        return str(runner.replay_case(before, stage, ledger["calls"][stage]["request"]))
+
+    result = runner.run(
+        archive, reply, model_statements=True, validate_primary_statement=True, scoped_interval_headers=True,
+    )["SFM-2024"]
+    first = result["period_interpretation"]["dated_observations"][0]
+    assert first["end"] == "2024-12-29"
+    assert first["annual_sources"] == []
+    assert "physical column contains conflicting end dates" in first["gap"]
+
+
 @pytest.mark.parametrize(("control", "gap"), [
     ("neighbor", "another physical column"),
     ("wrong_date", "do not establish the tagged end date"),

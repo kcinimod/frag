@@ -268,6 +268,7 @@ def interpret_statement(
     revised_claims: bool = True, interval_header_chains: bool = False, recover_fiscal_year_names: bool = False,
     note_discovery_cache: NoteDiscoveryCache | None = None, validate_primary_statement: bool = False,
     match_fiscal_calendar_evidence: bool = False, ground_period_absence: bool = False,
+    scoped_interval_headers: bool = False,
 ) -> dict[str, Any]:
     """Discover and extract the unique model-selected statement through the annual evidence checks."""
     if model_notes and not model_money:
@@ -333,6 +334,7 @@ def interpret_statement(
                 recover_fiscal_year_names=recover_fiscal_year_names,
                 match_fiscal_calendar_evidence=match_fiscal_calendar_evidence,
                 ground_period_absence=ground_period_absence,
+                scoped_interval_headers=scoped_interval_headers,
             )
         except UnsupportedLayout as exc:
             result = selection_stop("unsupported_layout", str(exc), match.selection)

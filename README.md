@@ -449,6 +449,20 @@ A mismatch fails the replay command and leaves the per-case payloads and
 diagnostics in the report. Score writes `scoring/score.json` and exits with
 code 2 if the acceptance gate fails. [Exact replay protocol and controls](artifacts/phase06/EXACT_REPLAY.md)
 
+## Annual reporting interval replay (#137)
+
+From the repository root in PowerShell, replay the six focused case records
+and score with sockets blocked.
+
+```powershell
+$retained = 'artifacts/phase06/annual-lookup-evaluation/annual-interval-recovery/live'
+.venv/Scripts/python.exe scripts/compare_scoped_intervals.py .venv/issue137-replay --replay $retained
+.venv/Scripts/python.exe -m pytest tests/test_model_periods.py -k scoped_interval_lookup -p no:cacheprovider
+```
+
+See the measured intervals, source locators, and context budget.
+[Focused comparison](artifacts/phase06/annual-lookup-evaluation/annual-interval-recovery/README.md)
+
 ## Phase 6 opened-cohort development gate
 
 The #53 PowerShell commands reproduce the retained #44-question run with

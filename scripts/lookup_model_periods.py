@@ -53,12 +53,13 @@ def run(
     note_discovery_cache: NoteDiscoveryCache | None = None, planner_alias: str | None = None,
     validate_primary_statement: bool = False,
     match_fiscal_calendar_evidence: bool = False, ground_period_absence: bool = False,
+    scoped_interval_headers: bool = False,
 ) -> Record:
     if model_money and not model_statements:
         raise ValueError("Monetary interpretation requires model-led statement selection.")
     if model_notes and not (model_statements and model_money):
         raise ValueError("Note interpretation requires model-led statement and monetary evidence.")
-    if interval_header_chains and not model_statements:
+    if (interval_header_chains or scoped_interval_headers) and not model_statements:
         raise ValueError("Interval header chains require model-led statement selection.")
     if recover_fiscal_year_names and not model_statements:
         raise ValueError("Fiscal-year naming recovery requires model-led statement selection.")
@@ -98,7 +99,8 @@ def run(
                                                 note_discovery_cache=note_discovery_cache,
                                                 validate_primary_statement=validate_primary_statement,
                                                 match_fiscal_calendar_evidence=match_fiscal_calendar_evidence,
-                                                ground_period_absence=ground_period_absence)
+                                                ground_period_absence=ground_period_absence,
+                                                scoped_interval_headers=scoped_interval_headers)
                 nomination = selection["statement_interpretation"]
             else:
                 nomination = search(inventory, REVENUE_ROW_QUESTION, ask, expanded_inventory=True)
@@ -165,6 +167,8 @@ def main() -> None:
     parser.add_argument("--model-notes", action="store_true", help="Discover and interpret original disclosures with the model.")
     parser.add_argument("--interval-header-chains", action="store_true",
                         help="Link annual reporting intervals through per-cell original header chains.")
+    parser.add_argument("--scoped-interval-headers", action="store_true",
+                        help="Link annual reporting intervals through statement-scoped physical headings.")
     parser.add_argument("--recover-fiscal-year-names", action="store_true",
                         help="Recover names from original issuer evidence after establishing annual intervals.")
     parser.add_argument("--match-fiscal-calendar-evidence", action="store_true",
@@ -180,6 +184,8 @@ def main() -> None:
         parser.error("--model-notes requires --model-statements and --model-money")
     if args.interval_header_chains and not args.model_statements:
         parser.error("--interval-header-chains requires --model-statements")
+    if args.scoped_interval_headers and not args.model_statements:
+        parser.error("--scoped-interval-headers requires --model-statements")
     if args.recover_fiscal_year_names and not args.model_statements:
         parser.error("--recover-fiscal-year-names requires --model-statements")
     if args.match_fiscal_calendar_evidence and not args.recover_fiscal_year_names:
@@ -206,6 +212,7 @@ def main() -> None:
         expanded = saved["inputs"].get("expanded_original_evidence", False)
         revised = saved["inputs"].get("revised_claims", False)
         interval_header_chains = saved["inputs"].get("interval_header_chains", False)
+        scoped_interval_headers = saved["inputs"].get("scoped_interval_headers", False)
         recover_fiscal_year_names = saved["inputs"].get("recover_fiscal_year_names", False)
         match_fiscal_calendar_evidence = saved["inputs"].get("match_fiscal_calendar_evidence", False)
         validate_primary_statement = saved["inputs"].get("validate_primary_statement", False)
@@ -218,6 +225,10 @@ def main() -> None:
             raise ValueError("The retained lookup did not use interval header chains.")
         if args.model_statements and interval_header_chains:
             identity["interval_header_chains"] = True
+        if args.scoped_interval_headers and not scoped_interval_headers:
+            raise ValueError("The retained lookup did not use scoped interval headers.")
+        if scoped_interval_headers:
+            identity["scoped_interval_headers"] = True
         if args.recover_fiscal_year_names and not recover_fiscal_year_names:
             raise ValueError("The retained lookup did not use fiscal-year naming recovery.")
         if args.match_fiscal_calendar_evidence and not match_fiscal_calendar_evidence:
@@ -245,13 +256,15 @@ def main() -> None:
                     interval_header_chains=interval_header_chains, recover_fiscal_year_names=recover_fiscal_year_names,
                     validate_primary_statement=validate_primary_statement,
                     match_fiscal_calendar_evidence=match_fiscal_calendar_evidence,
-                    ground_period_absence=ground_period_absence)
+                    ground_period_absence=ground_period_absence, scoped_interval_headers=scoped_interval_headers)
     else:
         if args.model_statements:
             identity["expanded_original_evidence"] = True
             identity["revised_claims"] = True
         if args.interval_header_chains:
             identity["interval_header_chains"] = True
+        if args.scoped_interval_headers:
+            identity["scoped_interval_headers"] = True
         if args.recover_fiscal_year_names:
             identity["recover_fiscal_year_names"] = True
         if args.match_fiscal_calendar_evidence:
@@ -274,7 +287,8 @@ def main() -> None:
                        recover_fiscal_year_names=args.recover_fiscal_year_names,
                        validate_primary_statement=args.validate_primary_statement,
                        match_fiscal_calendar_evidence=args.match_fiscal_calendar_evidence,
-                       ground_period_absence=args.ground_period_absence)
+                       ground_period_absence=args.ground_period_absence,
+                       scoped_interval_headers=args.scoped_interval_headers)
 
         cases = live_run(settings, args.output, capture)
     canonical = gzip.compress(json_bytes({"inputs": identity, "cases": cases}), mtime=0)

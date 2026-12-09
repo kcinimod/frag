@@ -28,13 +28,15 @@ class ClaimCalls:
         self.model = model
         self.records: dict[str, Any] = {}
 
-    def request(self, stage: str, payload: dict[str, Any]) -> list[Any] | None:
+    def request(self, stage: str, payload: dict[str, Any], *, retain_error: bool = False) -> list[Any] | None:
         record: dict[str, Any] = {"request": payload, "reply": None, "status": "invalid_reply"}
         self.records[stage] = record
         try:
             reply = self.model(stage, payload)
         except (ModelUnavailable, TimeoutError, InvalidModelResponse) as exc:
             record["status"] = type(exc).__name__
+            if retain_error and str(exc):
+                record["error"] = str(exc)
             return None
         record["reply"] = reply
         try:
@@ -56,5 +58,5 @@ def replay_claim_call(saved: dict[str, Any], stage: str, request: dict[str, Any]
         return reply
     for error in (ModelUnavailable, TimeoutError, InvalidModelResponse):
         if call.get("status") == error.__name__ and call.get("reply") is None:
-            raise error
+            raise error(call["error"]) if isinstance(call.get("error"), str) else error()
     raise SourceError(f"The saved filing interpretation reply is missing at {stage}.")

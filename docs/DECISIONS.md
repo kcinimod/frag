@@ -1,5 +1,15 @@
 # Decision log
 
+## Bind annual intervals through scoped statement headings (#137)
+
+Use original headings that govern the selected physical column. A leading
+stub can describe its year row, and a caption immediately following the
+selected statement title can establish duration. Reopen the original column
+date and validate it against the Inline XBRL interval. Preserve dates and
+the reason for any unresolved link. The focused evidence supports carrying
+the scoped candidate into the combined comparison.
+[Original interval evidence and controls](../artifacts/phase06/annual-lookup-evaluation/annual-interval-recovery/README.md)
+
 ## Retain applicable revenue components while requiring reconciliation (#136)
 
 Keep discovery scoped to the original filing and selected statement. Review
