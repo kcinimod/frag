@@ -137,8 +137,13 @@ FISCAL_LABEL = re.compile(r"\b(?:FY\s*|fiscal\s+(?:year\s+)?)([1-9][0-9]{3})\b",
 PRINTED_DATE = rf"(?:(?:{MONTH}) \d{{1,2}}(?:,\s*|\s+)\d{{4}}|\d{{4}}-\d{{2}}-\d{{2}})"
 NAMED_CLOSE = re.compile(
     rf"{FISCAL_LABEL.pattern}\s+(?:ended|closed|ends|closes)(?:\s+on)?\s+({PRINTED_DATE})\b"
-    rf"|{FISCAL_LABEL.pattern}\s+was a (?:52|53)-week period that ended on\s+({PRINTED_DATE})\b"
-    rf"|\byears? ended\s+({PRINTED_DATE})\s*\([“\"']?{FISCAL_LABEL.pattern}[”\"']?\)",
+    rf"|{FISCAL_LABEL.pattern}\s+was a (?:52|53)-week period that ended on\s+({PRINTED_DATE})\b",
+    re.I,
+)
+PARENTHETICAL_NAME = rf"({PRINTED_DATE})\s*\([“\"']?{FISCAL_LABEL.pattern}[”\"']?\)"
+PARENTHETICAL_CLOSE = re.compile(PARENTHETICAL_NAME, re.I)
+PARENTHETICAL_CLOSE_LIST = re.compile(
+    rf"\byears? ended\s+({PARENTHETICAL_NAME}(?:(?:,\s*(?:and\s+)?|\s+and\s+){PARENTHETICAL_NAME})*)",
     re.I,
 )
 ORDERED_NAMED_CLOSES = re.compile(
@@ -747,9 +752,11 @@ def _direct_name_pairs(text: str) -> set[tuple[date, int]]:
     """Require the printed name and close to share an explicit reporting-period construction."""
     pairs: set[tuple[date, int]] = set()
     for match in NAMED_CLOSE.finditer(text):
-        first_name, first_date, second_name, second_date, last_date, last_name = match.groups()
-        pairs.update((end, int(first_name or second_name or last_name))
-                     for end in _dates(first_date or second_date or last_date))
+        name, close, alternate_name, alternate_close = match.groups()
+        pairs.update((end, int(name or alternate_name)) for end in _dates(close or alternate_close))
+    for match in PARENTHETICAL_CLOSE_LIST.finditer(text):
+        for close, year in PARENTHETICAL_CLOSE.findall(match[1]):
+            pairs.update((end, int(year)) for end in _dates(close))
     for names, dates in ORDERED_NAMED_CLOSES.findall(text):
         years = [int(year) for year in YEAR_TOKEN.findall(names)]
         ends = _dates(dates)

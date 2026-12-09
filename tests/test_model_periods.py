@@ -102,6 +102,8 @@ def replay_interval_repair(
 
     def reply(_: str, stage: str, request: dict[str, Any]) -> str:
         stages.append(stage)
+        if control == "retained_answer" and stage.startswith(("money-", "notes-")):
+            return str(runner.replay_case(before, stage, request))
         if control == "retained_notes" and stage.startswith("money-"):
             return str(runner.replay_case(earlier, stage, request))
         if control == "retained_notes" and stage.startswith("notes-review-") and stage.endswith("-1"):
@@ -241,6 +243,18 @@ def test_jacobs_lookup_requires_a_unique_issuer_name_for_the_requested_interval(
         assert "fiscal_year" not in first
         assert "Direct filing sources disagree" in first["gap"]
         assert not any(stage.startswith(("money-", "notes-")) for stage in stages)
+
+
+def test_cava_lookup_keeps_the_comparative_name_from_a_coordinated_date_list(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    result, stages = replay_interval_repair(monkeypatch, "CAVA-2022", "retained_answer")
+    answer = result["lookup"]["answer"]
+    assert answer["status"] == "answered"
+    assert result["lookup"]["fact"]["normalized_amount"] == "564119000"
+    assert "money-captions" in stages
+    assert any("December 25, 2022" in text and "fiscal 2022" in text for key, text in result["citation_excerpts"].items()
+               if key.startswith("fiscal-year-name-"))
 
 
 def test_targeted_annual_lookup_reuses_discovery_but_reviews_each_observation(
