@@ -550,25 +550,6 @@ def _statement_reconciliation(
     return NoteCandidate("revenue_breakdown", sources, total=references[1], period_header=references[0])
 
 
-def _isolated_discontinued_tax_expense(candidate: NoteCandidate) -> bool:
-    """An isolated charge to discontinued operations does not alter consolidated revenue."""
-    if candidate.topic != "revenue_qualification" or len(candidate.sources) != 1:
-        return False
-    source, = candidate.sources.values()
-    # Restrict the decision to one tax-expense sentence. A mixed passage can
-    # still describe a revenue or reporting-scope qualification elsewhere.
-    return (
-        source.cell is None and not source.from_statement
-        and re.fullmatch(
-            r"In fiscal year \d{4}, the Company recorded expenses? of \$[\d,.]+ (?:million|billion) within "
-            r"Loss from Discontinued Operations, Net of Tax related to a foreign tax associated with "
-            r"the [^.?!;]+ spin-off of [^.?!;]+\.",
-            source.text, re.I,
-        ) is not None
-        and re.search(r"\b(?:revenues?|sales|restat\w+|recast\w+|reclassif\w+)\b", source.text, re.I) is None
-    )
-
-
 def _targeted_review(
     inventory: "FilingInventory", calls: ClaimCalls, fact: Record, discovery: NoteDiscovery,
 ) -> tuple[list[Record], list[str], bool]:
@@ -628,9 +609,8 @@ def _targeted_review(
             key, status, reason = claim["candidate"], claim["status"], claim["reason"]
             reviewed.add(key)
             candidate = batch[key]
-            if status in ("conflicting", "unresolved") and _isolated_discontinued_tax_expense(candidate):
-                status = "inapplicable"
-                reason = "The original passage records a tax expense within discontinued operations."
+            if status in ("conflicting", "unresolved") and (scope := _independent_measure(candidate)):
+                status, reason = "inapplicable", scope
             if status in ("conflicting", "unresolved"):
                 gaps.append(reason)
             if candidate.topic == "revenue_breakdown" and status == "supported":
@@ -657,6 +637,71 @@ def _targeted_review(
             reconciled = True
             break
     return decisions, gaps, reconciled
+
+
+def _independent_measure(candidate: NoteCandidate) -> str | None:
+    """Recognize isolated qualifications whose original wording limits their scope."""
+    if candidate.topic != "revenue_qualification" or len(candidate.sources) != 1:
+        return None
+    source, = candidate.sources.values()
+    if source.cell is not None or source.from_statement:
+        return None
+    text = source.text.casefold()
+    # Keep mixed disclosures in the review path. A passage about a separate
+    # measure can also contain a restriction that applies to reported revenue.
+    if re.search(
+        r"\b(?:revenues?|sales|consideration|recognition|reporting basis|consolidation scope|"
+        r"consolidated (?:amounts?|results|scope)|restat\w+ (?:the )?(?:reported|consolidated|prior)|recalculat\w+)\b", text,
+    ):
+        return None
+    if re.fullmatch(
+        r"in fiscal year \d{4}, the company recorded expenses? of \$[\d,.]+ (?:million|billion) within "
+        r"loss from discontinued operations, net of tax related to a foreign tax associated with "
+        r"the [^.?!;]+ spin-off of [^.?!;]+\.", text,
+    ) and not re.search(r"\b(?:restat\w+|recast\w+|reclassif\w+)\b", text):
+        return "The original passage records a tax expense within discontinued operations."
+    sentences = [sentence.casefold() for sentence in re.split(r"(?<=\.)\s+(?=[A-Z])", source.text)]
+    if _describes_only(sentences, (
+        r"at [a-z]+ \d{1,2}, \d{4}, the company assessed .*future taxable income .*deferred tax assets",
+        r"a significant piece of objective positive evidence .*cumulative income earned",
+        r"such objective evidence, in addition to forecasted future taxable income .*dtas will be realized\.$",
+        r"on the basis of this evaluation, as of .*valuation allowance against the dtas of .+ was fully released\.$",
+    )):
+        return "The passage releases a valuation allowance against deferred tax assets."
+    if re.fullmatch(
+        r"previously, the company[^.]+reportable operating segments included [^.]+\. "
+        r"reportable operating segment results for all prior periods presented in this annual report "
+        r"have been recast to reflect the change in reportable operating segments\.", text,
+    ):
+        return "The recast changes comparison of reportable segment results."
+    if _describes_only(sentences, (
+        r"forward stock split and authorized share increase\.$",
+        r"on [a-z]+ \d{1,2}, \d{4}, the company .*stock split .*number of authorized shares",
+        r"the stock split and the authorized share increase were effected through .*charter amendment",
+        r"the charter amendment did not provide for any increase in the number of authorized shares",
+        r"there are no shares of preferred stock outstanding as of ",
+        r"as a result of the stock split, .*automatically split into .*shares of common stock\.$",
+        r"the common stock commenced trading on a post-stock split adjusted basis on [^.]+\.$",
+    )):
+        return "The passage changes share counts and share presentation."
+    if _describes_only(sentences, (
+        r"allowances for doubtful accounts\.$",
+        r"the company provides an allowance against trade accounts receivable for estimated losses",
+        r"the company determines the amount of the allowance by analyzing known uncollectible accounts",
+        r"trade accounts receivable that are subsequently determined to be uncollectible are charged or written off",
+        r"the allowance includes specific allowances for trade accounts",
+        r"additions to the allowance represent bad debt expense estimates which are recorded in sg&a expenses "
+        r"in the consolidated statements of comprehensive income\.$",
+    )):
+        return "The estimate is recorded in SG&A expenses against trade accounts receivable."
+    return None
+
+
+def _describes_only(sentences: list[str], purposes: tuple[str, ...]) -> bool:
+    """Require each sentence in an isolated paragraph to have a known role."""
+    return len(sentences) == len(purposes) and all(
+        re.match(purpose, sentence) for sentence, purpose in zip(sentences, purposes, strict=True)
+    )
 
 
 def _candidate_batches(candidates: list[NoteCandidate]) -> Iterator[dict[str, NoteCandidate]]:

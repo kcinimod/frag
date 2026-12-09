@@ -1,0 +1,154 @@
+"""Replay qualification decisions at the normal annual revenue lookup boundary."""
+
+import gzip
+from hashlib import sha256
+import importlib
+from io import BytesIO
+import json
+from typing import Any
+from zipfile import ZipFile
+
+import pytest
+
+from frag.annual_note_claims import NoteDiscoveryCache
+from test_issuer_naming_review import BASELINE
+from test_model_periods import EVALUATION, PHASE, evaluation_case
+
+
+AMOUNTS = {
+    "CAVA-2024": "963713000",
+    "DECK-2023": "3627286000",
+    "DECK-2024": "4287763000",
+    "CAVA-2022": "564119000",
+    "CAVA-2023": "728700000",
+    "DECK-2025": "4985612000",
+}
+QUALIFICATIONS = {
+    "CAVA-2024": {"8:1308571": "deferred tax assets"},
+    "DECK-2023": {"8:1420616": "segment results"},
+    "DECK-2024": {"8:1421462": "share", "8:1453364": "SG&A"},
+}
+REPLAY_RECORDS = EVALUATION / "cava-deckers-qualification/cases.json.gz"
+
+
+def conflicting_qualification(archive: bytes) -> bytes:
+    """Substitute a synthetic contradiction in an otherwise preserved stock-split paragraph."""
+    output = BytesIO()
+    with ZipFile(BytesIO(archive)) as source, ZipFile(output, "w") as variant:
+        manifest = json.loads(source.read("manifest.json"))
+        filing, = manifest["sources"]
+        original = source.read(filing["path"])
+        lines = original.decode().split("\n")
+        anchor = 1421461
+        preceding, paragraph = lines[7][:anchor], lines[7][anchor:]
+        start = paragraph.index("The stock split and the authorized share increase were effected")
+        end_marker = "(Annual Meeting)."
+        end = paragraph.index(end_marker, start) + len(end_marker)
+        assert end < 4000
+        conflict = ("The Company restated consolidated net sales for the fiscal year ended March 31, 2024 "
+                    "from $4,287,763,000 to $4,187,763,000.")
+        assert len(conflict) <= end - start
+        lines[7] = preceding + paragraph[:start] + conflict.ljust(end - start) + paragraph[end:]
+        changed = "\n".join(lines).encode()
+        filing["synthetic_derivative_of_sha256"] = sha256(original).hexdigest()
+        filing["file_sha256"]["original.htm"] = sha256(changed).hexdigest()
+        variant.writestr("manifest.json", json.dumps(manifest))
+        variant.writestr(filing["path"], changed)
+    return output.getvalue()
+
+
+def replay_qualification(
+    monkeypatch: pytest.MonkeyPatch, case_id: str, *, conflicting: bool = False,
+) -> tuple[dict[str, Any], dict[str, Any], bytes]:
+    monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
+    runner = importlib.import_module("lookup_model_periods")
+    archive, saved = evaluation_case(case_id, captures_path=BASELINE)
+    if conflicting:
+        archive = conflicting_qualification(archive)
+
+    def reply(_: str, stage: str, request: dict[str, Any]) -> str:
+        if not conflicting:
+            return str(runner.replay_case(saved, stage, request))
+        # Source-bound IDs and offsets change in the synthetic derivative.
+        ledger = (saved["notes_interpretation"] if stage.startswith("notes-")
+                  else saved["period_interpretation"] if stage.startswith(("period-", "money-"))
+                  else saved["search"])
+        retained = str(runner.replay_case(saved, stage, ledger["calls"][stage]["request"]))
+        if stage != "notes-review-2024-2":
+            return retained
+        candidates = json.loads(request["messages"][1]["content"])["candidates"]
+        claims = json.loads(retained)["claims"]
+        conflict, = (claim for claim in claims if any(
+            "restated consolidated net sales" in source["text"]
+            for source in candidates[claim["candidate"]]["sources"].values()
+        ))
+        conflict.update(status="conflicting", reason="The note contradicts the reported consolidated net sales amount.")
+        return json.dumps({"claims": claims})
+
+    result = runner.run(
+        archive, reply, model_statements=True, model_money=True, model_notes=True,
+        include_selection_evidence=True, interval_header_chains=True, recover_fiscal_year_names=True,
+        note_discovery_cache=NoteDiscoveryCache(), planner_alias="frag-qwen25-15b-q4km",
+        validate_primary_statement=True, match_fiscal_calendar_evidence=True, ground_period_absence=True,
+        scoped_interval_headers=True, match_tagged_fiscal_year_names=True,
+    )[case_id]
+    return result, saved, archive
+
+
+@pytest.mark.parametrize("case_id", QUALIFICATIONS)
+def test_out_of_scope_disclosure_does_not_withhold_consolidated_revenue(
+    monkeypatch: pytest.MonkeyPatch, case_id: str,
+) -> None:
+    case, saved, archive = replay_qualification(monkeypatch, case_id)
+    lookup = case["lookup"]
+    assert saved["lookup"]["answer"]["status"] == "evidence_unavailable"
+    assert lookup["answer"]["status"] == "answered"
+    assert lookup["fact"]["normalized_amount"] == AMOUNTS[case_id]
+    assert lookup["original_cell"] == saved["lookup"]["original_cell"]
+    assert lookup["fact"]["reporting_period"] == saved["lookup"]["fact"]["reporting_period"]
+    assert lookup["fact"]["fiscal_year_sources"] == saved["lookup"]["fact"]["fiscal_year_sources"]
+    outcome, = case["notes_interpretation"]["outcomes"].values()
+    assert not outcome["gaps"]
+    for locator, reason in QUALIFICATIONS[case_id].items():
+        decision, = (item for item in outcome["decisions"] if locator in item["sources"])
+        assert decision["status"] == "inapplicable"
+        assert reason.casefold() in decision["reason"].casefold()
+
+    with ZipFile(BytesIO(archive)) as inputs, ZipFile(EVALUATION / "custody.zip") as custody, \
+            ZipFile(BytesIO(custody.read("scorer/expected.zip"))) as scorer:
+        source, = json.loads(inputs.read("manifest.json"))["sources"]
+        original = inputs.read(source["path"])
+        reviewed = json.loads(scorer.read("review.json"))
+    reference, = (item for item in reviewed["reviews"] if item["accession"] == source["accession"])
+    question, = (item for item in reviewed["expected"] if item["case_id"] == case_id)
+    score = importlib.import_module("score_annual_lookup_measurement").score_case
+    before, after = [score(original, record["original_sha256"], record, question, reference, [])
+                     for record in (saved, case)]
+    assert after["outcome"] == "supported_answer"
+    assert after["reopened_citations"] == after["citations"]
+    assert before["required_disclosure_citations"] == after["required_disclosure_citations"]
+    assert case == json.loads(gzip.decompress(REPLAY_RECORDS.read_bytes()))[case_id]
+
+
+@pytest.mark.parametrize("case_id", sorted(AMOUNTS.keys() - QUALIFICATIONS.keys()))
+def test_previously_supported_lookup_replays_unchanged(monkeypatch: pytest.MonkeyPatch, case_id: str) -> None:
+    case, saved, _ = replay_qualification(monkeypatch, case_id)
+    assert case["lookup"]["answer"]["status"] == "answered"
+    assert case["lookup"]["fact"]["normalized_amount"] == AMOUNTS[case_id]
+    # Each focused run opens a fresh cache. The cohort reuses discovery after
+    # the first lookup for the same filing.
+    saved["notes_interpretation"]["discovery"]["reused"] = False
+    assert case == saved
+
+
+def test_stock_split_passage_with_applicable_conflict_still_withholds(monkeypatch: pytest.MonkeyPatch) -> None:
+    case, saved, _ = replay_qualification(monkeypatch, "DECK-2024", conflicting=True)
+    lookup = case["lookup"]
+    assert lookup["fact"]["locators"]["value"] == saved["lookup"]["fact"]["locators"]["value"]
+    assert lookup["fact"]["reporting_period"] == saved["lookup"]["fact"]["reporting_period"]
+    assert lookup["answer"]["reason"] == "unverified"
+    assert "The note contradicts the reported consolidated net sales amount." in lookup["answer"]["message"]
+    assert any("restated consolidated net sales" in excerpt for excerpt in case["citation_excerpts"].values())
+    assert all(isinstance(excerpt, str) for excerpt in case["citation_excerpts"].values())
+    assert "Allowance for doubtful accounts reduces revenue" not in lookup["answer"]["message"]
+    assert case == json.loads(gzip.decompress(REPLAY_RECORDS.read_bytes()))["genuine-conflict"]
