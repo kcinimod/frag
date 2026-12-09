@@ -4,7 +4,7 @@
 
 The combined candidate **missed the #135 evidence gates**. It added five
 supported numeric answers and preserved both grounded abstentions and all
-29 disclosure citations credited in #134. Becton Dickinson lost three
+29 disclosure groups credited in #134. Becton Dickinson lost three
 previously verified intervals and fiscal-year links. Jacobs assigned FY2025
 to its FY2024 interval, and that link appeared in all three Jacobs records.
 

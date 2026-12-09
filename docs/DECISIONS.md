@@ -1,5 +1,14 @@
 # Decision log
 
+## Keep the combined annual revenue candidate on the opened cohort (#140)
+
+The candidate gained five supported numeric answers. Its scoped heading
+response dropped three accepted Becton Dickinson interval links, and its
+Jacobs naming evidence assigned FY2025 to the FY2024 interval. The candidate
+missed the preservation and zero-mislink gates for proceeding to a fresh
+evaluation. Retain the captures as reproducible evidence of both regressions.
+[Comparison and replay](../artifacts/phase06/annual-lookup-evaluation/post-134-evidence-recovery/README.md)
+
 ## Retain AbbVie and CDW FY2021 as naming evidence gaps (#139)
 
 Carry the six exact dated intervals into the combined comparison and keep
