@@ -95,6 +95,7 @@ class TextBlock(EvidenceText):
     end: tuple[int, int] | None = None
     html_id: str | None = None
     containers: tuple[tuple[int, int], ...] = ()
+    tagged_amounts: list["TaggedAmount"] = field(default_factory=list)
 
 
 @dataclass
@@ -109,6 +110,15 @@ class Cell(EvidenceText):
 @dataclass
 class InlineFact(EvidenceText):
     attrs: dict[str, str | None] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class TaggedAmount:
+    start: int
+    end: int
+    concept: str
+    context: str
+    unit: str
 
 
 @dataclass
@@ -193,6 +203,7 @@ class StatementHTML(HTMLParser):
         self._heading: EvidenceText | None = None
         self._preamble: EvidenceText | None = None
         self._block: TextBlock | None = None
+        self._block_amount: tuple[int, dict[str, str | None]] | None = None
         self._issuer: EvidenceText | None = None
         self._separate_title = False
         self._ignored: str | None = None
@@ -326,6 +337,8 @@ class StatementHTML(HTMLParser):
                 self._finish_block()
                 self._block = TextBlock(self.getpos(), html_id=attrs.get("id"),
                                         containers=tuple(position for _, position in self._containers))
+            elif self._inventory and self._block and tag == "ix:nonfraction":
+                self._block_amount = (sum(map(len, self._block.parts)), attrs)
             return
         table = self._table
         if (self._depth != 1 and not self._inventory) or table is None:
@@ -421,6 +434,13 @@ class StatementHTML(HTMLParser):
                 self._cell = None
             elif tag == "caption":
                 self._caption = None
+        elif self._depth == 0 and tag == "ix:nonfraction" and self._block and self._block_amount:
+            start, attrs = self._block_amount
+            self._block.tagged_amounts.append(TaggedAmount(
+                start, sum(map(len, self._block.parts)), attrs.get("name") or "",
+                attrs.get("contextref") or "", attrs.get("unitref") or "",
+            ))
+            self._block_amount = None
         elif self._depth == 0 and tag in BLOCK_TAGS:
             if self._block:
                 line, column = self.getpos()
@@ -467,6 +487,7 @@ class StatementHTML(HTMLParser):
         self._finish_table()
 
     def _finish_block(self) -> None:
+        self._block_amount = None
         if self._block and self._block.text:
             previous = self.blocks[-1] if self.blocks else None
             if self._block.end is not None:

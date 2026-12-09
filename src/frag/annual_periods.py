@@ -123,6 +123,14 @@ CALENDAR_SYSTEM = (
 )
 CALENDAR_CONVENTIONS = ("start_calendar_year", "end_calendar_year")
 YEAR_LIST = r"[1-9][0-9]{3}(?:(?:,\s*(?:and\s+)?|\s+and\s+)(?:fiscal(?:\s+year)?\s+)?[1-9][0-9]{3})*"
+TAGGED_FISCAL_YEARS = re.compile(
+    rf"\b(?:in|during|for)\s+fiscal(?:\s+years?)?\s+({YEAR_LIST})\s+"
+    r"(?:totaled|amounted\s+to|were)\s+\$\s*$", re.I,
+)
+TAGGED_AMOUNT_SEPARATOR = re.compile(
+    r"\s*(?:(thousand|million|billion)\s*)?(?:,\s*(?:and\s+)?|and\s+)\$\s*", re.I,
+)
+TAGGED_AMOUNT_END = re.compile(r"^\s*(?:(thousand|million|billion)\s*)?,\s*respectively\b", re.I)
 FISCAL_LABEL = re.compile(r"\b(?:FY\s*|fiscal\s+(?:year\s+)?)([1-9][0-9]{3})\b", re.I)
 CALENDAR_NAMING_WORD = re.compile(r"\b(?:nam\w*|call\w*|refer\w*|designat\w*|label\w*|denot\w*)\b", re.I)
 CALENDAR_YEAR_ANCHOR = re.compile(
@@ -886,6 +894,44 @@ def _date_only_policy_gaps(
     return gaps
 
 
+def _tagged_fiscal_year_names(
+    inventory: FilingInventory, observations: dict[str, Observation],
+) -> Iterator[tuple[str, PeriodClaim]]:
+    """Read explicit parallel fiscal-year names from visible, same-context amounts."""
+    targets = {
+        item.cell.cell.inline_facts[0].attrs.get("contextref"): key for key, item in observations.items()
+    }
+    for block in inventory.document.blocks:
+        if block.end is None or len(block.tagged_amounts) < 2:
+            continue
+        text = "".join(block.parts)
+        for index, first in enumerate(block.tagged_amounts):
+            matched = TAGGED_FISCAL_YEARS.search(text[:first.start])
+            if matched is None:
+                continue
+            years = [int(year) for year in YEAR_TOKEN.findall(matched[1])]
+            amounts = block.tagged_amounts[index:index + len(years)]
+            contexts = {amount.context for amount in amounts}
+            ending = TAGGED_AMOUNT_END.match(text[amounts[-1].end:])
+            separators = [TAGGED_AMOUNT_SEPARATOR.fullmatch(text[left.end:right.start])
+                          for left, right in zip(amounts, amounts[1:])]
+            if (len(amounts) != len(years) or len(years) < 2 or len(set(years)) != len(years)
+                    or len(contexts) != len(years) or not contexts <= targets.keys()
+                    or not first.concept or not first.unit
+                    or any((amount.concept, amount.unit) != (first.concept, first.unit)
+                           or not re.fullmatch(r"[0-9][0-9,]*(?:\.[0-9]+)?", text[amount.start:amount.end].strip())
+                           for amount in amounts)
+                    or ending is None
+                    or any(part is None or part[1] and part[1].casefold() != (ending[1] or "").casefold()
+                           for part in separators)):
+                continue
+            keys = [targets[amount.context] for amount in amounts]
+            pairs = tuple((observations[key].end, year) for key, year in zip(keys, years, strict=True))
+            source = Reference(block.text, _block_locator(block), names=pairs)
+            for key, year in zip(keys, years, strict=True):
+                yield key, PeriodClaim("fiscal_year_name", [source], year)
+
+
 def _calendar_year_pairs(text: str, observations: dict[str, Observation]) -> tuple[tuple[date, int], ...]:
     pairs: list[tuple[date, int]] = []
     for sentence in SENTENCE_BREAK.split(text):
@@ -1146,7 +1192,7 @@ def interpret_periods(
     source: dict[str, Any], model: Model, *, model_money: bool = False, expanded_original_evidence: bool = False,
     revised_claims: bool = False, interval_header_chains: bool = False, recover_fiscal_year_names: bool = False,
     match_fiscal_calendar_evidence: bool = False, ground_period_absence: bool = False,
-    scoped_interval_headers: bool = False,
+    scoped_interval_headers: bool = False, match_tagged_fiscal_year_names: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     interval_header_chains = interval_header_chains or ground_period_absence or scoped_interval_headers
     digest = inventory.original_sha256
@@ -1252,6 +1298,10 @@ def interpret_periods(
                         link_names({position_reference(ref.locator["start"]): ref}, confirm_single=False)
                     for key, claim in _named_table_periods(inventory, table, linked, cik, rejected_names):
                         claims[key].append(claim)
+                if match_tagged_fiscal_year_names:
+                    for key, claim in _tagged_fiscal_year_names(inventory, linked):
+                        claims[key].append(claim)
+                if match_fiscal_calendar_evidence:
                     unnamed = {key: item for key, item in linked.items()
                                if not any(claim.kind == "fiscal_year_name" for claim in claims[key])}
                     if unnamed:

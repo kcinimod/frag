@@ -53,7 +53,7 @@ def run(
     note_discovery_cache: NoteDiscoveryCache | None = None, planner_alias: str | None = None,
     validate_primary_statement: bool = False,
     match_fiscal_calendar_evidence: bool = False, ground_period_absence: bool = False,
-    scoped_interval_headers: bool = False,
+    scoped_interval_headers: bool = False, match_tagged_fiscal_year_names: bool = False,
 ) -> Record:
     if model_money and not model_statements:
         raise ValueError("Monetary interpretation requires model-led statement selection.")
@@ -100,7 +100,8 @@ def run(
                                                 validate_primary_statement=validate_primary_statement,
                                                 match_fiscal_calendar_evidence=match_fiscal_calendar_evidence,
                                                 ground_period_absence=ground_period_absence,
-                                                scoped_interval_headers=scoped_interval_headers)
+                                                scoped_interval_headers=scoped_interval_headers,
+                                                match_tagged_fiscal_year_names=match_tagged_fiscal_year_names)
                 nomination = selection["statement_interpretation"]
             else:
                 nomination = search(inventory, REVENUE_ROW_QUESTION, ask, expanded_inventory=True)
@@ -173,6 +174,8 @@ def main() -> None:
                         help="Recover names from original issuer evidence after establishing annual intervals.")
     parser.add_argument("--match-fiscal-calendar-evidence", action="store_true",
                         help="Match original fiscal calendar evidence to established reporting intervals.")
+    parser.add_argument("--match-tagged-fiscal-year-names", action="store_true",
+                        help="Match explicit fiscal-year names in original prose to the tagged intervals.")
     parser.add_argument("--validate-primary-statement", action="store_true",
                         help="Validate the nominated primary annual statement and its physical revenue row.")
     parser.add_argument("--ground-period-absence", action="store_true",
@@ -190,6 +193,8 @@ def main() -> None:
         parser.error("--recover-fiscal-year-names requires --model-statements")
     if args.match_fiscal_calendar_evidence and not args.recover_fiscal_year_names:
         parser.error("--match-fiscal-calendar-evidence requires --recover-fiscal-year-names")
+    if args.match_tagged_fiscal_year_names and not args.recover_fiscal_year_names:
+        parser.error("--match-tagged-fiscal-year-names requires --recover-fiscal-year-names")
     if args.validate_primary_statement and not args.model_statements:
         parser.error("--validate-primary-statement requires --model-statements")
     if args.ground_period_absence and not args.model_statements:
@@ -215,6 +220,7 @@ def main() -> None:
         scoped_interval_headers = saved["inputs"].get("scoped_interval_headers", False)
         recover_fiscal_year_names = saved["inputs"].get("recover_fiscal_year_names", False)
         match_fiscal_calendar_evidence = saved["inputs"].get("match_fiscal_calendar_evidence", False)
+        match_tagged_fiscal_year_names = saved["inputs"].get("match_tagged_fiscal_year_names", False)
         validate_primary_statement = saved["inputs"].get("validate_primary_statement", False)
         ground_period_absence = saved["inputs"].get("ground_period_absence", False)
         if args.ground_period_absence and not ground_period_absence:
@@ -235,6 +241,10 @@ def main() -> None:
             raise ValueError("The retained lookup did not match fiscal calendar evidence.")
         if match_fiscal_calendar_evidence:
             identity["match_fiscal_calendar_evidence"] = True
+        if args.match_tagged_fiscal_year_names and not match_tagged_fiscal_year_names:
+            raise ValueError("The retained lookup did not match tagged fiscal-year names.")
+        if match_tagged_fiscal_year_names:
+            identity["match_tagged_fiscal_year_names"] = True
         if args.validate_primary_statement and not validate_primary_statement:
             raise ValueError("The retained lookup did not use primary statement validation.")
         if validate_primary_statement:
@@ -256,7 +266,8 @@ def main() -> None:
                     interval_header_chains=interval_header_chains, recover_fiscal_year_names=recover_fiscal_year_names,
                     validate_primary_statement=validate_primary_statement,
                     match_fiscal_calendar_evidence=match_fiscal_calendar_evidence,
-                    ground_period_absence=ground_period_absence, scoped_interval_headers=scoped_interval_headers)
+                    ground_period_absence=ground_period_absence, scoped_interval_headers=scoped_interval_headers,
+                    match_tagged_fiscal_year_names=match_tagged_fiscal_year_names)
     else:
         if args.model_statements:
             identity["expanded_original_evidence"] = True
@@ -269,6 +280,8 @@ def main() -> None:
             identity["recover_fiscal_year_names"] = True
         if args.match_fiscal_calendar_evidence:
             identity["match_fiscal_calendar_evidence"] = True
+        if args.match_tagged_fiscal_year_names:
+            identity["match_tagged_fiscal_year_names"] = True
         if args.validate_primary_statement:
             identity["validate_primary_statement"] = True
         if args.ground_period_absence:
@@ -288,7 +301,8 @@ def main() -> None:
                        validate_primary_statement=args.validate_primary_statement,
                        match_fiscal_calendar_evidence=args.match_fiscal_calendar_evidence,
                        ground_period_absence=args.ground_period_absence,
-                       scoped_interval_headers=args.scoped_interval_headers)
+                       scoped_interval_headers=args.scoped_interval_headers,
+                       match_tagged_fiscal_year_names=args.match_tagged_fiscal_year_names)
 
         cases = live_run(settings, args.output, capture)
     canonical = gzip.compress(json_bytes({"inputs": identity, "cases": cases}), mtime=0)

@@ -1,5 +1,13 @@
 # Project status
 
+## Issuer fiscal-year names for CDW and HEICO (#138)
+
+Original tagged prose established HEICO's FY2023–FY2025 names for the
+three accepted reporting intervals. CDW retains its three dated cells and
+the specific December 31 naming evidence gap. The focused comparison
+preserved all 18 #134 fiscal-year links and found zero incorrect links.
+[Focused results and PowerShell replay](../artifacts/phase06/annual-lookup-evaluation/tagged-fiscal-year-naming/README.md)
+
 ## Original annual reporting intervals (#137)
 
 With the twelve #134 statement cells fixed, the scoped evidence check

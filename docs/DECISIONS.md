@@ -1,5 +1,14 @@
 # Decision log
 
+## Match printed fiscal-year names to shared Inline XBRL contexts (#138)
+
+Accept an explicit ordered list of fiscal-year names when its tagged
+amounts have a one-to-one correspondence with the already-verified annual
+reporting contexts. Keep the original prose as the source of the names and
+retain the dated revenue cell when the linkage is missing or conflicting.
+Carry the candidate into the combined comparison.
+[Focused evidence and rejection controls](../artifacts/phase06/annual-lookup-evaluation/tagged-fiscal-year-naming/README.md)
+
 ## Bind annual intervals through scoped statement headings (#137)
 
 Use original headings that govern the selected physical column. A leading
