@@ -41,7 +41,9 @@ The synthetic CDW control explicitly assigns FY2024 to December 31, 2024.
 The lookup reopens that passage and reaches monetary review. An additional
 conflicting assignment and an assignment to December 30 both leave the
 lookup before monetary or applicable-note review. Run the original and
-synthetic controls from the repository root with sockets blocked.
+synthetic controls from the repository root with sockets blocked. The
+[synthetic control records](synthetic-controls.json.gz) retain their
+requests, replies, and reopened citations.
 
 ```powershell
 .venv/Scripts/python.exe -c "import sys; sys.path.insert(0, 'artifacts/phase06'); from revenue_extraction_fresh_replay import block_sockets; import pytest; sys.addaudithook(block_sockets); raise SystemExit(pytest.main(['-q', '-p', 'no:cacheprovider', 'tests/test_issuer_naming_review.py']))"

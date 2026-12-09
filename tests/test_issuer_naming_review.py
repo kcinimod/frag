@@ -1,5 +1,6 @@
 """Replay the AbbVie and CDW issuer naming review through annual revenue lookup."""
 
+import gzip
 import importlib
 from hashlib import sha256
 from io import BytesIO
@@ -12,10 +13,11 @@ import pytest
 
 from frag.annual_note_claims import NoteDiscoveryCache
 from frag.citations import citation_text
-from test_model_periods import evaluation_case
+from test_model_periods import EVALUATION, evaluation_case
 
 
 BASELINE = "interval-and-name-repair/captures.zip"
+CONTROL_RECORDS = EVALUATION / "abbvie-cdw-naming-review/synthetic-controls.json.gz"
 EXPECTED_CELLS = {
     "ABBV": (94, 3, (3, "56,334"), (7, "54,318"), (11, "58,054")),
     "CDW": (31, 4, (3, "20,998.7"), (7, "21,376.0"), (11, "23,748.7")),
@@ -26,6 +28,17 @@ REVIEWED_PASSAGES = {
     "CDW": ((242923, "fiscal year ended December 31, 2024"),
             (1266376, "fiscal year ended December 31."),
             (1340029, "2024 annual reporting period")),
+}
+NAMING_CONTROLS = {
+    "explicit": ("Fiscal year 2024 ended on December 31, 2024.", None),
+    "conflicting": (
+        "Fiscal year 2024 ended on December 31, 2024. Fiscal year 2025 ended on December 31, 2024.",
+        "Direct filing sources disagree on the fiscal-year name",
+    ),
+    "wrong_interval": (
+        "The fiscal year ended December 31, 2024. Fiscal year 2024 ended on December 30, 2024.",
+        "December 31 close without defining a fiscal-year name",
+    ),
 }
 
 
@@ -43,7 +56,7 @@ def test_original_fiscal_year_passages_reopen(ticker: str) -> None:
         assert wording in excerpt
 
 
-def synthetic_filing(archive: bytes, passage: str) -> bytes:
+def append_synthetic_naming_passage(archive: bytes, passage: str) -> bytes:
     """Append a labeled synthetic control while preserving original cell positions."""
     buffer = BytesIO()
     with ZipFile(BytesIO(archive)) as saved, ZipFile(buffer, "w") as variant:
@@ -67,7 +80,7 @@ def replay_review(
     runner = importlib.import_module("lookup_model_periods")
     archive, saved = evaluation_case(case_id, captures_path=BASELINE)
     if passage:
-        archive = synthetic_filing(archive, passage)
+        archive = append_synthetic_naming_passage(archive, passage)
     stages = []
 
     def reply(_: str, stage: str, request: dict[str, Any]) -> str:
@@ -117,17 +130,14 @@ def test_lookup_preserves_dated_cells_when_issuer_names_are_unavailable(
     assert not any(stage.startswith(("money-", "notes-")) for stage in stages)
 
 
-@pytest.mark.parametrize(("passage", "gap"), [
-    ("Fiscal year 2024 ended on December 31, 2024.", None),
-    ("Fiscal year 2024 ended on December 31, 2024. Fiscal year 2025 ended on December 31, 2024.",
-     "Direct filing sources disagree on the fiscal-year name"),
-    ("The fiscal year ended December 31, 2024. Fiscal year 2024 ended on December 30, 2024.",
-     "December 31 close without defining a fiscal-year name"),
-])
+@pytest.mark.parametrize("control", NAMING_CONTROLS)
 def test_lookup_requires_a_unique_name_for_the_exact_interval(
-    monkeypatch: pytest.MonkeyPatch, passage: str, gap: str | None,
+    monkeypatch: pytest.MonkeyPatch, control: str,
 ) -> None:
+    passage, gap = NAMING_CONTROLS[control]
     result, _, stages = replay_review(monkeypatch, "CDW-2024", passage)
+    saved = json.loads(gzip.decompress(CONTROL_RECORDS.read_bytes()))
+    assert result == saved[control]
     answer = result["lookup"]["answer"]
     current = result["period_interpretation"]["dated_observations"][0]
     assert current["raw_amount"] == "20,998.7"
