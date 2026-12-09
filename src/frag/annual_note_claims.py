@@ -29,6 +29,9 @@ REVENUE_CONCEPTS = CONTRACT_REVENUE_CONCEPTS | {"us-gaap:revenues"}
 NOTE_NUMBER = re.compile(r"\bnotes?\s+(\d+)\b", re.I)
 NOTE_HEADING = re.compile(r"^(?:note\s+)?(\d+)\s*[.:–—-]\s*[a-z]", re.I)
 REVENUE_LABEL = re.compile(r"\b(?:revenue|(?:net )?sales)\b", re.I)
+REVENUE_SECTION = re.compile(r"^(?:net )?(?:revenues?|sales)\s*:?$", re.I)
+REVENUE_TOTAL_LABEL = re.compile(r"^total (?:net )?(?:revenues?|sales)$", re.I)
+PRODUCT_OR_SERVICE_AXIS = "srt:productorserviceaxis"
 POLICY_TEXT = re.compile(
     r"basis of presentation|principles of consolidation|consolidated financial statements include the accounts"
     r"|revenues? recognition|revenues? (?:is|are) recognized|performance obligations? (?:are|is)"
@@ -462,6 +465,91 @@ def _reconciles_components(inventory: "FilingInventory", fact: Record, candidate
     return bool(components and sum(components.values()) == Decimal(fact["normalized_amount"]))
 
 
+def _product_service_amounts(
+    inventory: "FilingInventory", fact: Record, labels: dict[int, GridCell], amounts: list[GridCell],
+) -> dict[str, Decimal]:
+    """Verify distinct product or service members at the statement's printed scale."""
+    breakdown: dict[str, Decimal] = {}
+    members: set[str] = set()
+    for cell in amounts:
+        label = labels[cell.row].cell.text.casefold() if cell.row in labels else ""
+        try:
+            amount = _checked_tagged_amount(inventory, fact, cell, dimensioned=True)
+        except ValueError:
+            return {}
+        tag = cell.cell.inline_facts[0]
+        dimensions = inventory.document.contexts[tag.attrs.get("contextref") or ""][0].dimensions
+        if (not label or label in breakdown or len(dimensions) != 1
+                or 10 ** int(tag.attrs.get("scale") or "0") != fact["scale"]):
+            return {}
+        axis, member = dimensions[0]
+        if (not axis or axis.casefold() != PRODUCT_OR_SERVICE_AXIS
+                or member is None or not member.text or member.text in members):
+            return {}
+        members.add(member.text)
+        breakdown[label] = Decimal(amount)
+    return breakdown
+
+
+def _statement_reconciliation(
+    inventory: "FilingInventory", fact: Record, partial: NoteCandidate,
+) -> NoteCandidate | None:
+    """Link a separately supported partial note to a complete statement subtotal."""
+    if partial.period_header is None or not REVENUE_TOTAL_LABEL.fullmatch(fact["metric_label"]):
+        return None
+    locators = fact["locators"]
+    table = next(item for item in inventory.document.visible_tables if item.number == locators["value"]["table"])
+    try:
+        rows = table_grid(table)
+    except UnsupportedLayout:
+        return None
+    positioned = {position_reference(cell.cell.locator()): cell for row in rows for cell in row.cells}
+    references = [position_reference(locators[key]) for key in ("year_header", "value")]
+    header, total = (positioned.get(ref) for ref in references)
+    if (header is None or total is None or not set(total.columns) <= set(header.columns)
+            or {end.isoformat() for end in _dates(header.cell.text)} != {fact["reporting_period"]["end"]}):
+        return None
+    body = [row.cells for row in rows[header.row:total.row - 1] if any(cell.cell.text for cell in row.cells)]
+    if not body:
+        return None
+    section, *components = body
+    section_labels = [cell for cell in section if cell.cell.text]
+    if (len(section_labels) != 1 or section_labels[0].columns.start != 1
+            or not REVENUE_SECTION.fullmatch(section_labels[0].cell.text)):
+        return None
+    labels, amounts = {}, []
+    for row in components:
+        row_labels = [cell for cell in row if cell.columns.start == 1 and cell.cell.text]
+        row_amounts = [cell for cell in row if set(cell.columns) <= set(header.columns)
+                       and _normalize(cell.cell.text, 1) is not None]
+        if len(row_labels) != 1 or len(row_amounts) != 1:
+            return None
+        labels[row_labels[0].row] = row_labels[0]
+        amounts.append(row_amounts[0])
+    breakdown = _product_service_amounts(inventory, fact, labels, amounts)
+    if len(breakdown) < 2 or sum(breakdown.values()) != Decimal(fact["normalized_amount"]):
+        return None
+    note_header = partial.sources[partial.period_header].cell
+    if note_header is None:
+        return None
+    note_cells = [source.cell for source in partial.sources.values() if source.cell and source.cell.row > note_header.row]
+    note_amounts = _product_service_amounts(
+        inventory, fact, {cell.row: cell for cell in note_cells if cell.columns.start == 1},
+        [cell for cell in note_cells if cell.cell.inline_facts],
+    )
+    shared = breakdown.keys() & note_amounts.keys()
+    if not shared or any(breakdown[label] != note_amounts[label] for label in shared):
+        return None
+    cells = [header, *section_labels, *labels.values(), *amounts, total]
+    sources = {
+        position_reference(cell.cell.locator()): NoteSource(
+            cell.cell.text, cell.locator(table, original_position=True) | _cell_span(cell.cell), cell, from_statement=True,
+        )
+        for cell in cells
+    }
+    return NoteCandidate("revenue_breakdown", sources, total=references[1], period_header=references[0])
+
+
 def _targeted_review(
     inventory: "FilingInventory", calls: ClaimCalls, fact: Record, discovery: NoteDiscovery,
 ) -> tuple[list[Record], list[str], bool]:
@@ -474,6 +562,7 @@ def _targeted_review(
     observation = _review_observation(fact)
     decisions, gaps = [], []
     reconciled = False
+    partial_breakdowns = []
     for number, batch in enumerate(_candidate_batches(candidates), 1):
         stage = f'notes-review-{fact["reporting_period"]["fiscal_year"]}-{number}'
         topic = next(iter(batch.values())).topic
@@ -524,12 +613,27 @@ def _targeted_review(
                 gaps.append(reason)
             if candidate.topic == "revenue_breakdown" and status == "supported":
                 reconciled = reconciled or _reconciles_components(inventory, fact, candidate)
+                if candidate.total is None:
+                    partial_breakdowns.append(candidate)
             decisions.append({"topic": candidate.topic, "status": status, "reason": reason,
                               "sources": list(candidate.sources), "total": candidate.total,
                               "period_header": candidate.period_header, "observation": observation,
                               "locators": [source.locator for source in candidate.sources.values()]})
         if reviewed != batch.keys():
             gaps.append("The model left nominated original disclosures without an applicability decision.")
+    if not reconciled:
+        for partial in partial_breakdowns:
+            statement = _statement_reconciliation(inventory, fact, partial)
+            if statement is None:
+                continue
+            decisions.append({
+                "topic": statement.topic, "status": "supported", "scope": "statement_reconciliation",
+                "reason": "The original statement components reconcile exactly and a separate partial note corroborates them.",
+                "sources": list(statement.sources), "total": statement.total, "period_header": statement.period_header,
+                "observation": observation, "locators": [source.locator for source in statement.sources.values()],
+            })
+            reconciled = True
+            break
     return decisions, gaps, reconciled
 
 
@@ -896,7 +1000,8 @@ def interpret_notes(
                 continue
             for key, locator in zip(decision["sources"], decision["locators"], strict=True):
                 notes[key] = {"id": f'disclosure-{key.replace(":", "-")}', "number": None,
-                              "title": decision["topic"].replace("_", " ").capitalize(), "locator": locator,
+                              "title": ("Statement revenue reconciliation" if decision.get("scope") == "statement_reconciliation"
+                                        else decision["topic"].replace("_", " ").capitalize()), "locator": locator,
                               **({"original_element": True} if "start" not in locator else {})}
         updated = fact | {
             "status": "provisional" if requirements else "verified",
