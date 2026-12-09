@@ -230,7 +230,7 @@ def score(output, retained=None, *, revisions=REVISIONS):
     })
     if retained is not None:
         require(canonical.read_bytes() == (retained / canonical.name).read_bytes(), "The replayed score differs.")
-        print("All 80 case records and the score match byte for byte with sockets blocked.", flush=True)
+        print("The score matches byte for byte with sockets blocked.", flush=True)
     elif all((output / arm / "startup.json").is_file() for arm in revisions):
         timings = {}
         for arm in revisions:

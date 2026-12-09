@@ -24,7 +24,7 @@ BASELINE_SHA = "760d78007e6db0aa7955207f75ac88bdd343e605822dde6344dd532efdb870c3
 PLANNER_ALIAS = "frag-qwen25-15b-q4km"
 
 
-def candidate_lookup(source, original, question, ask, discovery, planner_alias):
+def candidate_lookup(source, original, question, ask, discovery, planner_alias, **period_options):
     from expanded_extraction_holdout import json_bytes
     from lookup_model_periods import run
 
@@ -36,11 +36,11 @@ def candidate_lookup(source, original, question, ask, discovery, planner_alias):
         buffer.getvalue(), ask, model_statements=True, model_money=True, model_notes=True,
         include_selection_evidence=True, interval_header_chains=True, recover_fiscal_year_names=True,
         note_discovery_cache=discovery, planner_alias=planner_alias, validate_primary_statement=True,
-        match_fiscal_calendar_evidence=True, ground_period_absence=True,
+        match_fiscal_calendar_evidence=True, ground_period_absence=True, **period_options,
     )[question["case_id"]]
 
 
-def candidate_worker(inputs, output, retained):
+def candidate_worker(inputs, output, retained, *, lookup=candidate_lookup):
     sys.path.remove(str(DRIVER.parent))
     import compare_targeted_notes
     import lookup_model_periods
@@ -56,7 +56,7 @@ def candidate_worker(inputs, output, retained):
     if retained is not None:
         sys.addaudithook(block_sockets)
     # Use the pinned capture protocol with the combined lookup options.
-    compare_targeted_notes.lookup = candidate_lookup
+    compare_targeted_notes.lookup = lookup
     selector = LocalSelector(18210, ALIAS) if retained is None else None
     with ZipFile(inputs) as runner:
         for source, original, questions in file_inputs(runner):
@@ -68,12 +68,12 @@ def candidate_worker(inputs, output, retained):
                 )
 
 
-def run_worker(arm, output, retained):
+def run_worker(arm, output, retained, *, revisions=REVISIONS, driver=DRIVER):
     from whole_filing_measurement import git
 
     snapshot = output / "snapshots" / arm
     paths = ("src", "scripts", "artifacts/phase06")
-    with ZipFile(BytesIO(git("archive", "--format=zip", REVISIONS[arm], *paths))) as archive:
+    with ZipFile(BytesIO(git("archive", "--format=zip", revisions[arm], *paths))) as archive:
         archive.extractall(snapshot)
     env = os.environ | {
         "PYTHONPATH": os.pathsep.join(str(snapshot / part) for part in paths),
@@ -84,7 +84,7 @@ def run_worker(arm, output, retained):
         command = [str(DRIVER.with_name("compare_fiscal_period_cohort.py")), str(output / arm),
                    "--worker", "candidate"]
     else:
-        command = [str(DRIVER), str(output / arm), "--worker"]
+        command = [str(driver), str(output / arm), "--worker"]
     command.extend(["--inputs", str(inputs)])
     if retained is not None:
         command.extend(["--replay", str(retained)])

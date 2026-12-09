@@ -1,5 +1,14 @@
 # Project status
 
+## Combined annual revenue evidence recovery (#140)
+
+The 40 opened lookups added five supported numeric answers and reopened
+all 427 emitted citations. The candidate missed the evidence gates.
+Becton Dickinson lost three verified intervals and fiscal-year links.
+Jacobs misnamed one interval in three case records. All 40 candidate
+records, the frozen score, and the comparison replayed byte for byte.
+[Comparison and PowerShell replay](../artifacts/phase06/annual-lookup-evaluation/post-134-evidence-recovery/README.md)
+
 ## AbbVie and CDW FY2021 absence recheck (#139)
 
 The focused normal lookup recovered all three AbbVie intervals and retained
