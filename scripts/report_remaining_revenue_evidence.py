@@ -51,7 +51,7 @@ def frozen_evidence(score):
     return evidence
 
 
-def followup_report(output, before, after, *, records, order):
+def followup_report(output, before, after, *, records, order, expected_gaps=32):
     from annual_lookup_measurement import require
 
     dispositions = {}
@@ -71,7 +71,8 @@ def followup_report(output, before, after, *, records, order):
             "baseline": old,
             "candidate": new,
         }
-    require(len(dispositions) == 32, "The passing #141 repeat must contribute exactly 32 evidence-gap cases.")
+    require(len(dispositions) == expected_gaps,
+            f"The passing baseline must contribute exactly {expected_gaps} evidence-gap cases.")
     return {
         "dispositions": dispositions,
         "frozen_evidence_gains": {key: case["gains"] for key, case in dispositions.items() if case["gains"]},

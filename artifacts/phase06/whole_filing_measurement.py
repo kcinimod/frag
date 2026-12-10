@@ -77,12 +77,12 @@ class BaselineRequestFailed(ValueError):
 
 
 @contextmanager
-def local_server(directory: Path, settings: dict, alias: str):
+def local_server(directory: Path, settings: dict, alias: str, *, runtime_root: Path = ROOT):
     from extraction_pilot_model import local_sockets
     from revenue_selection_model import LocalSelector
 
-    runtime = ROOT / "build/llama-b6500-vulkan/llama-server.exe"
-    weights = ROOT / ".frag-model/challengers" / settings["weights"]["filename"]
+    runtime = runtime_root / "build/llama-b6500-vulkan/llama-server.exe"
+    weights = runtime_root / ".frag-model/challengers" / settings["weights"]["filename"]
     port = 18210
     command = [
         str(runtime), "--offline", "--host", "127.0.0.1", "--port", str(port), "--alias", alias,

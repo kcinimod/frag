@@ -1,8 +1,9 @@
-"""Capture and replay the opened annual revenue comparisons for #140, #141, and #152."""
+"""Capture and replay the opened annual revenue comparisons through #161."""
 
 import argparse
 from contextlib import nullcontext
 from functools import partial
+from hashlib import sha256
 from pathlib import Path
 import sys
 from zipfile import ZipFile
@@ -19,9 +20,14 @@ REVISIONS = {
 BASELINE_SHA = "5c8461d1c104b5881cb6e425b69daccc5ddcef76d9dc69a437a6fbb345bec144"
 ISSUE_140_CAPTURE_SHA256 = "091d90cafaab3e18c466640cdbc9606559a671ea1b46d4003eba94d71d31ff82"
 ISSUE_141_CAPTURE_SHA256 = "7fa433a6ad32ddcc5ee588f00cf3657a4c772553069bfa239700384780a6138e"
+ISSUE_152_CAPTURE_SHA256 = "f5cf78b9ff51b05d88c248ed2817ab4fd8217da5ee64518134377bfba4d39ca1"
 FOLLOWUP_REVISIONS = {
     "baseline": "781ae0b658eb0ce683a1322c42f4916b9db7b82b",
     "candidate": "245b138506f66b16c311bba1d28d1a0083cda235",
+}
+POST_152_REVISIONS = {
+    "baseline": FOLLOWUP_REVISIONS["candidate"],
+    "candidate": "4528dec8fc7eeffe8d4a9b31729225e31c44a676",
 }
 
 
@@ -38,21 +44,22 @@ def unpack_history(history, destination, score_path, digest):
         score_path.write_bytes(archive.read("score.json.gz"))
 
 
-def compare(output, retained, repair_revision=None, *, remaining_evidence=False):
+def compare(output, retained, repair_revision=None, *, remaining_evidence=False,
+            post_152_followup=False, runtime_root=ROOT):
     sys.path.insert(0, str(PHASE))
     from annual_lookup_measurement import ALIAS, PUBLIC, frozen_config, require
     from live_revenue_lookup import SETTINGS_PATH, SETTINGS_SHA
     from revenue_extraction_fresh_replay import block_sockets
     from revenue_selection_acceptance import runtime_hashes
-    from whole_filing_measurement import check_hash, local_server, read_record
+    from whole_filing_measurement import check_hash, file_inputs, local_server, read_record
 
     _, hashes = frozen_config(FREEZE_REVISION)
     check_hash(SETTINGS_PATH, SETTINGS_SHA)
     settings = read_record(SETTINGS_PATH)["settings"]
     if retained is None:
         weights = settings["weights"]
-        check_hash(ROOT / ".frag-model/challengers" / weights["filename"], weights["sha256"])
-        runtime = ROOT / "build/llama-b6500-vulkan/llama-server.exe"
+        check_hash(runtime_root / ".frag-model/challengers" / weights["filename"], weights["sha256"])
+        runtime = runtime_root / "build/llama-b6500-vulkan/llama-server.exe"
         require(runtime_hashes(runtime) == settings["runtime_file_sha256"], "Local runtime differs from #134.")
     else:
         sys.addaudithook(block_sockets)
@@ -65,7 +72,15 @@ def compare(output, retained, repair_revision=None, *, remaining_evidence=False)
             target.write_bytes(custody.read(name))
             check_hash(target, digest)
     revisions = REVISIONS
-    if remaining_evidence:
+    if post_152_followup:
+        with ZipFile(output / "custody/runner/inputs.zip") as runner:
+            for source, original, _ in file_inputs(runner):
+                require(sha256(original).hexdigest() == source["file_sha256"]["original.htm"],
+                        f"Original filing differs from the runner manifest: {source['accession']}.")
+        revisions = POST_152_REVISIONS
+        unpack_history(PUBLIC / "remaining-evidence/captures.zip", output / "baseline",
+                       output / "baseline-score.json.gz", ISSUE_152_CAPTURE_SHA256)
+    elif remaining_evidence:
         revisions = FOLLOWUP_REVISIONS
         unpack_history(PUBLIC / "interval-and-name-repair/captures.zip", output / "baseline",
                        output / "baseline-score.json.gz", ISSUE_141_CAPTURE_SHA256)
@@ -81,16 +96,17 @@ def compare(output, retained, repair_revision=None, *, remaining_evidence=False)
 
     candidate = output / "candidate"
     candidate.mkdir()
-    server = local_server(candidate, settings, ALIAS) if retained is None else nullcontext()
+    server = local_server(candidate, settings, ALIAS, runtime_root=runtime_root) if retained is None else nullcontext()
     with server:
         run_worker("candidate", output, retained / "candidate" if retained else None,
-                   revisions=revisions, driver=DRIVER, source_only=remaining_evidence)
+                   revisions=revisions, driver=DRIVER, source_only=remaining_evidence or post_152_followup)
     # This scorer also checks the retained score byte for byte on replay.
     score(output, retained, revisions=revisions)
-    report(output, retained or output, repair=repair_revision is not None, remaining_evidence=remaining_evidence)
+    report(output, retained or output, repair=repair_revision is not None, remaining_evidence=remaining_evidence,
+           post_152_followup=post_152_followup)
 
 
-def report(output, timing_source, *, repair=False, remaining_evidence=False):
+def report(output, timing_source, *, repair=False, remaining_evidence=False, post_152_followup=False):
     from annual_lookup_measurement import ALIAS, require
     from whole_filing_measurement import file_inputs, read_json, read_record, save
 
@@ -98,6 +114,16 @@ def report(output, timing_source, *, repair=False, remaining_evidence=False):
     before, after = (summary["cases"][arm] for arm in REVISIONS)
     historical = read_record(output / "baseline-score.json.gz")
     require(before == historical["cases"]["candidate"], "Frozen scoring changed the historical baseline cases.")
+    if post_152_followup:
+        baseline_totals = summary["totals"]["baseline"]
+        require(baseline_totals["reviewed_cells"] == {
+            "total": 36, "exact_cells": 36, "exact_intervals": 36, "exact_fiscal_years": 24,
+        }, "The retained #152 statement or year evidence differs.")
+        require(baseline_totals["outcomes"] == {
+            "supported_answer": 11, "grounded_abstention": 2, "evidence_gap": 27,
+        }, "The retained #152 outcomes differ.")
+        require(sum(sum(case["required_disclosure_citations"].values()) for case in before.values()) == 62,
+                "The retained #152 credited disclosure groups differ.")
     earlier = None
     if repair:
         earlier = read_record(output / "issue-134-score.json.gz")["cases"]["candidate"]
@@ -128,7 +154,8 @@ def report(output, timing_source, *, repair=False, remaining_evidence=False):
             lost_notes[key] = lost
 
     def evidence_keys(records, predicate):
-        return {(key if repair or remaining_evidence else case["accession"], row["expected_fiscal_year"])
+        return {(key if repair or remaining_evidence or post_152_followup else case["accession"],
+                 row["expected_fiscal_year"])
                 for key, case in records.items() for row in case["observations"] if predicate(row)}
 
     evidence_checks = {
@@ -146,7 +173,7 @@ def report(output, timing_source, *, repair=False, remaining_evidence=False):
     candidate_totals = summary["totals"]["candidate"]
     abstention_controls = (
         [key for key, old in before.items() if old["outcome"] == "grounded_abstention"]
-        if remaining_evidence else ("SFM-2021", "AVT-2022")
+        if remaining_evidence or post_152_followup else ("SFM-2021", "AVT-2022")
     )
     gates = {
         "preserved_cells_intervals_and_names": not any(losses.values()),
@@ -159,7 +186,7 @@ def report(output, timing_source, *, repair=False, remaining_evidence=False):
         "all_citations_reopened": all(case["citations"] == case["reopened_citations"] for case in after.values()),
     }
     comparison = {}
-    if repair or remaining_evidence:
+    if repair or remaining_evidence or post_152_followup:
         gates["preserved_supported_numeric_answers"] = all(
             after[key]["outcome"] == "supported_answer" for key, old in before.items()
             if old["outcome"] == "supported_answer"
@@ -172,10 +199,22 @@ def report(output, timing_source, *, repair=False, remaining_evidence=False):
             key: {"issue-134": earlier[key], "issue-140": before[key], "candidate": after[key]}
             for key in after
         }
-    if remaining_evidence:
+    if remaining_evidence or post_152_followup:
         from report_remaining_revenue_evidence import followup_report
 
-        comparison = followup_report(output, before, after, records=read_record, order=order)
+        comparison = followup_report(output, before, after, records=read_record, order=order,
+                                     expected_gaps=27 if post_152_followup else 32)
+    if post_152_followup:
+        from report_post_152_evidence import corroborate_gains
+        from report_remaining_revenue_evidence import frozen_evidence
+
+        per_case_losses = {key: sorted(frozen_evidence(old) - frozen_evidence(after[key]))
+                           for key, old in before.items()}
+        comparison["per_case_frozen_losses"] = {key: losses for key, losses in per_case_losses.items() if losses}
+        gates["preserved_per_case_frozen_evidence"] = not comparison["per_case_frozen_losses"]
+        corroborated = corroborate_gains(output / "custody/runner/inputs.zip", comparison["dispositions"])
+        comparison["independently_corroborated_gains"] = corroborated
+        gates["independently_corroborated_gain"] = bool(corroborated)
     path = output / "comparison.json"
     save(path, {
         "timings": metrics, "changes": {key: row for key, row in changes.items() if row},
@@ -195,6 +234,9 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--repair-revision", help="Pinned #141 candidate commit to compare against #134 and #140.")
     mode.add_argument("--remaining-evidence", action="store_true", help="Compare the pinned #152 candidate against #141.")
+    mode.add_argument("--post-152-followup", action="store_true", help="Compare the pinned #161 candidate against #152.")
+    parser.add_argument("--runtime-root", type=Path, default=ROOT,
+                        help="Checkout with the pinned local model and runtime files.")
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--inputs", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -203,7 +245,8 @@ def main():
         candidate_worker(args.inputs, args.output, args.replay, lookup=lookup)
     else:
         compare(args.output.resolve(), args.replay.resolve() if args.replay else None,
-                args.repair_revision, remaining_evidence=args.remaining_evidence)
+                args.repair_revision, remaining_evidence=args.remaining_evidence,
+                post_152_followup=args.post_152_followup, runtime_root=args.runtime_root.resolve())
 
 
 if __name__ == "__main__":
