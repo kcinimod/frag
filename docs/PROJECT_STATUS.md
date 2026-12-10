@@ -1,5 +1,21 @@
 # Project status
 
+## Combined annual revenue follow-up (#161)
+
+The approved 40-question comparison passes the evidence gate on the same
+opened cohort as #152. It preserves all 36 exact cells and intervals,
+24 issuer fiscal-year links, 11 supported numeric answers and two grounded
+abstentions. Six new supported numeric answers cover Becton Dickinson
+FY2023, HEICO FY2023–FY2025 and Wingstop FY2022–FY2023. Credited disclosure
+groups rise from 62 to 79. All 944 emitted citations reopen and the frozen
+error categories remain at zero. The 27 starting gaps have individual
+dispositions, including the 21 lookups that still withhold an answer.
+All 40 case records, the frozen score and the comparison reproduce byte
+for byte with sockets blocked from the retained capture. The candidate took
+468.80 s of lookup time, with a 6.81 s median, 38.36 s inclusive p95, and
+6.72 s separate startup. These measurements describe the recorded session.
+[Results, costs and PowerShell replay](../artifacts/phase06/annual-lookup-evaluation/post-152-followup/README.md)
+
 ## Original 10-K evidence audit (#162)
 
 The original filing audit accounts for all 27 frozen #152 evidence gaps.
@@ -10,8 +26,11 @@ USD 56,197 million and USD 20,820.8 million, respectively. The 2026 Becton
 Dickinson report supports FY2025 continuing-operations revenue of
 USD 18,544 million and documents the USD 3,296 million discontinued-operations
 bridge to the original USD 21,840 million presentation. The retained later
-filing reopens both reconciliations offline. The audit lists the unavailable
-alternate raw Inline XBRL checks and remaining original evidence requirements.
+filing and the existing runner custody archive reproduce both reported bases
+offline. The original filing's cross-table segment aggregate and tagged
+corporate zero also tie to its statement total. The existing lookup still
+requires an eligible single-table component breakdown. The audit records
+the unavailable alternate raw Inline XBRL checks and original requirements.
 [Evidence ledger and PowerShell verification](../artifacts/phase06/annual-lookup-evaluation/original-10k-audit/README.md)
 
 ## Focused annual revenue evidence after #152 (#154 through #160)
