@@ -50,12 +50,12 @@ def replay_wingstop(
                       else saved["search"])
             return str(runner.replay_case(saved, stage, ledger["calls"][stage]["request"]))
         retained = str(runner.replay_case(saved, stage, request))
-        if stage == f"notes-review-{year}-4" and (year != 2024 or control == "no_corroboration"):
+        if stage == f"notes-review-{year}-4" and (year != 2024 or control == "conflicting_review"):
             # Authored follow-up reply. The original disclosure explicitly describes
             # a partial breakdown, which the retained reply treated as inapplicable.
             claims = json.loads(retained)["claims"]
-            if control == "no_corroboration":
-                claims[0].update(status="inapplicable", reason="No applicable independent note was established.")
+            if control == "conflicting_review":
+                claims[0].update(status="conflicting", reason="The note contradicts the annual statement.")
             else:
                 claims[0].update(status="supported", reason="The note discloses a subset of annual revenue.")
             return json.dumps({"claims": claims})
@@ -123,8 +123,9 @@ def test_wingstop_lookup_withholds_when_statement_breakdown_does_not_reconcile(
     assert case == json.loads(gzip.decompress(REPLAY_RECORDS.read_bytes()))[control]
 
 
-def test_wingstop_statement_alone_cannot_establish_the_disclosure(monkeypatch: pytest.MonkeyPatch) -> None:
-    case, _, _ = replay_wingstop(monkeypatch, 2024, "no_corroboration")
+def test_wingstop_lookup_withholds_after_a_conflicting_note_review(monkeypatch: pytest.MonkeyPatch) -> None:
+    case, _, _ = replay_wingstop(monkeypatch, 2024, "conflicting_review")
     assert case["lookup"]["answer"]["reason"] == "unverified"
-    assert "Provide original revenue breakdown evidence" in case["lookup"]["answer"]["message"]
-    assert case == json.loads(gzip.decompress(REPLAY_RECORDS.read_bytes()))["no_corroboration"]
+    assert "The note contradicts the annual statement." in case["lookup"]["answer"]["message"]
+    assert all(citation["title"] != "Statement revenue reconciliation"
+               for citation in case["lookup"]["answer"]["citations"])

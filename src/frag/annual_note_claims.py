@@ -494,11 +494,15 @@ def _product_service_amounts(
 def _statement_reconciliation(
     inventory: "FilingInventory", fact: Record, partial: NoteCandidate,
 ) -> NoteCandidate | None:
-    """Link a separately supported partial note to a complete statement subtotal."""
+    """Verify a complete statement subtotal against an independent partial note."""
     if partial.period_header is None or not REVENUE_TOTAL_LABEL.fullmatch(fact["metric_label"]):
         return None
     locators = fact["locators"]
-    table = next(item for item in inventory.document.visible_tables if item.number == locators["value"]["table"])
+    table_number = locators["value"]["table"]
+    note_header = partial.sources[partial.period_header]
+    if note_header.cell is None or note_header.locator["table"] == table_number:
+        return None
+    table = next(item for item in inventory.document.visible_tables if item.number == table_number)
     try:
         rows = table_grid(table)
     except UnsupportedLayout:
@@ -529,10 +533,8 @@ def _statement_reconciliation(
     breakdown = _product_service_amounts(inventory, fact, labels, amounts)
     if len(breakdown) < 2 or sum(breakdown.values()) != Decimal(fact["normalized_amount"]):
         return None
-    note_header = partial.sources[partial.period_header].cell
-    if note_header is None:
-        return None
-    note_cells = [source.cell for source in partial.sources.values() if source.cell and source.cell.row > note_header.row]
+    note_cells = [source.cell for source in partial.sources.values()
+                  if source.cell and source.cell.row > note_header.cell.row]
     note_amounts = _product_service_amounts(
         inventory, fact, {cell.row: cell for cell in note_cells if cell.columns.start == 1},
         [cell for cell in note_cells if cell.cell.inline_facts],
@@ -562,7 +564,7 @@ def _targeted_review(
     observation = _review_observation(fact)
     decisions, gaps = [], []
     reconciled = False
-    partial_breakdowns = []
+    partial_breakdowns: list[tuple[NoteCandidate, Record]] = []
     for number, batch in enumerate(_candidate_batches(candidates), 1):
         stage = f'notes-review-{fact["reporting_period"]["fiscal_year"]}-{number}'
         topic = next(iter(batch.values())).topic
@@ -615,19 +617,26 @@ def _targeted_review(
                 gaps.append(reason)
             if candidate.topic == "revenue_breakdown" and status == "supported":
                 reconciled = reconciled or _reconciles_components(inventory, fact, candidate)
-                if candidate.total is None:
-                    partial_breakdowns.append(candidate)
-            decisions.append({"topic": candidate.topic, "status": status, "reason": reason,
-                              "sources": list(candidate.sources), "total": candidate.total,
-                              "period_header": candidate.period_header, "observation": observation,
-                              "locators": [source.locator for source in candidate.sources.values()]})
+            decision = {"topic": candidate.topic, "status": status, "reason": reason,
+                        "sources": list(candidate.sources), "total": candidate.total,
+                        "period_header": candidate.period_header, "observation": observation,
+                        "locators": [source.locator for source in candidate.sources.values()]}
+            decisions.append(decision)
+            if (candidate.topic == "revenue_breakdown" and candidate.total is None
+                    and status in {"supported", "inapplicable"}):
+                partial_breakdowns.append((candidate, decision))
         if reviewed != batch.keys():
             gaps.append("The model left nominated original disclosures without an applicability decision.")
     if not reconciled:
-        for partial in partial_breakdowns:
+        for partial, decision in partial_breakdowns:
             statement = _statement_reconciliation(inventory, fact, partial)
             if statement is None:
                 continue
+            if decision["status"] == "inapplicable":
+                decision.update(
+                    status="supported",
+                    reason="The original note corroborates a tagged statement component in the selected interval.",
+                )
             decisions.append({
                 "topic": statement.topic, "status": "supported", "scope": "statement_reconciliation",
                 "reason": "The original statement components reconcile exactly and a separate partial note corroborates them.",
