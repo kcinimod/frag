@@ -18,6 +18,20 @@ FOCUSED_REVIEW = {
     "HEI-2025": (160, (845939, 1257484, 1297754, 1316295, 1335278, 1367951)),
 }
 
+BDX_TIMING_CITATIONS = {
+    1604126: ("Revenue recognition", ("customer obtains control", "acceptance")),
+    1607567: ("Revenue qualification", ("recorded in the same period", "rebates, sales discounts and sales returns")),
+    1615791: ("Future obligations outside the reporting period",
+              ("unsatisfied performance obligations", "september 30, 2025")),
+}
+
+
+def confirms_bdx_deduction_timing(citations, original_passages):
+    titles = {start["character"]: citation["title"] for citation in citations
+              if (start := citation.get("locator", {}).get("start")) and start["line"] == 8}
+    return all(titles.get(position) == title and all(fragment in original_passages[position] for fragment in phrases)
+               for position, (title, phrases) in BDX_TIMING_CITATIONS.items())
+
 
 def corroborate_gains(runner_path, dispositions):
     from live_revenue_lookup import reopen_citation
@@ -51,9 +65,15 @@ def corroborate_gains(runner_path, dispositions):
                     if not isinstance(excerpt, str):
                         break
                     citations.append({"locator": locator, "excerpt": excerpt})
-                if len(citations) == len(positions):
-                    corroborated[key] = {
-                        "focused_review_issue": ticket, "accession": source["accession"], "sha256": digest,
-                        "gain": "supported_answer", "citations": citations,
-                    }
+                if len(citations) != len(positions):
+                    continue
+                original_passages = {item["locator"]["character"]: item["excerpt"].casefold() for item in citations}
+                if key == "BDX-2023" and not confirms_bdx_deduction_timing(
+                    candidate["original_citations"], original_passages,
+                ):
+                    continue
+                corroborated[key] = {
+                    "focused_review_issue": ticket, "accession": source["accession"], "sha256": digest,
+                    "gain": "supported_answer", "citations": citations,
+                }
     return corroborated
