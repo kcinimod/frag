@@ -12,6 +12,41 @@ All 40 candidate records, the frozen score, and the comparison reproduced
 byte for byte with sockets blocked.
 [Results, original evidence, and PowerShell replay](../artifacts/phase06/annual-lookup-evaluation/remaining-evidence/README.md)
 
+## Focused annual revenue evidence follow-up (#142)
+
+The ticket replays use the preserved #141 filings and original questions.
+These focused checks precede the combined cohort evaluation in #152.
+
+| Issue | Focused result |
+| --- | --- |
+| [#144](https://github.com/kcinimod/frag/issues/144) | All six Align and Xylem cells and intervals reopen. The exact issuer fiscal-year names remain unresolved. [Naming evidence and replay](../artifacts/phase06/annual-lookup-evaluation/align-xylem-naming-review/README.md) |
+| [#145](https://github.com/kcinimod/frag/issues/145) | Three Jacobs fiscal-year links reopen from original issuer comparisons. All three cases reach applicable-note review. [Naming evidence and replay](../artifacts/phase06/annual-lookup-evaluation/jacobs-issuer-naming-review/README.md) |
+| [#146](https://github.com/kcinimod/frag/issues/146) | AbbVie and CDW FY2021 still require complete named statement inventories. The Avnet and Sprouts grounded abstentions reproduce. [Inventory evidence and replay](../artifacts/phase06/annual-lookup-evaluation/named-inventory-recheck/README.md) |
+| [#147](https://github.com/kcinimod/frag/issues/147) | All three HEICO lookups verify USD and scale against the original statement and Inline XBRL, then reach applicable-note review. [Monetary evidence and replay](../artifacts/phase06/annual-lookup-evaluation/heico-monetary-review/README.md) |
+| [#148](https://github.com/kcinimod/frag/issues/148) | All three Wingstop lookups verify exact Product or Service breakdowns. Table 121 provides partial corroboration for the Table 55 values. [Components and replay](../artifacts/phase06/annual-lookup-evaluation/wingstop-revenue-reconciliation/README.md) |
+| [#149](https://github.com/kcinimod/frag/issues/149) | Avnet segment and geographic breakdowns reconcile at USD 0.1 million. Each lookup retains the gap at the original statement's precision. [Precision review and replay](../artifacts/phase06/annual-lookup-evaluation/avnet-revenue-breakdown-review/README.md) |
+| [#150](https://github.com/kcinimod/frag/issues/150) | Becton Dickinson FY2024 verifies USD 20.178 billion with retained replies. FY2023 still needs a supported decision on deductions and obligations. FY2025 still needs an exact component reconciliation. [Qualification evidence and replay](../artifacts/phase06/annual-lookup-evaluation/becton-dickinson-qualification-review/README.md) |
+| [#151](https://github.com/kcinimod/frag/issues/151) | Retained replies now verify CAVA FY2024 and Deckers FY2023 and FY2024. An applicable consolidated revenue conflict still withholds the amount. [Qualification evidence and replay](../artifacts/phase06/annual-lookup-evaluation/cava-deckers-qualification/README.md) |
+
+All 62 focused socket-blocked checks passed. Type checking covered 95
+source files. The full suite ran in the isolated integration worktree.
+
+```powershell
+.venv/Scripts/python.exe -m mypy --cache-dir build/mypy
+.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider --tb=short -ra --basetemp build/combined-suite
+```
+
+The full suite recorded 800 passed, 4 skipped, and 5 failed. The optional
+FinQA checks skipped because their pinned evaluator was unavailable.
+The applicable-note experiment, opened-note applicability, and original
+note replays compare archived 1.5B planner aliases with the clean
+branch's 0.5B alias. All three mismatches reproduced on the base code.
+The disclosure-recovery and Hershey replays failed the #110 receipt
+byte comparison. Both the base and integration Windows checkouts have
+CRLF endings in that receipt and match the published blob after LF
+normalization. Seven artifact Python files also differ from the older
+replay freeze in both revisions.
+
 ## AbbVie and CDW issuer naming review (#143)
 
 All six FY2022 through FY2024 lookups reproduced their original dated

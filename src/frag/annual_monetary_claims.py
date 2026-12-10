@@ -5,7 +5,7 @@ import json
 import re
 from typing import Any
 
-from frag.dated_revenue import DATE_HEADER, _caption_covers_value
+from frag.dated_revenue import DATE_HEADER, _caption_covers_value, displayed_money_scale
 from frag.filing_claims import ClaimCalls, position_reference
 from frag.income_html import GridCell, StatementHTML, Table
 from frag.revenue import NUMBER, _normalize
@@ -48,6 +48,7 @@ class MonetaryClaim:
 
 def _resolve_reference(
     citation: Any, quote: Any, eligible: list[str], sources: dict[str, dict[str, Any]],
+    *, embedded_dollar_source: str | None = None,
 ) -> str | None:
     if (not isinstance(citation, str) or not isinstance(quote, str) or NUMBER.fullmatch(quote)
             or DATE_HEADER.fullmatch(quote) or re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", quote)):
@@ -55,9 +56,10 @@ def _resolve_reference(
     if citation in sources:
         return citation if citation in eligible and sources[citation]["text"] == quote else None
     if citation == quote:
-        matches = [key for key in eligible if sources[key]["text"] == quote]
+        matches = {key for key in eligible if sources[key]["text"] == quote
+                   or (quote == "$" and key == embedded_dollar_source)}
         if len(matches) == 1:
-            return matches[0]
+            return next(iter(matches))
     return None
 
 
@@ -157,14 +159,29 @@ def interpret_money(
             return {}, "The monetary claim does not identify a selected revenue cell."
         scale_ref = _resolve_reference(claim.get("scale_source"), claim.get("scale_text"),
                                        observations[target]["scale_sources"], sources)
-        currency_ref = _resolve_reference(claim.get("currency_source"), claim.get("currency_text"),
-                                          observations[target]["currency_sources"], sources)
+        # A printed dollar marker can share the amount cell without being part of the tag.
+        amount_cell = targets[target][0].cell
+        has_embedded_dollar = (
+            len(amount_cell.inline_facts) == 1 and amount_cell.text.startswith("$")
+            and amount_cell.text[1:].lstrip() == amount_cell.inline_facts[0].text
+        )
+        currency_ref = _resolve_reference(
+            claim.get("currency_source"), claim.get("currency_text"), observations[target]["currency_sources"],
+            sources, embedded_dollar_source=target if has_embedded_dollar else None,
+        )
+        recovered_dollar = currency_ref == target and claim.get("currency_text") == "$"
+        agrees_with_visible_units = not recovered_dollar or (
+            scale_ref is not None and displayed_money_scale(sources[scale_ref]["text"]) == claim.get("scale")
+            and claim.get("currency") == "USD"
+        )
         if (target in valid or set(claim) != properties.keys() or scale_ref is None or currency_ref is None
+                or not agrees_with_visible_units
                 or type(claim["scale"]) is not int or claim["scale"] not in (10 ** power for power in range(13))
                 or not isinstance(claim["currency"], str) or not re.fullmatch("[A-Z]{3}", claim["currency"])):
             invalid.add(target)
         else:
-            valid[target] = claim | {"scale_source": scale_ref, "currency_source": currency_ref}
+            valid[target] = claim | {"scale_source": scale_ref, "currency_source": currency_ref,
+                                     "currency_text": sources[currency_ref]["text"]}
     for key in invalid:
         valid.pop(key, None)
     if not valid:

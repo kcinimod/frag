@@ -303,12 +303,12 @@ def test_targeted_annual_lookup_reuses_discovery_but_reviews_each_observation(
         assert case["lookup"]["original_cell"] == baselines[case_id]["lookup"]["original_cell"]
 
 
-@pytest.mark.parametrize(("case_id", "passages", "expected_status"), [
-    ("CAVA-2024", ("recognizes in-restaurant and digital revenue", "CPG revenue associated with dips"), "answered"),
-    ("WING-2023", ("disaggregation of revenue from contracts with customers", "186,455"), "evidence_unavailable"),
+@pytest.mark.parametrize(("case_id", "passages"), [
+    ("CAVA-2024", ("recognizes in-restaurant and digital revenue", "CPG revenue associated with dips")),
+    ("WING-2023", ("disaggregation of revenue from contracts with customers", "186,455", "207,077")),
 ])
-def test_annual_lookup_cites_original_disclosures_and_requires_a_reconciled_total(
-    monkeypatch: pytest.MonkeyPatch, case_id: str, passages: tuple[str, ...], expected_status: str,
+def test_annual_lookup_cites_original_revenue_disclosures(
+    monkeypatch: pytest.MonkeyPatch, case_id: str, passages: tuple[str, ...],
 ) -> None:
     monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
     runner = importlib.import_module("lookup_model_periods")
@@ -335,10 +335,7 @@ def test_annual_lookup_cites_original_disclosures_and_requires_a_reconciled_tota
     assert all(passage in excerpts for passage in passages)
     assert case["lookup"]["original_cell"] == baseline["lookup"]["original_cell"]
     answer = case["lookup"]["answer"]
-    assert answer["status"] == expected_status
-    if expected_status == "evidence_unavailable":
-        assert "do not establish a reconciliation to the consolidated total" in answer["message"]
-        assert "fact" not in answer
+    assert answer["status"] == "answered"
 
 
 @pytest.mark.parametrize(("case_id", "heading", "dates"), [

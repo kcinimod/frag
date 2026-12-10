@@ -11,6 +11,46 @@ the exact requirements for 27 remaining gaps. Treat the separate-session
 latencies as observed measurements.
 [Approved brief and results](../artifacts/phase06/annual-lookup-evaluation/remaining-evidence/README.md)
 
+## Bind revenue comparisons to their original intervals (#145)
+
+An adjacent issuer fiscal-year comparison heading and consolidated revenue
+paragraph can establish a link when the printed close identifies one
+statement observation and the contiguous prior period identifies one
+comparative observation. Both reported amounts must match the original
+statement within the precision of the comparison and the original sources
+must support the reporting scope. Preserve source locators for the
+comparison, the annual intervals and any corroborating issuer calendar.
+[Jacobs evidence](../artifacts/phase06/annual-lookup-evaluation/jacobs-issuer-naming-review/README.md)
+
+## Resolve a dollar marker in the original selected amount cell (#147)
+
+When a literal dollar marker appears before the sole Inline XBRL fact
+inside the selected amount cell, the full cell can supply the currency
+locator if the marker resolves uniquely for that column. Require agreement
+with the selected scale caption and the original Inline XBRL unit and scale.
+[HEICO evidence](../artifacts/phase06/annual-lookup-evaluation/heico-monetary-review/README.md)
+
+## Verify precise components and cite partial disclosures in their role (#148, #149)
+
+An original statement can establish a product-or-service reconciliation
+using distinct period-specific components on one axis and an exact sum at
+the statement's scale. Require a supported separate partial disclosure
+with a shared original component to corroborate the breakdown. The
+statement supplies the reconciled amount and the partial disclosure
+supplies its independently supported evidence. Avnet's rounded segment
+and geographic totals leave the exact consolidated breakdown unresolved.
+[Wingstop reconciliation](../artifacts/phase06/annual-lookup-evaluation/wingstop-revenue-reconciliation/README.md)
+[Avnet precision review](../artifacts/phase06/annual-lookup-evaluation/avnet-revenue-breakdown-review/README.md)
+
+## Evaluate qualification scope on the requested revenue observation (#150, #151)
+
+An isolated original passage can establish that a disputed item applies to
+a separate measure or to a segment comparison. Apply that disposition only
+when the passage has a supported, limited scope. A mixed or contradictory
+disclosure still needs applicable-note review and can withhold the amount.
+[Becton Dickinson evidence](../artifacts/phase06/annual-lookup-evaluation/becton-dickinson-qualification-review/README.md)
+[CAVA and Deckers evidence](../artifacts/phase06/annual-lookup-evaluation/cava-deckers-qualification/README.md)
+
 ## Require original interval and naming evidence before monetary review (#141)
 
 An adjoining annual caption can supply the month and day when the selected
