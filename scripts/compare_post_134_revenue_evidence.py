@@ -1,4 +1,4 @@
-"""Capture and replay #140 against #134, or compare a #141 revision against both."""
+"""Capture and replay the opened annual revenue comparisons for #140, #141, and #152."""
 
 import argparse
 from contextlib import nullcontext
@@ -18,6 +18,11 @@ REVISIONS = {
 }
 BASELINE_SHA = "5c8461d1c104b5881cb6e425b69daccc5ddcef76d9dc69a437a6fbb345bec144"
 ISSUE_140_CAPTURE_SHA256 = "091d90cafaab3e18c466640cdbc9606559a671ea1b46d4003eba94d71d31ff82"
+ISSUE_141_CAPTURE_SHA256 = "7fa433a6ad32ddcc5ee588f00cf3657a4c772553069bfa239700384780a6138e"
+FOLLOWUP_REVISIONS = {
+    "baseline": "781ae0b658eb0ce683a1322c42f4916b9db7b82b",
+    "candidate": "245b138506f66b16c311bba1d28d1a0083cda235",
+}
 
 
 def unpack_history(history, destination, score_path, digest):
@@ -33,7 +38,7 @@ def unpack_history(history, destination, score_path, digest):
         score_path.write_bytes(archive.read("score.json.gz"))
 
 
-def compare(output, retained, repair_revision=None):
+def compare(output, retained, repair_revision=None, *, remaining_evidence=False):
     sys.path.insert(0, str(PHASE))
     from annual_lookup_measurement import ALIAS, PUBLIC, frozen_config, require
     from live_revenue_lookup import SETTINGS_PATH, SETTINGS_SHA
@@ -60,7 +65,11 @@ def compare(output, retained, repair_revision=None):
             target.write_bytes(custody.read(name))
             check_hash(target, digest)
     revisions = REVISIONS
-    if repair_revision:
+    if remaining_evidence:
+        revisions = FOLLOWUP_REVISIONS
+        unpack_history(PUBLIC / "interval-and-name-repair/captures.zip", output / "baseline",
+                       output / "baseline-score.json.gz", ISSUE_141_CAPTURE_SHA256)
+    elif repair_revision:
         revisions = {"baseline": REVISIONS["candidate"], "candidate": repair_revision}
         unpack_history(PUBLIC / "combined-gap-recovery/captures.zip", output / "issue-134",
                        output / "issue-134-score.json.gz", BASELINE_SHA)
@@ -78,10 +87,10 @@ def compare(output, retained, repair_revision=None):
                    revisions=revisions, driver=DRIVER)
     # This scorer also checks the retained score byte for byte on replay.
     score(output, retained, revisions=revisions)
-    report(output, retained or output, repair=repair_revision is not None)
+    report(output, retained or output, repair=repair_revision is not None, remaining_evidence=remaining_evidence)
 
 
-def report(output, timing_source, *, repair=False):
+def report(output, timing_source, *, repair=False, remaining_evidence=False):
     from annual_lookup_measurement import ALIAS, require
     from whole_filing_measurement import file_inputs, read_json, read_record, save
 
@@ -119,7 +128,7 @@ def report(output, timing_source, *, repair=False):
             lost_notes[key] = lost
 
     def evidence_keys(records, predicate):
-        return {(key if repair else case["accession"], row["expected_fiscal_year"])
+        return {(key if repair or remaining_evidence else case["accession"], row["expected_fiscal_year"])
                 for key, case in records.items() for row in case["observations"] if predicate(row)}
 
     evidence_checks = {
@@ -148,16 +157,26 @@ def report(output, timing_source, *, repair=False):
         "all_citations_reopened": all(case["citations"] == case["reopened_citations"] for case in after.values()),
     }
     comparison = {}
-    if earlier is not None:
+    if repair or remaining_evidence:
         del gates["additional_supported_numeric_answer"], gates["preserved_sprouts_fy2024_answer"]
         gates["preserved_supported_numeric_answers"] = all(
             after[key]["outcome"] == "supported_answer" for key, old in before.items()
             if old["outcome"] == "supported_answer"
         )
+    if earlier is not None:
         comparison["case_results"] = {
             key: {"issue-134": earlier[key], "issue-140": before[key], "candidate": after[key]}
             for key in after
         }
+    if remaining_evidence:
+        from report_remaining_revenue_evidence import followup_report
+
+        comparison = followup_report(output, before, after, records=read_record, order=order)
+        gates["preserved_grounded_abstentions"] = all(
+            after[key]["outcome"] == "grounded_abstention" for key, old in before.items()
+            if old["outcome"] == "grounded_abstention"
+        )
+        gates["independent_frozen_evidence_gain"] = bool(comparison["frozen_evidence_gains"])
     path = output / "comparison.json"
     save(path, {
         "timings": metrics, "changes": {key: row for key, row in changes.items() if row},
@@ -174,7 +193,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--replay", type=Path)
-    parser.add_argument("--repair-revision", help="Pinned #141 candidate commit to compare against #134 and #140.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--repair-revision", help="Pinned #141 candidate commit to compare against #134 and #140.")
+    mode.add_argument("--remaining-evidence", action="store_true", help="Compare the pinned #152 candidate against #141.")
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--inputs", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -182,7 +203,8 @@ def main():
         lookup = partial(candidate_lookup, scoped_interval_headers=True, match_tagged_fiscal_year_names=True)
         candidate_worker(args.inputs, args.output, args.replay, lookup=lookup)
     else:
-        compare(args.output.resolve(), args.replay.resolve() if args.replay else None, args.repair_revision)
+        compare(args.output.resolve(), args.replay.resolve() if args.replay else None,
+                args.repair_revision, remaining_evidence=args.remaining_evidence)
 
 
 if __name__ == "__main__":
