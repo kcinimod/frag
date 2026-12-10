@@ -68,13 +68,17 @@ def candidate_worker(inputs, output, retained, *, lookup=candidate_lookup):
                 )
 
 
-def run_worker(arm, output, retained, *, revisions=REVISIONS, driver=DRIVER):
+def run_worker(arm, output, retained, *, revisions=REVISIONS, driver=DRIVER, source_only=False):
     from whole_filing_measurement import git
 
     snapshot = output / "snapshots" / arm
     paths = ("src", "scripts", "artifacts/phase06")
     with ZipFile(BytesIO(git("archive", "--format=zip", revisions[arm], *paths))) as archive:
-        archive.extractall(snapshot)
+        members = None
+        if source_only:
+            members = [name for name in archive.namelist()
+                       if not name.startswith("artifacts/") or name.endswith(".py")]
+        archive.extractall(snapshot, members)
     env = os.environ | {
         "PYTHONPATH": os.pathsep.join(str(snapshot / part) for part in paths),
         "PYTHONNOUSERSITE": "1",

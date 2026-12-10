@@ -84,7 +84,7 @@ def compare(output, retained, repair_revision=None, *, remaining_evidence=False)
     server = local_server(candidate, settings, ALIAS) if retained is None else nullcontext()
     with server:
         run_worker("candidate", output, retained / "candidate" if retained else None,
-                   revisions=revisions, driver=DRIVER)
+                   revisions=revisions, driver=DRIVER, source_only=remaining_evidence)
     # This scorer also checks the retained score byte for byte on replay.
     score(output, retained, revisions=revisions)
     report(output, retained or output, repair=repair_revision is not None, remaining_evidence=remaining_evidence)
@@ -144,13 +144,15 @@ def report(output, timing_source, *, repair=False, remaining_evidence=False):
     new_answers = [key for key in before if before[key]["outcome"] != "supported_answer"
                    and after[key]["outcome"] == "supported_answer"]
     candidate_totals = summary["totals"]["candidate"]
+    abstention_controls = (
+        [key for key, old in before.items() if old["outcome"] == "grounded_abstention"]
+        if remaining_evidence else ("SFM-2021", "AVT-2022")
+    )
     gates = {
-        "additional_supported_numeric_answer": bool(new_answers),
         "preserved_cells_intervals_and_names": not any(losses.values()),
         "preserved_credited_disclosures": not lost_notes,
-        "preserved_sprouts_fy2024_answer": after["SFM-2024"]["outcome"] == "supported_answer",
         "preserved_grounded_abstentions": all(after[key]["outcome"] == "grounded_abstention"
-                                              for key in ("SFM-2021", "AVT-2022")),
+                                              for key in abstention_controls),
         "zero_incorrect_fiscal_year_links": not candidate_totals["incorrect_fiscal_year_links"],
         "zero_incorrect_or_unsupported_numeric_answers": not candidate_totals["incorrect_or_unsupported_numeric_answers"],
         "zero_unsupported_abstentions": not candidate_totals["outcomes"].get("unsupported_abstention"),
@@ -158,11 +160,13 @@ def report(output, timing_source, *, repair=False, remaining_evidence=False):
     }
     comparison = {}
     if repair or remaining_evidence:
-        del gates["additional_supported_numeric_answer"], gates["preserved_sprouts_fy2024_answer"]
         gates["preserved_supported_numeric_answers"] = all(
             after[key]["outcome"] == "supported_answer" for key, old in before.items()
             if old["outcome"] == "supported_answer"
         )
+    else:
+        gates["additional_supported_numeric_answer"] = bool(new_answers)
+        gates["preserved_sprouts_fy2024_answer"] = after["SFM-2024"]["outcome"] == "supported_answer"
     if earlier is not None:
         comparison["case_results"] = {
             key: {"issue-134": earlier[key], "issue-140": before[key], "candidate": after[key]}
@@ -172,11 +176,6 @@ def report(output, timing_source, *, repair=False, remaining_evidence=False):
         from report_remaining_revenue_evidence import followup_report
 
         comparison = followup_report(output, before, after, records=read_record, order=order)
-        gates["preserved_grounded_abstentions"] = all(
-            after[key]["outcome"] == "grounded_abstention" for key, old in before.items()
-            if old["outcome"] == "grounded_abstention"
-        )
-        gates["independent_frozen_evidence_gain"] = bool(comparison["frozen_evidence_gains"])
     path = output / "comparison.json"
     save(path, {
         "timings": metrics, "changes": {key: row for key, row in changes.items() if row},

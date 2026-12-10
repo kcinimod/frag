@@ -1,5 +1,17 @@
 # Project status
 
+## Combined annual revenue evidence comparison (#152)
+
+The combined run on all 40 opened questions passed the evidence gates
+against the passing #141 repeat. Supported numeric answers rose from six
+to 11, exact issuer fiscal-year links from 21 to 24, and credited disclosure
+groups from 59 to 62. All 36 exact cells and intervals and both grounded
+abstentions were preserved. All 870 candidate citations reopened. The 32
+baseline evidence gaps have individual dispositions, with 27 gaps remaining.
+All 40 candidate records, the frozen score, and the comparison reproduced
+byte for byte with sockets blocked.
+[Results, original evidence, and PowerShell replay](../artifacts/phase06/annual-lookup-evaluation/remaining-evidence/README.md)
+
 ## AbbVie and CDW issuer naming review (#143)
 
 All six FY2022 through FY2024 lookups reproduced their original dated

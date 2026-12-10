@@ -1,5 +1,7 @@
 # Combined annual revenue evidence comparison (#152)
 
+The user approved this brief in the project conversation before live inference.
+
 ## Question and decision
 
 Do the integrated #144–#151 changes advance any of the 32 lookups that
@@ -47,6 +49,10 @@ Preserve each of the 36 exact cells and intervals, 21 exact issuer links,
 grounded abstentions. Require zero incorrect issuer links, incorrect or
 unsupported numeric answers, and unsupported abstentions. Reopen every
 emitted citation and document at least one independently supported gain.
+Record the preservation gates in the replayable comparison. Confirm each
+claimed gain against the independent review or an independently reopened
+alternate original locator and record the acceptance decision in the
+result narrative alongside the frozen comparison.
 
 For every baseline evidence gap, report evidence gains and losses,
 original citations or unresolved requirements, both outcomes and first

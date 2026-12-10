@@ -1,5 +1,16 @@
 # Decision log
 
+## Evaluate the integrated annual evidence follow-up against #141 (#152)
+
+Use the passing #141 repeat and frozen opened-cohort scorer for the
+preservation decision. Keep the original filings, ordered questions, and
+runtime fixed. Independently reopen alternate original locators when
+adjudicating a candidate evidence gain. The combined run preserved the
+baseline evidence, confirmed five additional supported answers, and recorded
+the exact requirements for 27 remaining gaps. Treat the separate-session
+latencies as observed measurements.
+[Approved brief and results](../artifacts/phase06/annual-lookup-evaluation/remaining-evidence/README.md)
+
 ## Require original interval and naming evidence before monetary review (#141)
 
 An adjoining annual caption can supply the month and day when the selected
