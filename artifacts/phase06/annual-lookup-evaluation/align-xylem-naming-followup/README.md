@@ -46,20 +46,22 @@ The synthetic variants append one labeled review passage to the Xylem
 source at a time, preserve the original statement coordinates and track the
 parent filing hash. The model boundary supplies the nomination and a scripted
 classification if requested. The issuer's explicit current-year assignment
-reopens its naming citation and reaches monetary review. The synthetic
-reply supplies no monetary evidence, so the amount remains withheld. The
-transaction date and the acquired company's explicit fiscal-year close
-leave the dated consolidated cell available and stop at issuer naming.
-The acquired-company control accepted a mislinked fiscal-year name before
-the standalone naming requirement was tightened.
+reopens its naming citation and reaches monetary review, including when it
+appears in the second sentence of a paragraph. The issuer's parenthetical
+and ordered date lists also reach monetary review. The synthetic reply
+supplies no monetary evidence, so the amount remains withheld. The
+transaction date and the acquired company's direct and date-list
+assignments leave the dated consolidated cell available and stop at issuer
+naming. The acquired-company controls reproduce incorrect fiscal-year
+links before the scope check covers the whole assignment.
 
 All original requests, replies and offline case records remain in the
-retained #152 archive. The three [synthetic control records](synthetic-controls.json.gz)
+retained #152 archive. The nine [synthetic control records](synthetic-controls.json.gz)
 retain the scripted requests and replies, decisions, citations and outcomes.
 No live inference was needed.
 
 Run from the checkout with the locked dependencies available. This command
-blocks sockets and checks the full six #152 case records, three synthetic
+blocks sockets and checks the full six #152 case records, nine synthetic
 records and the prior #144 evidence review.
 
 ```powershell
@@ -68,4 +70,4 @@ $env:PYTHONPATH = 'src;artifacts/phase06'
 & $python -B -c "import sys; from revenue_extraction_fresh_replay import block_sockets; import pytest; sys.addaudithook(block_sockets); raise SystemExit(pytest.main(['-q', '-p', 'no:cacheprovider', 'tests/test_align_xylem_naming.py', 'tests/test_align_xylem_naming_followup.py']))"
 ```
 
-Expect 19 passing checks. There is no UI change to review.
+Expect 25 passing checks. There is no UI change to review.

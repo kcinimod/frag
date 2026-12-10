@@ -5,6 +5,7 @@ import importlib
 from io import BytesIO
 import json
 from pathlib import Path
+import re
 from typing import Any
 from zipfile import ZipFile
 
@@ -23,6 +24,24 @@ CONTROLS = {
     "issuer_assignment": "Our fiscal year 2024 ended on December 31, 2024.",
     "transaction_date": "The acquisition closed on December 31, 2024, during fiscal year 2024.",
     "acquired_company": "The acquired company's fiscal year 2024 ended on December 31, 2024.",
+    "acquired_company_trailing_scope": "Fiscal year 2024 ended on December 31, 2024 for the acquired company.",
+    "acquired_company_parenthetical": (
+        "The acquired company presents its results for the fiscal years ended December 31, 2024 (fiscal year 2024) "
+        "and December 31, 2023 (fiscal year 2023)."
+    ),
+    "acquired_company_ordered": (
+        "For the acquired company, fiscal 2024 and 2023 were years ending on December 31, 2024 and December 31, 2023, respectively."
+    ),
+    "issuer_parenthetical": (
+        "The fiscal years ended December 31, 2024 (fiscal year 2024) and December 31, 2023 (fiscal year 2023)."
+    ),
+    "issuer_ordered": (
+        "Fiscal 2024, fiscal 2023 and fiscal 2022 were 52-week years ending on "
+        "December 31, 2024, December 31, 2023 and December 31, 2022, respectively."
+    ),
+    "issuer_second_sentence": (
+        "The statements include controlled subsidiaries. Our fiscal year 2024 ended on December 31, 2024."
+    ),
 }
 
 
@@ -39,10 +58,14 @@ def replay(
         if synthetic_passage and stage.startswith("period-names-"):
             excerpts = json.loads(request["messages"][1]["content"])
             claims = [ref for ref, excerpt in excerpts.items()
-                      if excerpt["text"] == synthetic_passage and ["2024-12-31", 2024] in excerpt["pairs"]]
+                      if synthetic_passage.endswith(excerpt["text"]) and ["2024-12-31", 2024] in excerpt["pairs"]]
             return json.dumps({"claims": claims})
         if synthetic_passage and stage.startswith("period-confirm-"):
-            return '{"claims":[{"role":"period_end","name":"fiscal year 2024"}]}'
+            evidence = json.loads(request["messages"][1]["content"])
+            year = evidence["specified_fiscal_year"]
+            printed = re.search(rf"\bfiscal(?: year)? {year}\b", evidence["excerpt"], re.I)
+            assert printed is not None
+            return json.dumps({"claims": [{"role": "period_end", "name": printed[0]}]}, separators=(",", ":"))
         if synthetic_passage and stage.startswith("money-"):
             return '{"claims":[]}'
         return str(runner.replay_case(retained, stage, request))
@@ -116,7 +139,7 @@ def test_lookup_requires_issuer_scope_for_the_exact_interval(monkeypatch: pytest
     assert result["lookup"]["fact"] is None
     assert result["notes_interpretation"] is None
     monetary_review = any(stage.startswith("money-") for stage in interpretation["calls"])
-    if control == "issuer_assignment":
+    if control.startswith("issuer_"):
         assert observation["fiscal_year"] == 2024
         assert monetary_review
         assert any(passage in text for key, text in result["citation_excerpts"].items()
