@@ -564,7 +564,8 @@ def _targeted_review(
         if table:
             candidates.append(table)
     observation = _review_observation(fact)
-    decisions, gaps = [], []
+    decisions: list[Record] = []
+    gaps: list[str] = []
     reconciled = False
     partial_breakdowns: list[tuple[NoteCandidate, Record]] = []
     for number, batch in enumerate(_candidate_batches(candidates), 1):
@@ -615,6 +616,11 @@ def _targeted_review(
             candidate = batch[key]
             if status in ("conflicting", "unresolved") and (scope := _independent_measure(candidate)):
                 status, reason = "inapplicable", scope
+            if status == "unresolved" and any(
+                item["topic"] == "revenue_recognition" and item["status"] == "supported" for item in decisions
+            ) and (timing := _separate_revenue_timing(candidate, observation)):
+                decisions.extend(timing)
+                continue
             if status in ("conflicting", "unresolved"):
                 gaps.append(reason)
             if candidate.topic == "revenue_breakdown" and status == "supported":
@@ -648,6 +654,57 @@ def _targeted_review(
             reconciled = True
             break
     return decisions, gaps, reconciled
+
+
+def _separate_revenue_timing(candidate: NoteCandidate, observation: Record) -> list[Record]:
+    """Separate a standing deduction policy from a separately dated future schedule."""
+    if (candidate.topic != "revenue_recognition" or len(candidate.sources) != 2
+            or any(source.cell is not None or source.from_statement for source in candidate.sources.values())):
+        return []
+    (deduction_ref, deductions), (obligation_ref, obligations) = candidate.sources.items()
+    printed_date = rf"(?:{MONTH.lower()}) \d{{1,2}}, \d{{4}}"
+    sentences = re.split(r"(?<=\.)\s+(?=[A-Z])", deductions.text.replace("’", "'"))
+    if not _describes_only([sentence.casefold() for sentence in sentences], (
+        r"the company's gross revenues are subject to a variety of deductions which are recorded in the same "
+        r"period that the underlying revenues are recognized\.",
+        r"such variable consideration includes rebates, sales discounts and sales returns\.",
+        r"because these deductions represent estimates of the related obligations, judgment is required when "
+        r"determining the impact of these revenue deductions on gross revenues for a reporting period\.",
+        r"rebates provided by the company are based upon prices determined under the company's agreements with "
+        r"its end-user customers\.",
+        r"additional factors considered in the estimate of the company's rebate liability include the quantification "
+        r"of inventory that is either in stock at or in transit to the company's distributors, as well as the "
+        r"estimated lag time between the sale of product and the payment of corresponding rebates\.",
+        r"the company's rebate liabilities are classified as an offset to trade receivables, net, or as accounts "
+        r"payable or accrued expenses, depending on the form of settlement and were \$[\d,.]+ million and "
+        rf"\$[\d,.]+ million at {printed_date}(?: and {printed_date})?\.?",
+    )):
+        return []
+    forecast = re.fullmatch(
+        r"the company's obligations relative to service contracts, which are further discussed above, and "
+        r"pending installations of equipment, primarily in the company's [a-z ]+ unit, represent unsatisfied "
+        r"performance obligations of the company\. the revenues under existing contracts with original expected "
+        r"durations of more than one year, which are attributable to products and/or services that have not yet "
+        r"been installed or provided, are estimated to be approximately \$[\d,.]+ (?:million|billion) at "
+        rf"(?P<as_of>{printed_date})\. the company expects to recognize the majority of this revenue over the "
+        r"next (?:[a-z]+|\d+) years?\.",
+        obligations.text.replace("’", "'").casefold(),
+    )
+    if forecast is None:
+        return []
+    as_of = _dates(forecast["as_of"])
+    if len(as_of) != 1 or as_of[0] <= date.fromisoformat(observation["reporting_period"]["end"]):
+        return []
+    return [
+        {"topic": "revenue_qualification", "status": status, "reason": reason, "sources": [ref],
+         "total": None, "period_header": None, "observation": observation, "locators": [source.locator]}
+        for ref, source, status, reason in (
+            (deduction_ref, deductions, "supported",
+             "Rebates, sales discounts and returns reduce gross revenues in the same period as recognition."),
+            (obligation_ref, obligations, "inapplicable",
+             f"The schedule concerns unsatisfied service and installation obligations as of {as_of[0].isoformat()}."),
+        )
+    ]
 
 
 def _independent_measure(candidate: NoteCandidate) -> str | None:

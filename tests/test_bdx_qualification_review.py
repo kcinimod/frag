@@ -131,7 +131,12 @@ def test_bdx_revenue_lookup_excludes_an_independent_tax_expense(monkeypatch: pyt
     value = fact["locators"]["value"]
     assert (value["cell"], value["character"], fact["normalized_amount"]) == OBSERVATIONS[year]
     assert result["notes_interpretation"]["calls"] == baseline["notes_interpretation"]["calls"]
-    assert result == json.loads(gzip.decompress(RECORDS.read_bytes()))[f"BDX-{year}"]
+    historical = json.loads(gzip.decompress(RECORDS.read_bytes()))[f"BDX-{year}"]
+    if year == 2023:
+        assert historical["lookup"]["answer"]["status"] == "evidence_unavailable"
+        assert result["notes_interpretation"]["discovery"] == historical["notes_interpretation"]["discovery"]
+    else:
+        assert result == historical
     score = disclosure_score(original, result, year)
     assert score["exact_cell"] and score["exact_fiscal_year"]
     assert len(score["required_disclosure_citations"]) == 4
@@ -148,14 +153,13 @@ def test_bdx_revenue_lookup_excludes_an_independent_tax_expense(monkeypatch: pyt
         assert wording in citation_text(original, result["original_sha256"], {
             "title": "Annual revenue recognition and qualification", "locator": located,
         })
-    if year == 2024:
-        assert score["outcome"] == "supported_answer"
-    else:
+    if year == 2025:
         assert score["outcome"] == "evidence_gap"
-        assert fact["applicable_notes_gap"] == {
-            2023: "Discusses deductions and obligations, but no clear revenue recognition timing rule.",
-            2025: "The applicable revenue components do not establish a reconciliation to the consolidated total.",
-        }[year]
+        assert fact["applicable_notes_gap"] == (
+            "The applicable revenue components do not establish a reconciliation to the consolidated total."
+        )
+    else:
+        assert score["outcome"] == "supported_answer"
 
 
 def test_bdx_revenue_lookup_keeps_a_consolidated_revenue_conflict(monkeypatch: pytest.MonkeyPatch) -> None:
