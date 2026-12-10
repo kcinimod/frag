@@ -55,13 +55,19 @@ with startup measured separately from lookup time.
 ## PowerShell capture and replay
 
 Use the locked dependencies with Python 3.12.14 and zlib 1.3.2. Run from
-the repository root. In a dedicated worktree under `build`, the commands
-use the main checkout's locked Python, model, and runtime files.
+the repository root. The Python fallback uses the main checkout's locked
+environment from a dedicated worktree under `build`. Initialize Python
+once in the PowerShell session before running either command.
+
+```powershell
+$python = if (Test-Path '.venv/Scripts/python.exe') { '.venv/Scripts/python.exe' } else { '../../.venv/Scripts/python.exe' }
+$env:PYTHONPATH = 'src;artifacts/phase06'
+```
+
+For a new live capture, locate the checkout with the pinned model and runtime.
 
 ```powershell
 $runtimeRoot = if (Test-Path 'build/llama-b6500-vulkan/llama-server.exe') { '.' } else { '../..' }
-$python = Join-Path $runtimeRoot '.venv/Scripts/python.exe'
-$env:PYTHONPATH = 'src;artifacts/phase06'
 $live = Join-Path build ('issue161-live-' + [guid]::NewGuid())
 & $python scripts/compare_post_134_revenue_evidence.py $live --post-152-followup --runtime-root $runtimeRoot
 if ($LASTEXITCODE -ne 0) { throw 'Issue #161 annual revenue capture failed.' }
