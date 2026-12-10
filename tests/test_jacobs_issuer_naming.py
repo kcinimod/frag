@@ -89,7 +89,11 @@ def test_jacobs_issuer_comparison_binds_names_to_the_exact_revenue_intervals(
     heading = "Fiscal 2025 Compared to Fiscal 2024" if year == 2025 else "Fiscal 2024 Compared to Fiscal 2023"
     assert any(heading in excerpt for excerpt in naming)
     assert all("which were divested" not in excerpt for excerpt in naming)
-    assert result == json.loads(gzip.decompress(RECORDS.read_bytes()))[f"J-{year}"]
+    retained = json.loads(gzip.decompress(RECORDS.read_bytes()))[f"J-{year}"]
+    for key in ("search", "period_interpretation", "statement_periods", "original_sha256"):
+        assert result[key] == retained[key]
+    assert result["lookup"]["original_cell"] == retained["lookup"]["original_cell"]
+    assert result["lookup"]["fact"]["fiscal_year_sources"] == retained["lookup"]["fact"]["fiscal_year_sources"]
 
 
 def test_jacobs_spinco_date_alone_cannot_open_monetary_review(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -808,7 +808,7 @@ def _matching_calendar_closes(
                 except (ValueError, OverflowError):
                     continue
                 if item.end == close and (item.start - previous).days == 1:
-                    evidence.setdefault(key, []).append(block.locator())
+                    evidence.setdefault(key, []).append(_block_locator(block))
                     break
     return evidence
 
@@ -1556,7 +1556,7 @@ def interpret_periods(
         }
         dated.append(entry)
         if key in calendar_closes:
-            entry["calendar_sources"] = calendar_closes[key]
+            entry["calendar_sources"] = [locator["start"] for locator in calendar_closes[key]]
         if len(names) > 1:
             entry["gap"] = "Direct filing sources disagree on the fiscal-year name."
         elif not annual:
@@ -1604,6 +1604,8 @@ def interpret_periods(
             except UnsupportedLayout as exc:
                 entry["gap"] = str(exc)
             else:
+                if key in calendar_closes:
+                    fact["corroborating_fiscal_year_sources"] = calendar_closes[key]
                 facts.append(fact | ({"cover_discrepancy": entry["cover_discrepancy"]}
                                     if "cover_discrepancy" in entry else {}))
     assigned = [entry["fiscal_year"] for entry in dated if "fiscal_year" in entry]

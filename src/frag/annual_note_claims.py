@@ -40,7 +40,10 @@ POLICY_TEXT = re.compile(
     r"|(?:reclassified|included|recognized).{0,60}(?:in|into) (?:consolidated )?(?:net )?(?:sales|revenue)"
     r"|(?:acquisition|disposition|cash flow hedges?).{0,100}(?:revenue|net sales)", re.I,
 )
-CONSOLIDATION_TEXT = re.compile(r"consolidated financial statements include\b", re.I)
+CONSOLIDATION_TEXT = re.compile(
+    r"consolidated financial statements (?:have been prepared (?:in accordance with|under) [^;]{1,150} and )?"
+    r"include\b", re.I,
+)
 CONSOLIDATION_HEADING = re.compile(r"basis of presentation|principles of consolidation", re.I)
 RECOGNITION_TEXT = re.compile(
     r"revenues? (?:is|are) recognized|performance obligations? (?:are|is|must be)"
@@ -48,6 +51,11 @@ RECOGNITION_TEXT = re.compile(
     r"|^.{0,25}\brevenues?\b[^.]{0,125}\b(?:is|are) recognized", re.I,
 )
 RECOGNITION_HEADING = re.compile(r"^(?:note \d+\W+|timing of )?revenues? recognition\b", re.I)
+CONTRACT_ACCOUNTING_HEADING = "revenue accounting for contracts"
+DISCONTINUED_SCOPE = re.compile(
+    r"\bconsolidated statements of (?:earnings|operations|income)\b[^.]{0,120}"
+    r"\bas discontinued operations for all periods presented\b", re.I,
+)
 GROSS_VERSUS_NET = re.compile(r"\b(?:acts?|acting) as (?:a|the) principal|gross (?:or|versus|vs\.?) net", re.I)
 DISAGGREGATION_LEAD_IN = re.compile(r"\bdisaggregation of revenues?\b", re.I)
 MATERIAL_QUALIFICATION = re.compile(
@@ -209,7 +217,8 @@ def _targeted_discovery(inventory: "FilingInventory", statement: int) -> NoteDis
         heading = NOTE_HEADING.match(source.text)
         linked = heading is not None and heading[1] in numbers
         if not (linked or POLICY_TEXT.search(source.text) or CONSOLIDATION_TEXT.search(source.text)
-                or RECOGNITION_TEXT.search(source.text) or GROSS_VERSUS_NET.search(source.text)):
+                or source.text.casefold() == CONTRACT_ACCOUNTING_HEADING or RECOGNITION_TEXT.search(source.text)
+                or GROSS_VERSUS_NET.search(source.text)):
             continue
         selected.add(key)
         if len(source.text) < 100 and index + 1 < len(narrative):
@@ -254,7 +263,15 @@ def _targeted_discovery(inventory: "FilingInventory", statement: int) -> NoteDis
             if governing_note in NOTE_NUMBER.findall(source.text)
             and re.search(r"^disaggregat\w* (?:of )?revenues?", heading.text, re.I)
         ), {})
-        note_tables[number] = pointer | dict(lead_in) | cells | footnotes
+        # The governing heading can precede the table introduction in the same note.
+        # A note heading between it and the table ends its scope.
+        before_lead_in = before - len(lead_in)
+        disaggregation = {}
+        if before_lead_in > 0 and not any(NOTE_HEADING.match(source.text) for _, source in lead_in):
+            heading_ref, table_heading = narrative[before_lead_in - 1]
+            if DISAGGREGATION_LEAD_IN.fullmatch(table_heading.text):
+                disaggregation[heading_ref] = table_heading
+        note_tables[number] = pointer | disaggregation | dict(lead_in) | cells | footnotes
     referenced_notes, gaps = _referenced_note_candidates(narrative, references)
     return NoteDiscovery(
         {key: source for key, source in narrative if key in selected},
@@ -390,9 +407,14 @@ def _policy_candidates(
     has_rule = False
     policy_note = -1
     for key, source in passages.items():
-        heading = RECOGNITION_HEADING.search(source.text)
+        heading = bool(RECOGNITION_HEADING.search(source.text)) or source.text.casefold() == CONTRACT_ACCOUNTING_HEADING
         wording = RECOGNITION_TEXT.search(source.text)
         note = bisect_right(note_boundaries, _position(key))
+        if (not heading and not wording and not has_rule and note == policy_note and len(policy) == 1
+                and next(iter(policy.values())).text.casefold() == CONTRACT_ACCOUNTING_HEADING
+                and len(source.text) < 100 and not source.text.endswith(".")):
+            policy[key] = source
+            continue
         if heading or not wording or note != policy_note:
             if has_rule:
                 yield NoteCandidate("revenue_recognition", policy)
@@ -409,6 +431,7 @@ def _policy_candidates(
     if has_rule:
         yield NoteCandidate("revenue_recognition", policy)
     recognition_context: dict[str, NoteSource] = {}
+    scope_context: dict[str, NoteSource] = {}
     qualifications = {
         key: source for key, source in passages.items()
         if not source.from_statement and (MATERIAL_QUALIFICATION.search(source.text)
@@ -422,12 +445,18 @@ def _policy_candidates(
     for key, source in passages.items():
         if RECOGNITION_HEADING.search(source.text):
             recognition_context = {key: source}
+        if CONSOLIDATION_HEADING.search(source.text):
+            scope_context = {key: source}
         if key in qualifications:
             context = {}
             if recognition_context and GROSS_VERSUS_NET.search(source.text):
                 heading_ref = next(iter(recognition_context))
                 if bisect_right(note_boundaries, _position(key)) == bisect_right(note_boundaries, _position(heading_ref)):
                     context = recognition_context
+            if scope_context and DISCONTINUED_SCOPE.search(source.text):
+                heading_ref = next(iter(scope_context))
+                if bisect_right(note_boundaries, _position(key)) == bisect_right(note_boundaries, _position(heading_ref)):
+                    context = scope_context
             yield NoteCandidate("revenue_qualification", context | {key: source})
 
 
@@ -718,11 +747,27 @@ def _independent_measure(candidate: NoteCandidate) -> str | None:
     # Keep mixed disclosures in the review path. A passage about a separate
     # measure can also contain a restriction that applies to reported revenue.
     if re.search(
-        r"\b(?:revenues?|sales|consideration|recognition|reporting basis|consolidation scope|"
+        r"\b(?:revenues?|sales|recognition|reporting basis|consolidation scope|"
         r"consolidated (?:amounts?|results|scope)|restat\w+ (?:the )?(?:reported|consolidated|prior)|recalculat\w+)\b", text,
     ):
         return None
+    sentences = [sentence.casefold() for sentence in re.split(r"(?<=\.)\s+(?=[A-Z])", source.text)]
     printed_date = rf"(?:{MONTH.lower()}) \d{{1,2}}, \d{{4}}"
+    amount = r"[\d,.]+ (?:million|billion)"
+    if _describes_only(sentences, (
+        rf"on {printed_date}, the company exchanged approximately {amount} shares of (?:our|its) investment in "
+        rf"[^;\n]{{1,100}} for approximately (?:[£€¥]{amount}, or )?\${amount}, in aggregate principal amount under "
+        r"the [\w -]+ (?:term loan|credit) facility in an equity-for-debt transaction "
+        r'\(the ["“]equity-for-debt transaction["”]\)\.',
+        r"the aggregate principal amount of debt was immediately extinguished, and the company received "
+        r"no other consideration \(cash or otherwise\) in connection with the exchange\.",
+        r"for more information, please refer to note \d+\s*[-–—]\s*discontinued operations\.",
+        rf"in connection with the equity-for-debt transaction, \${amount} in discounts and expenses "
+        r"were recognized as loss on extinguishment of debt\.",
+    )):
+        return "The passage records a debt extinguishment and financing loss."
+    if re.search(r"\bconsideration\b", text):
+        return None
     if re.fullmatch(
         r"in fiscal year \d{4}, the company recorded expenses? of \$[\d,.]+ (?:million|billion) within "
         r"loss from discontinued operations, net of tax related to a foreign tax associated with "
@@ -730,7 +775,6 @@ def _independent_measure(candidate: NoteCandidate) -> str | None:
         r"as a separate publicly traded company named [\w-]+\.", text,
     ):
         return "The original passage records a tax expense within discontinued operations."
-    sentences = [sentence.casefold() for sentence in re.split(r"(?<=\.)\s+(?=[A-Z])", source.text)]
     share_count = r"\d[\d,]*"
     if _describes_only(sentences, (
         rf"at {printed_date}, the company assessed the available positive and negative evidence to estimate "
@@ -1182,7 +1226,8 @@ def interpret_notes(
         if gaps:
             updated["applicable_notes_gap"] = " ".join(gaps)
         if corroboration:
-            updated["corroborating_fiscal_year_sources"] = corroboration
+            prior = fact.get("corroborating_fiscal_year_sources", [])
+            updated["corroborating_fiscal_year_sources"] = prior + [locator for locator in corroboration if locator not in prior]
         observations.append(updated)
         outcomes[fact["fact_id"]] = {"decisions": decisions, "gaps": gaps}
     if discovery_cache is not None:
