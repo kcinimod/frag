@@ -16,6 +16,23 @@ for byte with sockets blocked from the retained capture. The candidate took
 6.72 s separate startup. These measurements describe the recorded session.
 [Results, costs and PowerShell replay](../artifacts/phase06/annual-lookup-evaluation/post-152-followup/README.md)
 
+The comparison and audit are complete. The 40 outcomes are 17 verified
+numeric answers, two grounded abstentions and 21 open evidence gaps.
+
+| Remaining evidence requirement | Affected lookups | Cases |
+| --- | --- | ---: |
+| Bind the issuer fiscal-year label to the exact consolidated reporting interval | AbbVie, CDW, Align and Xylem FY2022–FY2024 | 12 |
+| Establish the complete named period inventory of the original statement | AbbVie and CDW FY2021 | 2 |
+| Reconcile a complete original consolidated breakdown at statement precision | Avnet FY2023–FY2025 and Becton Dickinson FY2025 | 4 |
+| Verify applicable consolidated revenue disclosures | Jacobs FY2023–FY2025 | 3 |
+
+Mypy passed across 101 source files. The full regression suite reported 868
+passes and six skips. One PowerShell wrapper test passed on retest after the
+integration worktree was linked to the locked Python environment. The other
+three failures reproduced on the pinned prerequisite commit `4528dec`.
+[Case dispositions](../artifacts/phase06/annual-lookup-evaluation/post-152-followup/CASES.md) ·
+[Combined validation record](https://github.com/kcinimod/frag/issues/153#issuecomment-7581325824)
+
 ## Original 10-K evidence audit (#162)
 
 The original filing audit accounts for all 27 frozen #152 evidence gaps.
