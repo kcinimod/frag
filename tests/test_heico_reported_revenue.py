@@ -35,17 +35,23 @@ CONFLICT = (
     "31, 2023 includes approximately $175.0 million from the acquisition of Example Components. "
     "But the Company's actual net sales for fiscal 2023 were $2,900 million."
 )
+PLURAL_CONFLICT = CONFLICT.replace("actual net sales", "reported revenues")
+PRO_FORMA_CONFLICT = (
+    "Had the acquisition of Example Components occurred as of November 1, 2021, net sales on a pro forma "
+    "basis for fiscal 2023 would have been $3,476.3 million. "
+    "The Company's reported revenues for fiscal 2023 were $2,900 million."
+)
 
 
 def replay_reported_heico(
-    monkeypatch: pytest.MonkeyPatch, year: int, *, conflict: bool = False,
+    monkeypatch: pytest.MonkeyPatch, year: int, *, conflict: str | None = None,
 ) -> tuple[bytes, dict[str, Any], dict[str, Any]]:
     monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
     runner = importlib.import_module("lookup_model_periods")
     case_id = f"HEI-{year}"
     archive, prior = evaluation_case(case_id, captures_path=CAPTURES)
     if conflict:
-        archive = append_synthetic_naming_passage(archive, CONFLICT)
+        archive = append_synthetic_naming_passage(archive, conflict)
 
     def reply(_: str, stage: str, request: dict[str, Any]) -> str:
         if not conflict or not stage.startswith("notes-"):
@@ -59,7 +65,7 @@ def replay_reported_heico(
                 retained[entry["topic"], tuple(entry["sources"])] = claim
         claims = []
         for key, candidate in candidates.items():
-            if any(CONFLICT in source["text"] for source in candidate["sources"].values()):
+            if any(conflict in source["text"] for source in candidate["sources"].values()):
                 claims.append({"candidate": key, "status": "conflicting",
                                "reason": "The original passage directly contradicts reported net sales."})
             else:
@@ -139,12 +145,15 @@ def test_heico_lookup_distinguishes_reported_revenue_from_acquisition_disclosure
     assert score == retained["score"]
 
 
+@pytest.mark.parametrize("passage", [CONFLICT, PLURAL_CONFLICT, PRO_FORMA_CONFLICT])
 def test_heico_mixed_acquisition_passage_can_still_contradict_reported_net_sales(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, passage: str,
 ) -> None:
-    _, result, _ = replay_reported_heico(monkeypatch, 2023, conflict=True)
+    _, result, _ = replay_reported_heico(monkeypatch, 2023, conflict=passage)
     answer = result["lookup"]["answer"]
+    assert answer["status"] == "evidence_unavailable"
     assert answer["reason"] == "unverified"
     assert "directly contradicts reported net sales" in answer["message"]
-    assert any(CONFLICT in excerpt for excerpt in result["citation_excerpts"].values())
-    assert result == json.loads(gzip.decompress(RECORDS.read_bytes()))["synthetic_conflict"]
+    assert any(passage in excerpt for excerpt in result["citation_excerpts"].values())
+    if passage == CONFLICT:
+        assert result == json.loads(gzip.decompress(RECORDS.read_bytes()))["synthetic_conflict"]

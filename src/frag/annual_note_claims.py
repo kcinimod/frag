@@ -29,6 +29,7 @@ REVENUE_CONCEPTS = CONTRACT_REVENUE_CONCEPTS | {"us-gaap:revenues"}
 NOTE_NUMBER = re.compile(r"\bnotes?\s+(\d+)\b", re.I)
 NOTE_HEADING = re.compile(r"^(?:note\s+)?(\d+)\s*[.:–—-]\s*[a-z]", re.I)
 REVENUE_LABEL = re.compile(r"\b(?:revenue|(?:net )?sales)\b", re.I)
+REVENUE_MENTION = re.compile(r"\b(?:revenues?|sales)\b", re.I)
 REVENUE_SECTION = re.compile(r"^(?:net )?(?:revenues?|sales)\s*:?$", re.I)
 REVENUE_TOTAL_LABEL = re.compile(r"^total (?:net )?(?:revenues?|sales)$", re.I)
 PRODUCT_OR_SERVICE_AXIS = "srt:productorserviceaxis"
@@ -795,7 +796,7 @@ def _reported_revenue_scope(
     if re.match(
         r"Had the acquisition of [^,.]+ occurred as of [A-Z][a-z]+ \d{1,2}, \d{4}, "
         r"net sales on a pro forma basis for fiscal \d{4} would have been\b", text, re.I,
-    ) and len(REVENUE_LABEL.findall(text)) == 1:
+    ) and len(REVENUE_MENTION.findall(text)) == 1:
         return "inapplicable", "The original passage presents hypothetical sales assuming an earlier acquisition."
 
     contribution = _reported_acquisition_contribution(text)
@@ -808,7 +809,7 @@ def _reported_revenue_scope(
 
 
 def _reported_acquisition_contribution(text: str) -> tuple[str, date] | None:
-    if (len(REVENUE_LABEL.findall(text)) != 1
+    if (len(REVENUE_MENTION.findall(text)) != 1
             or re.search(r"\b(?:pro forma|would have)\b", text, re.I)):
         return None
     inclusion = re.search(
