@@ -4,9 +4,8 @@ The FY2023 annual lookup now verifies **$19,372,000,000** from the original
 Table 39 consolidated revenue cell at `8:1158727` for October 1, 2022 through
 September 30, 2023. The FY2024 lookup reproduces the supported
 **$20,178,000,000** answer and its evidence. The focused replay rebuilds
-disclosure discovery from the original instead of reusing the cohort's
-discovery cache. The independent scorer
-credits all four disclosure groups for both years and reopens all 137
+disclosure discovery from the original filing. The independent scorer
+credits all four disclosure groups for both years and reopens all 138
 emitted citations.
 [Original filing custody](../custody.zip) · [Retained #152 requests and replies](../remaining-evidence/captures.zip)
 
@@ -23,19 +22,23 @@ obligation excerpts unresolved while supporting the separate general
 recognition policy. The lookup can now adjudicate the two excerpts
 independently when the original wording establishes same-period deductions
 and an unsatisfied obligation schedule measured after the selected interval.
-The retained model review is identical. The obligation schedule remains in
-the case's decision record with a reopened excerpt.
+The retained model review is identical. The result cites the original
+schedule under **Future obligations outside the reporting period**.
 [Earlier focused review](../becton-dickinson-qualification-review/README.md)
 
 Two labeled derivatives move the deductions to the next period or date the
 unsatisfied obligation schedule inside FY2023. Both retain the cited
-disclosure gap. The existing true revenue conflict and mixed tax-and-revenue
-conflict controls also continue to withhold the amount.
+disclosure gap. Two authored review variants place a supported recognition
+decision later in the batch or omit support for both general policies. The
+first returns FY2023 revenue with the later policy citation. The second
+withholds it at the recognition gate. The independent scorer evaluates the
+two original replays. The existing true revenue conflict and mixed
+tax-and-revenue conflict controls also withhold the amount.
 
 The [focused cases](cases.json.gz) record the source hashes, requests and
 replies, stopping points, decisions, independent scores, and reopened
 citations. The record SHA-256 is
-`021ec0fdbd51f38964bbfd7189712698c07e16c523d0c98586336005579ab0ec`.
+`203d8ecf2473cd8b27aa0b575848659f77396b232277c18622b47ed0c9447d9e`.
 
 ## Offline verification
 

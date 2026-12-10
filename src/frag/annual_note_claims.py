@@ -656,9 +656,7 @@ def _targeted_review(
                 status, reason = "supported", "Original domestic and foreign net sales reconcile to consolidated net sales."
             if status in ("conflicting", "unresolved") and (scope := _independent_measure(candidate)):
                 status, reason = "inapplicable", scope
-            if status == "unresolved" and any(
-                item["topic"] == "revenue_recognition" and item["status"] == "supported" for item in decisions
-            ) and (timing := _separate_revenue_timing(candidate, observation)):
+            if status == "unresolved" and (timing := _separate_revenue_timing(candidate, observation)):
                 decisions.extend(timing)
                 continue
             if (status in ("supported", "inapplicable") and candidate.topic == "revenue_qualification"):
@@ -749,6 +747,7 @@ def _separate_revenue_timing(candidate: NoteCandidate, observation: Record) -> l
         return []
     return [
         {"topic": "revenue_qualification", "status": status, "reason": reason, "sources": [ref],
+         **({"scope": "future_obligations"} if status == "inapplicable" else {}),
          "total": None, "period_header": None, "observation": observation, "locators": [source.locator]}
         for ref, source, status, reason in (
             (deduction_ref, deductions, "supported",
@@ -1360,12 +1359,18 @@ def interpret_notes(
             requirements.append("applicable_notes")
         notes = {}
         for decision in decisions:
-            if decision["status"] == "inapplicable":
+            scope = decision.get("scope")
+            if scope == "future_obligations":
+                title = "Future obligations outside the reporting period"
+            elif decision["status"] == "inapplicable":
                 continue
+            elif scope == "statement_reconciliation":
+                title = "Statement revenue reconciliation"
+            else:
+                title = decision["topic"].replace("_", " ").capitalize()
             for key, locator in zip(decision["sources"], decision["locators"], strict=True):
                 notes[key] = {"id": f'disclosure-{key.replace(":", "-")}', "number": None,
-                              "title": ("Statement revenue reconciliation" if decision.get("scope") == "statement_reconciliation"
-                                        else decision["topic"].replace("_", " ").capitalize()), "locator": locator,
+                              "title": title, "locator": locator,
                               **({"original_element": True} if "start" not in locator else {})}
         updated = fact | {
             "status": "provisional" if requirements else "verified",

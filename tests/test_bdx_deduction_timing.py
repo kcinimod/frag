@@ -4,7 +4,7 @@ import gzip
 import importlib
 from io import BytesIO
 import json
-from typing import Any
+from typing import Any, Literal
 from zipfile import ZipFile
 
 import pytest
@@ -27,6 +27,7 @@ CONTROLS = {
 
 def deduction_timing_lookup(
     monkeypatch: pytest.MonkeyPatch, year: int, control: str | None = None,
+    *, recognition_review: Literal["reordered", "unsupported"] | None = None,
 ) -> dict[str, Any]:
     monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
     runner = importlib.import_module("lookup_model_periods")
@@ -47,7 +48,17 @@ def deduction_timing_lookup(
                 key: (value["topic"], set(value["sources"])) for key, value in retained.items()
             }
             request = prior
-        return str(runner.replay_case(baseline, stage, request))
+        reply_text = str(runner.replay_case(baseline, stage, request))
+        if recognition_review is None or stage not in {"notes-review-2023-1", "notes-review-2023-2"}:
+            return reply_text
+        decisions = json.loads(reply_text)["claims"]
+        candidates = json.loads(request["messages"][1]["content"])["candidates"]
+        for decision in decisions:
+            candidate = candidates[decision["candidate"]]
+            if candidate["topic"] == "revenue_recognition" and decision["status"] == "supported":
+                if stage.endswith("-1") or recognition_review == "unsupported":
+                    decision.update(status="inapplicable", reason="The general recognition policy was not credited.")
+        return json.dumps({"claims": list(reversed(decisions))})
 
     case = runner.run(
         archive, reply, model_statements=True, model_money=True, model_notes=True,
@@ -65,6 +76,7 @@ def deduction_timing_lookup(
     baseline_outcome = baseline["notes_interpretation"]["outcomes"][baseline_fact["fact_id"]]
     assert fact["reporting_period"] == baseline_fact["reporting_period"]
     assert fact["locators"]["value"] == baseline_fact["locators"]["value"]
+    original_replay = control is None and recognition_review is None
     excerpts = {
         ref: citation_text(original, case["original_sha256"], {"title": "Original note", "locator": locator})
         for decision in outcome["decisions"]
@@ -76,9 +88,9 @@ def deduction_timing_lookup(
         "baseline": {
             "original_sha256": baseline["original_sha256"], "gaps": baseline_outcome["gaps"],
             "status": baseline["lookup"]["answer"]["status"],
-            "score": disclosure_score(original, baseline, year) if control is None else None,
+            "score": disclosure_score(original, baseline, year) if original_replay else None,
         },
-        "score": disclosure_score(original, case, year) if control is None else None,
+        "score": disclosure_score(original, case, year) if original_replay else None,
     }
 
 
@@ -99,12 +111,32 @@ def test_fy2023_revenue_passes_after_separating_deductions_and_future_obligation
     assert "estimated to be approximately $2.8 billion at September 30, 2025" in result["excerpts"][OBLIGATIONS]
     assert "foreign tax" in result["excerpts"][TAX_EXPENSE] and "Embecta" in result["excerpts"][TAX_EXPENSE]
     assert "disclosure-8-1607567" in case["citation_excerpts"]
+    future, = (citation for citation in answer["citations"] if citation["id"] == "disclosure-8-1615791")
+    assert future["title"] == "Future obligations outside the reporting period"
+    assert "September 30, 2025" in case["citation_excerpts"][future["id"]]
+    assert "disclosure-8-1399177" not in case["citation_excerpts"]
     assert result["baseline"]["score"]["outcome"] == "evidence_gap"
     score = result["score"]
     assert score["outcome"] == "supported_answer"
     assert score["reopened_citations"] == score["citations"]
     assert all(score["required_disclosure_citations"].values())
     assert result == json.loads(gzip.decompress(RECORDS.read_bytes()))["BDX-2023"]
+
+
+def test_fy2023_revenue_is_independent_of_recognition_reply_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    result = deduction_timing_lookup(monkeypatch, 2023, recognition_review="reordered")
+    case = result["case"]
+    assert case["lookup"]["answer"]["status"] == "answered"
+    assert case["lookup"]["fact"]["normalized_amount"] == "19372000000"
+    assert "when the customer obtains control" in case["citation_excerpts"]["disclosure-8-1604126"]
+    assert result == json.loads(gzip.decompress(RECORDS.read_bytes()))["reordered_recognition"]
+
+
+def test_fy2023_deductions_cannot_replace_a_supported_recognition_policy(monkeypatch: pytest.MonkeyPatch) -> None:
+    result = deduction_timing_lookup(monkeypatch, 2023, recognition_review="unsupported")
+    assert result["case"]["lookup"]["answer"]["status"] == "evidence_unavailable"
+    assert "Provide original revenue recognition evidence for the annual consolidated observation." in result["gaps"]
+    assert result == json.loads(gzip.decompress(RECORDS.read_bytes()))["unsupported_recognition"]
 
 
 def test_fy2024_revenue_preserves_the_supported_answer(monkeypatch: pytest.MonkeyPatch) -> None:
