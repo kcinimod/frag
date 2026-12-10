@@ -597,6 +597,7 @@ def _targeted_review(
     gaps: list[str] = []
     reconciled = False
     partial_breakdowns: list[tuple[NoteCandidate, Record]] = []
+    acquisition_basis: dict[str, dict[str, int]] = {}
     for number, batch in enumerate(_candidate_batches(candidates), 1):
         stage = f'notes-review-{fact["reporting_period"]["fiscal_year"]}-{number}'
         topic = next(iter(batch.values())).topic
@@ -643,6 +644,14 @@ def _targeted_review(
             key, status, reason = claim["candidate"], claim["status"], claim["reason"]
             reviewed.add(key)
             candidate = batch[key]
+            if status in ("conflicting", "unresolved"):
+                scope_decision = _reported_revenue_scope(candidate, fact["reporting_period"]["end"], status)
+                if scope_decision is not None:
+                    status, reason = scope_decision
+            if (status == "inapplicable" and candidate.topic == "revenue_breakdown"
+                    and _consolidated_geographic_partition(candidate)
+                    and _reconciles_components(inventory, fact, candidate)):
+                status, reason = "supported", "Original domestic and foreign net sales reconcile to consolidated net sales."
             if status in ("conflicting", "unresolved") and (scope := _independent_measure(candidate)):
                 status, reason = "inapplicable", scope
             if status == "unresolved" and any(
@@ -650,6 +659,10 @@ def _targeted_review(
             ) and (timing := _separate_revenue_timing(candidate, observation)):
                 decisions.extend(timing)
                 continue
+            if (status in ("supported", "inapplicable") and candidate.topic == "revenue_qualification"):
+                acquisition_basis.update(_acquisition_scope_sources(
+                    inventory, candidate, fact["reporting_period"]["end"],
+                ))
             if status in ("conflicting", "unresolved"):
                 gaps.append(reason)
             if candidate.topic == "revenue_breakdown" and status == "supported":
@@ -682,6 +695,14 @@ def _targeted_review(
             })
             reconciled = True
             break
+    if acquisition_basis:
+        _cite_consolidation_policy_heading(inventory, decisions)
+        decisions.append({
+            "topic": "revenue_qualification", "status": "supported",
+            "reason": "The original acquisition note establishes inclusion from each disclosed effective date.",
+            "sources": list(acquisition_basis), "total": None, "period_header": None,
+            "observation": observation, "locators": list(acquisition_basis.values()),
+        })
     return decisions, gaps, reconciled
 
 
@@ -734,6 +755,131 @@ def _separate_revenue_timing(candidate: NoteCandidate, observation: Record) -> l
              f"The schedule concerns unsatisfied service and installation obligations as of {as_of[0].isoformat()}."),
         )
     ]
+
+
+def _consolidated_geographic_partition(candidate: NoteCandidate) -> bool:
+    labels = {source.text.casefold() for source in candidate.sources.values() if source.cell is not None}
+    if not {"united states of america", "other countries", "total net sales"} <= labels:
+        return False
+    text = " ".join(source.text for source in candidate.sources.values() if source.cell is None)
+    return bool(re.search(
+        r"\bnet sales to customers located in the United States and to those in other countries\b", text, re.I,
+    ) and re.search(r"\bcompany['\u2019]s consolidated net sales\b", text, re.I))
+
+
+def _reported_revenue_scope(
+    candidate: NoteCandidate, observation_end: str, status: str,
+) -> tuple[str, str] | None:
+    """Resolve original wording that identifies a policy, included amount, or separate basis."""
+    if len(candidate.sources) != 1:
+        return None
+    source, = candidate.sources.values()
+    if source.cell is not None or source.from_statement or MATERIAL_QUALIFICATION.search(source.text):
+        return None
+    text = source.text
+    if status == "unresolved" and candidate.topic == "revenue_recognition" and re.search(
+        r"\baccrues? customer rebates and credits as a reduction within net sales as the revenue is recognized\b",
+        text, re.I,
+    ):
+        return "supported", "Customer rebates and credits reduce net sales as revenue is recognized."
+    if candidate.topic != "revenue_qualification":
+        return None
+    if status == "unresolved" and re.search(
+        r"\bincludes variable consideration in the transaction price\b.{0,480}\bonly to the extent it is probable "
+        r"that a significant reversal of revenue recognized will not occur\b", text, re.I,
+    ):
+        return "supported", "Variable consideration is included in the transaction price subject to the reversal constraint."
+
+    # Keep the model's decision when the same passage separately asserts a
+    # competing consolidated amount or reports a mixture of accounting bases.
+    if re.match(
+        r"Had the acquisition of [^,.]+ occurred as of [A-Z][a-z]+ \d{1,2}, \d{4}, "
+        r"net sales on a pro forma basis for fiscal \d{4} would have been\b", text, re.I,
+    ) and len(REVENUE_LABEL.findall(text)) == 1:
+        return "inapplicable", "The original passage presents hypothetical sales assuming an earlier acquisition."
+
+    contribution = _reported_acquisition_contribution(text)
+    if contribution is None:
+        return None
+    _, end = contribution
+    if end.isoformat() == observation_end:
+        return "supported", "The contribution is already included in consolidated net sales for the selected interval."
+    return "inapplicable", "The disclosed acquisition contribution belongs to a different reporting interval."
+
+
+def _reported_acquisition_contribution(text: str) -> tuple[str, date] | None:
+    if (len(REVENUE_LABEL.findall(text)) != 1
+            or re.search(r"\b(?:pro forma|would have)\b", text, re.I)):
+        return None
+    inclusion = re.search(
+        r"\boperating results of (?P<business>[^.]+?) were included in the company['\u2019]s results of operations "
+        r"from the effective acquisition date\.", text, re.I,
+    )
+    if inclusion is None:
+        return None
+    business = inclusion["business"]
+    contribution = re.search(
+        rf"\bconsolidated net sales(?: and net income attributable to [^.]+?)? for the fiscal year ended "
+        rf"(?P<close>(?:{MONTH}) \d{{1,2}}, \d{{4}}) includes? approximately \$[\d,.]+ (?:million|billion)"
+        rf"(?: and \$[\d,.]+ (?:million|billion), respectively,)? from the acquisition of {re.escape(business)}\b",
+        text[inclusion.end():], re.I,
+    )
+    if contribution is None:
+        return None
+    dates = _dates(contribution["close"])
+    if len(dates) != 1:
+        return None
+    return business, dates[0]
+
+
+def _acquisition_scope_sources(
+    inventory: "FilingInventory", candidate: NoteCandidate, observation_end: str,
+) -> dict[str, dict[str, int]]:
+    if len(candidate.sources) != 1:
+        return {}
+    (ref, source), = candidate.sources.items()
+    line, character = _position(ref)
+    if source.cell is not None or source.from_statement or MATERIAL_QUALIFICATION.search(source.text):
+        return {}
+    contribution = _reported_acquisition_contribution(source.text)
+    if contribution is None:
+        return {}
+    business, contribution_end = contribution
+    heading_text = f"{business} Acquisition".casefold()
+    observed_end = date.fromisoformat(observation_end)
+    locators = {}
+    blocks = inventory.document.blocks
+    for heading, paragraph in zip(blocks, blocks[1:]):
+        if heading.text.casefold() != heading_text:
+            continue
+        if paragraph.position >= (line, character - 1):
+            continue
+        statement = re.match(
+            rf"On ((?:{MONTH}) \d{{1,2}}, \d{{4}}), the Company\b[^.]+\bacquired\b[^.]+\b{re.escape(business)}\b",
+            paragraph.text, re.I,
+        )
+        if statement:
+            acquisition_dates = _dates(statement[1])
+            if len(acquisition_dates) == 1 and acquisition_dates[0] <= min(observed_end, contribution_end):
+                locator = paragraph.locator()
+                locators[position_reference(locator)] = locator
+    return locators if len(locators) == 1 else {}
+
+
+def _cite_consolidation_policy_heading(inventory: "FilingInventory", decisions: list[Record]) -> None:
+    headings = [block for block in inventory.document.blocks if NOTE_HEADING.match(block.text)]
+    for decision in decisions:
+        if decision["topic"] != "consolidation" or decision["status"] != "supported":
+            continue
+        position = _position(decision["sources"][-1])
+        governing = next((block for block in reversed(headings) if block.position < position), None)
+        if governing is None or "accounting policies" not in governing.text.casefold():
+            continue
+        locator = governing.locator()
+        ref = position_reference(locator)
+        if ref not in decision["sources"]:
+            decision["sources"].insert(0, ref)
+            decision["locators"].insert(0, locator)
 
 
 def _independent_measure(candidate: NoteCandidate) -> str | None:
