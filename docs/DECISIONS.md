@@ -1,5 +1,31 @@
 # Decision log
 
+## Preserve the executable revision behind the #152 capture (#153)
+
+The retained #152 records are at `02e88d3`. They pin `245b138` as the
+revision that produced the lookup outputs. The follow-up integration includes
+both histories. Replay preserves the original requests, replies, and scoring
+references. Focused controls identify cases that use authored replies and
+retain those replies with the evidence they reviewed.
+
+## Verify reconciliation precision and the role of a partial note (#156, #157)
+
+A complete original breakdown must use a single component axis and tie to
+the consolidated amount. Both the printed amounts and their Inline XBRL
+accuracy must meet statement precision. If the selected statement provides
+the exact breakdown, a separate original note can corroborate a matching
+tagged component for the same period. Preserve applicable conflicts as gaps.
+
+## Keep original disclosure scope in the verification record (#158 through #160)
+
+Separate standing recognition and deduction policies from a schedule of
+future obligations. Cite the schedule when its dates explain its exclusion
+from the selected observation. Preserve discontinued operations as a
+qualification on the reported presentation. Credit an included acquisition
+contribution for its disclosed period and retain the original effective-date
+evidence. A conflicting review can be cleared only when the complete source
+supports the alternative reporting basis or the included component.
+
 ## Evaluate the integrated annual evidence follow-up against #141 (#152)
 
 Use the passing #141 repeat and frozen opened-cohort scorer for the

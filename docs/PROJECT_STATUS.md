@@ -1,5 +1,50 @@
 # Project status
 
+## Focused annual revenue evidence after #152 (#154 through #160)
+
+The focused checks use the original filings and #152 lookup questions.
+They retain the original model replies and record any authored disclosure
+review used by a focused check. The historical capture reproduced all 40
+case records, the frozen score, and the comparison byte for byte with
+sockets blocked. Nine previously withheld amounts pass the frozen scorer in
+the focused checks.
+The new 40-question comparison is tracked in [#161](https://github.com/kcinimod/frag/issues/161).
+
+The integration commits are `dabb5f3` (#154), `a70a111` (#155),
+`67366d8` (#156), `352590e` (#157), `9b84a67` (#158), `78ca532` (#159),
+and `a82234b` (#160). Review fixes continue through `ea5b379`. The
+socket-blocked rechecks cover unrelated issuer names, missing or invalid
+components, decision order and excluded-obligation citations, and genuine
+conflicts in mixed acquisition passages.
+
+| Issue | Focused result |
+| --- | --- |
+| #154 | AbbVie and CDW retain all six dated observations and both FY2021 inventory gaps. The Avnet and Sprouts grounded abstentions reproduce. [Evidence and replay](../artifacts/phase06/annual-lookup-evaluation/abbvie-cdw-inventory-followup/README.md) |
+| #155 | Align and Xylem retain all six dated observations. An acquisition date and an acquired company's fiscal-year name fail to establish an issuer assignment. [Evidence and replay](../artifacts/phase06/annual-lookup-evaluation/align-xylem-naming-followup/README.md) |
+| #156 | Avnet FY2023–FY2025 and Becton Dickinson FY2025 retain cited breakdown gaps. The lookup checks the precision of both the printed value and the Inline XBRL declaration. [Evidence and replay](../artifacts/phase06/annual-lookup-evaluation/breakdown-precision-followup/README.md) |
+| #157 | Wingstop verifies USD 357,521,000 for FY2022 and USD 460,055,000 for FY2023 with the retained replies. FY2024 reproduces, and all 75 citations reopen. [Evidence and replay](../artifacts/phase06/annual-lookup-evaluation/wingstop-combined-reconciliation/README.md) |
+| #158 | Becton Dickinson verifies USD 19,372,000,000 for FY2023 using the retained replies. The lookup adjudicates current deductions and future obligations separately and preserves FY2024. [Evidence and replay](../artifacts/phase06/annual-lookup-evaluation/becton-dickinson-deduction-timing/README.md) |
+| #159 | Jacobs verifies USD 10,851,420,000, USD 11,500,941,000, and USD 12,029,783,000 for FY2023–FY2025 with reviewed disclosure replies. The frozen scorer reopens 121 citations and credits all four required disclosure groups for each year. [Evidence and replay](../artifacts/phase06/annual-lookup-evaluation/jacobs-revenue-scope-review/README.md) |
+| #160 | HEICO verifies USD 2,968,105,000, USD 3,857,669,000, and USD 4,485,044,000 for FY2023–FY2025 with retained replies. The lookup distinguishes reported contributions from a hypothetical pro forma presentation. [Evidence and replay](../artifacts/phase06/annual-lookup-evaluation/heico-reported-revenue-followup/README.md) |
+
+Run the full test suite and type checking from the integration worktree in
+PowerShell with the locked environment installed.
+
+```powershell
+$env:PYTHONPATH = 'src'
+$suiteScratch = Join-Path .. ('issues-154-160-final-suite-' + [guid]::NewGuid())
+.venv/Scripts/python.exe -B -m pytest -q -p no:cacheprovider --tb=short -ra --basetemp $suiteScratch
+.venv/Scripts/python.exe -B -m mypy --cache-dir ../../build/mypy-154-160
+```
+
+The full suite at `909a0a2` recorded 862 passes, four skips, and six
+failures. The four FinQA checks require their pinned optional evaluator. Five
+historical replay failures also reproduced on `80ee27a`. Three concern old
+planner metadata in the saved note replays, and two concern the #110 receipt
+byte comparison. The sixth was the Autodesk complete grouped breakdown.
+The targeted replay passed after the fix in `44a7b56`. The final affected
+suite passed all 271 socket-blocked checks, and mypy checked 101 source files.
+
 ## Combined annual revenue evidence comparison (#152)
 
 The combined run on all 40 opened questions passed the evidence gates
