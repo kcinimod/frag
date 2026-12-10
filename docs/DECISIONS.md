@@ -1,5 +1,16 @@
 # Decision log
 
+## Bind alternate annual revenue observations to their own filing (#162)
+
+Record the accession, reporting interval, basis and original locators for
+each observation from a later comparative or a previously unreviewed annual
+report. Keep the original filing-scoped disposition with its own evidence.
+For Becton Dickinson FY2025, the later continuing-operations reconciliation
+and discontinued-operations amount explain the relationship between the
+two reporting bases. Record unavailable original checks as blockers and
+retain the reviewed Inline XBRL source when available.
+[Original 10-K audit](../artifacts/phase06/annual-lookup-evaluation/original-10k-audit/README.md)
+
 ## Preserve the executable revision behind the #152 capture (#153)
 
 The retained #152 records are at `02e88d3`. They pin `245b138` as the

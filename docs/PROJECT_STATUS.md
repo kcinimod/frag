@@ -1,5 +1,19 @@
 # Project status
 
+## Original 10-K evidence audit (#162)
+
+The original filing audit accounts for all 27 frozen #152 evidence gaps.
+It carries forward nine focused verified references and documents the
+disposition for each of the 18 remaining filing-scoped cases. The separate
+2021 AbbVie and CDW reports supply dated consolidated revenue of
+USD 56,197 million and USD 20,820.8 million, respectively. The 2026 Becton
+Dickinson report supports FY2025 continuing-operations revenue of
+USD 18,544 million and documents the USD 3,296 million discontinued-operations
+bridge to the original USD 21,840 million presentation. The retained later
+filing reopens both reconciliations offline. The audit lists the unavailable
+alternate raw Inline XBRL checks and remaining original evidence requirements.
+[Evidence ledger and PowerShell verification](../artifacts/phase06/annual-lookup-evaluation/original-10k-audit/README.md)
+
 ## Focused annual revenue evidence after #152 (#154 through #160)
 
 The focused checks use the original filings and #152 lookup questions.

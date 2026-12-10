@@ -4,7 +4,8 @@ The audit accounts for the 27 gaps in the [passing #152 comparison](../remaining
 Nine are carried forward as verified focused references. The 18 audited requests
 keep their original filing-scoped gaps. The FY2021 AbbVie and CDW reports supply
 dated revenue observations outside the original 2024 statement inventories.
-BD's 2026 Form 10-K provides a separate, exactly reconciled FY2025
+BD's 2025 Form 10-K provides an exact consolidation-axis bridge across two
+tables. Its 2026 Form 10-K provides a separate, exactly reconciled FY2025
 continuing-operations result and an arithmetic bridge back to the 2025 statement.
 Additional source material is linked here and was kept outside the comparison
 inputs for #161.
@@ -235,6 +236,28 @@ Medical's organizational-unit detail.
 [Original statement](https://www.sec.gov/Archives/edgar/data/10795/000001079525000099/bdx-20250930.htm#f-68) ·
 [Original Note 8 locators](../breakdown-precision-followup/)
 
+The Note 8 corporate Other dash at `8:1731145` is a tagged zero
+(`f-667`, `c-249`, `ixt:fixed-zero`, `us-gaap:CorporateNonSegmentMember`).
+Table 49's operating-segment aggregate at `8:1756874` is USD 21,840
+million (`f-687`, `c-262`, `us-gaap:OperatingSegmentsMember`). Both facts
+use the sole `srt:ConsolidationItemsAxis`, the original FY2025 duration,
+`us-gaap:Revenues`, USD, scale 6 and decimals -6. The two amounts add to
+the undimensioned Table 48 company total at `8:1740458` (`f-676`, `c-1`)
+and the income statement total. Table 48's three segment subtotals of
+11,456, 5,167, and 5,217 million plus Other also give 21,840 million.
+[Operating-segment aggregate](https://www.sec.gov/Archives/edgar/data/10795/000001079525000099/bdx-20250930.htm#f-687) ·
+[Corporate Other](https://www.sec.gov/Archives/edgar/data/10795/000001079525000099/bdx-20250930.htm#f-667) ·
+[Company total](https://www.sec.gov/Archives/edgar/data/10795/000001079525000099/bdx-20250930.htm#f-676)
+
+This is actionable original-basis corroboration. Table 48's segment
+subtotals carry a business-segment dimension in addition to the
+consolidation dimension. Table 49 contains the operating aggregate, while
+the fixed-zero corporate member and the undimensioned total are in Table
+48. The existing verifier requires a complete same-column, single-axis
+breakdown in one table, validates the leaf rows, and accepts numeric decimal
+tags. The detailed rows still leave a USD 1 million shortfall, and the
+cross-table aggregate check remains outside that verifier's evidence rule.
+
 The later Form 10-K, accession `0000010795-26-000039`, presents
 comparative September annual closes 2024–2026. The basis changes because
 BD completed the separation and combination of its Biosciences and
@@ -256,11 +279,12 @@ and USD unit with `scale=6` and `decimals=-6`. The issuer-hosted
 2026 download used for raw tag inspection has SHA-256
 `9e7135d7b91d16cb3f0eae80e6f1e370f04014cc18b179b89458c6dfb0a9c550`.
 The content preserves Inline XBRL fact/context IDs used above. The
-published sources are the custody references for this review.
+[retained issuer-hosted HTML](originals/0000010795-26-000039.htm.gz) reopens
+these facts offline.
 
-**Disposition.** The FY2025 as-filed lookup remains withheld. Within the
-two reviewed 10-Ks, the applicable original-scope breakdowns either miss
-the total or have the segment-only scope described above. The exact
+**Disposition.** The FY2025 as-filed lookup remains withheld. The strongest
+original-scope candidate is the cross-table consolidation-axis bridge.
+An eligible complete single-table breakdown remains outstanding. The exact
 USD 18,544 million continuing-operations reconciliation and the
 continuing/discontinued bridge are actionable evidence under the 2026
 accession. The arithmetic bridge combines separate concepts on a later
@@ -291,7 +315,9 @@ retained by #157–#160. They were already verified in the focused run.
   still needs approved naming evidence for each of its three columns.
 - `BDX-2025` has a separate supported USD 18,544 million result on the
   2026 filing's continuing-operations basis, with a documented bridge to
-  the 2025 as-filed amount. The original exact breakdown gate still withholds.
+  the 2025 as-filed amount. The 2025 consolidation-axis bridge supplies
+  additional original-basis corroboration. The original exact breakdown gate
+  still withholds.
 - The remaining 15 audited cases retain their exact original statement
   observations and the same issuer-name or breakdown requirements.
   Raw alternative checks are incomplete for those cases. The audit
@@ -301,12 +327,15 @@ retained by #157–#160. They were already verified in the focused run.
 
 From the checkout in PowerShell with the locked Python environment available,
 compare the recorded case IDs with the frozen #152 candidate score. The
-command also reopens all relative record links.
+command also reopens relative record links and checks the retained BD
+filings' original bytes and both reporting bases.
 
 ```powershell
 $python = if (Test-Path .venv/Scripts/python.exe) { '.venv/Scripts/python.exe' } else { '../../.venv/Scripts/python.exe' }
 @'
 import gzip
+from hashlib import sha256
+from io import BytesIO
 import json
 from pathlib import Path
 import re
@@ -328,5 +357,37 @@ assert set(audit_ids + reference_ids) == gaps
 for target in re.findall(r"\]\((\.\./[^)#]+)", content):
     assert (audit.parent / target).exists(), target
 print("27 frozen case IDs match (18 audited and 9 focused references). Relative record links resolve.")
+
+def reopen_amount(html, fact_id):
+    pattern = rf'<ix:nonfraction\b([^>]*\bid="{fact_id}"[^>]*)>([^<]+)</ix:nonfraction>'
+    fact = re.search(pattern, html, re.I)
+    assert fact, fact_id
+    attributes, value = fact.groups()
+    attributes = attributes.lower()
+    assert all(attribute in attributes for attribute in ('unitref="usd"', 'scale="6"', 'decimals="-6"'))
+    if 'format="ixt:fixed-zero"' in attributes:
+        return 0
+    return int(value.replace(",", ""))
+
+with ZipFile(root / "custody.zip") as custody:
+    with ZipFile(BytesIO(custody.read("runner/inputs.zip"))) as filings:
+        original = filings.read("0000010795-25-000099/original.htm")
+assert sha256(original).hexdigest() == "c34265db2857ac314a43b87c893c8600b4b757afbc0f9fd0b15d021dbc24607b"
+original_html = original.decode("utf-8-sig")
+segments = reopen_amount(original_html, "f-687")
+other = reopen_amount(original_html, "f-667")
+assert (segments, other) == (21840, 0)
+assert segments + other == reopen_amount(original_html, "f-676") == reopen_amount(original_html, "f-68")
+
+bd = gzip.decompress((audit.parent / "originals/0000010795-26-000039.htm.gz").read_bytes())
+assert sha256(bd).hexdigest() == "9e7135d7b91d16cb3f0eae80e6f1e370f04014cc18b179b89458c6dfb0a9c550"
+html = bd.decode("utf-8-sig")
+geography = [reopen_amount(html, fact_id) for fact_id in ("f-968", "f-971", "f-974", "f-977")]
+assert geography == [11443, 3429, 2384, 1288]
+continuing = reopen_amount(html, "f-69")
+discontinued = reopen_amount(html, "f-405")
+assert sum(geography) == reopen_amount(html, "f-980") == continuing == 18544
+assert discontinued == 3296 and continuing + discontinued == 21840
+print("Both retained BD filing hashes and the original consolidation and later recast amounts match.")
 '@ | & $python -B -
 ```
