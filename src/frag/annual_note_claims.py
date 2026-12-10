@@ -435,7 +435,7 @@ def _reconciles_components(inventory: "FilingInventory", fact: Record, candidate
     if candidate.total is None or candidate.period_header is None:
         return False
     total, header = (candidate.sources[ref] for ref in (candidate.total, candidate.period_header))
-    if total.cell is None or header.cell is None:
+    if total.cell is None or header.cell is None or not _at_statement_precision(fact, total.cell):
         return False
     subtotals = {source.cell.row for source in candidate.sources.values()
                  if source.cell and source.cell.columns.start == 1
@@ -458,11 +458,12 @@ def _reconciles_components(inventory: "FilingInventory", fact: Record, candidate
         name, member = dimensions[0]
         if not name or member is None or not member.text:
             continue
-        if (axis is not None and name != axis) or member.text in components:
+        if ((axis is not None and name != axis) or member.text in components
+                or not _at_statement_precision(fact, cell)):
             return False
         axis = name
         components[member.text] = Decimal(amount)
-    return bool(components and sum(components.values()) == Decimal(fact["normalized_amount"]))
+    return len(components) >= 2 and sum(components.values()) == Decimal(fact["normalized_amount"])
 
 
 def _product_service_amounts(
@@ -480,7 +481,8 @@ def _product_service_amounts(
         tag = cell.cell.inline_facts[0]
         dimensions = inventory.document.contexts[tag.attrs.get("contextref") or ""][0].dimensions
         if (not label or label in breakdown or len(dimensions) != 1
-                or 10 ** int(tag.attrs.get("scale") or "0") != fact["scale"]):
+                or 10 ** int(tag.attrs.get("scale") or "0") != fact["scale"]
+                or not _at_statement_precision(fact, cell)):
             return {}
         axis, member = dimensions[0]
         if (not axis or axis.casefold() != PRODUCT_OR_SERVICE_AXIS
@@ -881,6 +883,19 @@ def _check_total(
         raise ValueError("The note cites a total without any original breakdown amounts in its annual column.")
     if _checked_tagged_amount(inventory, fact, total.cell) != fact["normalized_amount"]:
         raise ValueError("The note total's amount or currency disagrees with the revenue observation.")
+
+
+def _at_statement_precision(fact: Record, cell: GridCell) -> bool:
+    """Require both the visible amount and Inline XBRL accuracy at statement precision."""
+    tag, = cell.cell.inline_facts
+    statement_decimals = len(fact["raw_amount"].partition(".")[2]) - (len(str(fact["scale"])) - 1)
+    displayed_decimals = len(cell.cell.text.partition(".")[2]) - int(tag.attrs.get("scale") or "0")
+    if displayed_decimals < statement_decimals:
+        return False
+    declared = tag.attrs.get("decimals") or ""
+    return declared == "INF" or (
+        re.fullmatch(r"[+-]?\d+", declared) is not None and int(declared) >= statement_decimals
+    )
 
 
 def _checked_tagged_amount(
