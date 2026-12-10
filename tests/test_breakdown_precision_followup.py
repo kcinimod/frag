@@ -18,7 +18,9 @@ from test_model_periods import EVALUATION, PHASE, alter_original_heading, evalua
 
 CAPTURES = "remaining-evidence/captures.zip"
 CASE_ID = "BDX-2025"
-CONTROLS = ("exact", "rounded", "visible_rounded", "rounded_total", "mixed_axis")
+CONTROLS = (
+    "exact", "rounded", "visible_rounded", "rounded_total", "mixed_axis", "wrong_period", "wrong_concept", "untagged",
+)
 CONTROL_RECORD = EVALUATION / "breakdown-precision-followup/controls.json.gz"
 GEOGRAPHIC_AMOUNTS = ("8:1931379", "8:1933636", "8:1935514", "8:1937385")
 
@@ -34,6 +36,17 @@ def replay_breakdown(
     # statement amount fixed. The original components sum to USD 21,839 million.
     if control != "original":
         archive = alter_original_heading(archive, 1933881, ">4,729<", ">4,730<")
+    if control in {"wrong_period", "wrong_concept", "untagged"}:
+        # Keep the surviving valid amounts equal to the statement total. An
+        # unverified row cannot be dropped to obtain a numerical tie-out.
+        archive = alter_original_heading(archive, 1933881, ">4,730<", ">7,823<")
+        if control == "wrong_period":
+            archive = alter_original_heading(archive, 1935514, 'contextRef="c-274"', 'contextRef="c-275"')
+        if control == "wrong_concept":
+            archive = alter_original_heading(archive, 1935514, 'name="us-gaap:Revenues"', 'name="us-gaap:Expenses"')
+        if control == "untagged":
+            archive = alter_original_heading(archive, 1935514, '<ix:nonFraction ', '<xx:nonFraction ')
+            archive = alter_original_heading(archive, 1935759, '</ix:nonFraction>', '</xx:nonFraction>')
     if control == "rounded":
         archive = alter_original_heading(archive, 1933636, 'decimals="-6"', 'decimals="-7"')
     if control == "visible_rounded":
@@ -86,13 +99,13 @@ def test_lookup_requires_a_complete_same_axis_breakdown_at_statement_precision(
     assert all(f"disclosure-{position.replace(':', '-')}" in citations for position in GEOGRAPHIC_AMOUNTS)
     if control == "original":
         assert result == prior
-    else:
-        assert result == json.loads(gzip.decompress(CONTROL_RECORD.read_bytes()))[control]
     if control == "exact":
         assert answer["status"] == "answered"
     else:
         assert answer["reason"] == "unverified"
         assert "reconciliation to the consolidated total" in answer["message"]
+    if control != "original":
+        assert result == json.loads(gzip.decompress(CONTROL_RECORD.read_bytes()))[control]
 
 
 @pytest.mark.parametrize("case_id", ["AVT-2022", "AVT-2023", "AVT-2024", "AVT-2025"])

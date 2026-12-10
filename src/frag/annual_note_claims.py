@@ -475,19 +475,20 @@ def _reconciles_components(inventory: "FilingInventory", fact: Record, candidate
     for source in candidate.sources.values():
         cell = source.cell
         if (cell is None or cell.row in subtotals or not header.cell.row < cell.row < total.cell.row
-                or not set(total.cell.columns) <= set(cell.columns)):
+                or not set(total.cell.columns) <= set(cell.columns)
+                or (not cell.cell.inline_facts and _normalize(source.text, 1) is None)):
             continue
         try:
             amount = _checked_tagged_amount(inventory, fact, cell, dimensioned=True)
         except ValueError:
-            continue
+            return False
         context_ref = cell.cell.inline_facts[0].attrs.get("contextref") or ""
         dimensions = inventory.document.contexts[context_ref][0].dimensions
         if len(dimensions) != 1:
-            continue
+            return False
         name, member = dimensions[0]
         if not name or member is None or not member.text:
-            continue
+            return False
         if ((axis is not None and name != axis) or member.text in components
                 or not _at_statement_precision(fact, cell)):
             return False
