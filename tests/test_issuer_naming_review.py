@@ -17,11 +17,13 @@ from test_model_periods import EVALUATION, evaluation_case
 
 
 BASELINE = "interval-and-name-repair/captures.zip"
+ISSUE_152 = "remaining-evidence/captures.zip"
 CONTROL_RECORDS = EVALUATION / "abbvie-cdw-naming-review/synthetic-controls.json.gz"
 EXPECTED_CELLS = {
     "ABBV": (94, 3, (3, "56,334"), (7, "54,318"), (11, "58,054")),
     "CDW": (31, 4, (3, "20,998.7"), (7, "21,376.0"), (11, "23,748.7")),
 }
+VALUE_CHARACTERS = {"ABBV": (1520785, 1521657, 1522530), "CDW": (1009094, 1009999, 1010904)}
 REVIEWED_PASSAGES = {
     "ABBV": ((474226, "fiscal year ended December 31, 2024"),
              (884169, "fiscal year ended December 31, 2023")),
@@ -74,11 +76,11 @@ def append_synthetic_naming_passage(archive: bytes, passage: str) -> bytes:
 
 
 def replay_review(
-    monkeypatch: pytest.MonkeyPatch, case_id: str, passage: str = "",
+    monkeypatch: pytest.MonkeyPatch, case_id: str, passage: str = "", *, captures_path: str = BASELINE,
 ) -> tuple[dict[str, Any], dict[str, Any], list[str]]:
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
     runner = importlib.import_module("lookup_model_periods")
-    archive, saved = evaluation_case(case_id, captures_path=BASELINE)
+    archive, saved = evaluation_case(case_id, captures_path=captures_path)
     if passage:
         archive = append_synthetic_naming_passage(archive, passage)
     stages = []
@@ -108,21 +110,26 @@ def replay_review(
 
 @pytest.mark.parametrize("ticker", ["ABBV", "CDW"])
 @pytest.mark.parametrize("year", [2022, 2023, 2024])
+@pytest.mark.parametrize("captures_path", [BASELINE, ISSUE_152], ids=["issue141", "issue152"])
 def test_lookup_preserves_dated_cells_when_issuer_names_are_unavailable(
-    monkeypatch: pytest.MonkeyPatch, ticker: str, year: int,
+    monkeypatch: pytest.MonkeyPatch, ticker: str, year: int, captures_path: str,
 ) -> None:
-    result, saved, stages = replay_review(monkeypatch, f"{ticker}-{year}")
+    result, saved, stages = replay_review(monkeypatch, f"{ticker}-{year}", captures_path=captures_path)
     assert result == saved
+    assert all(isinstance(excerpt, str) for excerpt in result["citation_excerpts"].values())
     answer = result["lookup"]["answer"]
     assert answer["reason"] == "unverified"
     assert "did not establish a unique fiscal-year name" in answer["message"]
     table, row, *cells = EXPECTED_CELLS[ticker]
     observations = answer["dated_observations"]
     assert len(observations) == 3
-    for index, (observation, (cell, amount)) in enumerate(zip(observations, cells, strict=True), 1):
+    for index, (observation, (cell, amount), character) in enumerate(
+        zip(observations, cells, VALUE_CHARACTERS[ticker], strict=True), 1,
+    ):
         interval_year = 2025 - index
         assert (observation["start"], observation["end"]) == (f"{interval_year}-01-01", f"{interval_year}-12-31")
         assert (observation["value"]["table"], observation["value"]["row"], observation["value"]["cell"]) == (table, row, cell)
+        assert (observation["value"]["line"], observation["value"]["character"]) == (8, character)
         assert "fiscal_year" not in observation
         assert amount in result["citation_excerpts"][f"dated-revenue-{index}"]
     if ticker == "CDW":

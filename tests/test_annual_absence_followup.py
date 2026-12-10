@@ -8,7 +8,7 @@ from zipfile import ZipFile
 import pytest
 
 from frag.citations import citation_text
-from test_issuer_naming_review import BASELINE, EXPECTED_CELLS, replay_review
+from test_issuer_naming_review import BASELINE, EXPECTED_CELLS, ISSUE_152, replay_review
 from test_model_periods import EVALUATION, evaluation_case
 
 
@@ -34,12 +34,14 @@ def naming_passage(control: str) -> str:
 
 
 @pytest.mark.parametrize("ticker", ["ABBV", "CDW"])
+@pytest.mark.parametrize("captures_path", [BASELINE, ISSUE_152], ids=["issue141", "issue152"])
 def test_fy2021_lookup_needs_names_for_all_original_periods(
-    monkeypatch: pytest.MonkeyPatch, ticker: str,
+    monkeypatch: pytest.MonkeyPatch, ticker: str, captures_path: str,
 ) -> None:
     case_id = f"{ticker}-2021"
-    result, prior, stages = replay_review(monkeypatch, case_id)
+    result, prior, stages = replay_review(monkeypatch, case_id, captures_path=captures_path)
     assert result == prior
+    assert all(isinstance(excerpt, str) for excerpt in result["citation_excerpts"].values())
     assert result["statement_periods"] is None
     assert result["selection_stop"] == "extraction_gap"
     assert result["lookup"]["fact"] is None
@@ -49,7 +51,7 @@ def test_fy2021_lookup_needs_names_for_all_original_periods(
     assert answer["reason"] == "unverified"
     assert "complete, unambiguous inventory of named annual periods" in answer["message"]
 
-    archive, _ = evaluation_case(case_id, captures_path=BASELINE)
+    archive, _ = evaluation_case(case_id, captures_path=captures_path)
     with ZipFile(BytesIO(archive)) as inputs:
         source, = json.loads(inputs.read("manifest.json"))["sources"]
         original = inputs.read(source["path"])
@@ -80,10 +82,11 @@ def test_fy2021_lookup_needs_names_for_all_original_periods(
     ("AVT-2022", {"2023", "2024", "2025"}),
     ("SFM-2021", {"2022", "2023", "2024"}),
 ])
+@pytest.mark.parametrize("captures_path", [BASELINE, ISSUE_152], ids=["issue141", "issue152"])
 def test_grounded_absence_controls_preserve_reopened_inventory(
-    monkeypatch: pytest.MonkeyPatch, case_id: str, years: set[str],
+    monkeypatch: pytest.MonkeyPatch, case_id: str, years: set[str], captures_path: str,
 ) -> None:
-    result, prior, _ = replay_review(monkeypatch, case_id)
+    result, prior, _ = replay_review(monkeypatch, case_id, captures_path=captures_path)
     assert result == prior
     assert result["lookup"]["answer"]["reason"] == "absent"
     assert set(result["statement_periods"]["period_headers"]) == years
