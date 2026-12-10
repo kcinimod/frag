@@ -25,6 +25,9 @@ CONTROLS = {
     "transaction_date": "The acquisition closed on December 31, 2024, during fiscal year 2024.",
     "acquired_company": "The acquired company's fiscal year 2024 ended on December 31, 2024.",
     "acquired_company_trailing_scope": "Fiscal year 2024 ended on December 31, 2024 for the acquired company.",
+    "acquired_company_governing_sentence": (
+        "The following fiscal year dates apply only to the acquired company. Fiscal year 2024 ended on December 31, 2024."
+    ),
     "acquired_company_parenthetical": (
         "The acquired company presents its results for the fiscal years ended December 31, 2024 (fiscal year 2024) "
         "and December 31, 2023 (fiscal year 2023)."
@@ -41,6 +44,10 @@ CONTROLS = {
     ),
     "issuer_second_sentence": (
         "The statements include controlled subsidiaries. Our fiscal year 2024 ended on December 31, 2024."
+    ),
+    "issuer_explicit_scope": (
+        "The following fiscal year dates apply only to the acquired company. "
+        "Our fiscal year 2024 ended on December 31, 2024."
     ),
 }
 
@@ -149,7 +156,14 @@ def test_lookup_requires_issuer_scope_for_the_exact_interval(monkeypatch: pytest
         assert "directly cited issuer name" in observation["gap"]
         assert not monetary_review
         calls = interpretation["calls"]
-        assert any(passage in entry["request"]["messages"][1]["content"] and json.loads(entry["reply"])["claims"]
-                   for stage, entry in calls.items() if stage.startswith("period-names-"))
+        assert any(
+            passage.endswith(candidate["text"])
+            for stage, entry in calls.items() if stage.startswith("period-names-")
+            for ref, candidate in json.loads(entry["request"]["messages"][1]["content"]).items()
+            if ref in json.loads(entry["reply"])["claims"]
+        )
+        if control == "acquired_company_governing_sentence":
+            assert any(item["reason"] == "The preceding fiscal period scope applies to a different entity."
+                       for item in interpretation["rejected_naming_nominations"])
     expected = json.loads(gzip.decompress((REVIEW / "synthetic-controls.json.gz").read_bytes()))
     assert result == expected[control]

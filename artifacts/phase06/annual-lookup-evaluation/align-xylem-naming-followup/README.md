@@ -52,16 +52,19 @@ and ordered date lists also reach monetary review. The synthetic reply
 supplies no monetary evidence, so the amount remains withheld. The
 transaction date and the acquired company's direct and date-list
 assignments leave the dated consolidated cell available and stop at issuer
-naming. The acquired-company controls reproduce incorrect fiscal-year
-links before the scope check covers the whole assignment.
+naming. A preceding sentence that assigns the following dates to an
+acquired company also blocks an unqualified date statement. An explicit
+issuer assignment in the same paragraph reaches monetary review. The
+acquired-company controls reproduce incorrect fiscal-year links before
+the scope check covers the whole assignment.
 
 All original requests, replies and offline case records remain in the
-retained #152 archive. The nine [synthetic control records](synthetic-controls.json.gz)
+retained #152 archive. The eleven [synthetic control records](synthetic-controls.json.gz)
 retain the scripted requests and replies, decisions, citations and outcomes.
 No live inference was needed.
 
 Run from the checkout with the locked dependencies available. This command
-blocks sockets and checks the full six #152 case records, nine synthetic
+blocks sockets and checks the full six #152 case records, eleven synthetic
 records and the prior #144 evidence review.
 
 ```powershell
@@ -70,4 +73,4 @@ $env:PYTHONPATH = 'src;artifacts/phase06'
 & $python -B -c "import sys; from revenue_extraction_fresh_replay import block_sockets; import pytest; sys.addaudithook(block_sockets); raise SystemExit(pytest.main(['-q', '-p', 'no:cacheprovider', 'tests/test_align_xylem_naming.py', 'tests/test_align_xylem_naming_followup.py']))"
 ```
 
-Expect 25 passing checks. There is no UI change to review.
+Expect 27 passing checks. There is no UI change to review.
