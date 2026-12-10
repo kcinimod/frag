@@ -35,6 +35,10 @@ CONFLICT = (
     "31, 2023 includes approximately $175.0 million from the acquisition of Example Components. "
     "But the Company's actual net sales for fiscal 2023 were $2,900 million."
 )
+COMPETING_TOTAL = CONFLICT.replace(
+    "But the Company's actual net sales for fiscal 2023 were $2,900 million.",
+    "For that fiscal year, the correct reported consolidated total was $2,900 million.",
+)
 PLURAL_CONFLICT = CONFLICT.replace("actual net sales", "reported revenues")
 PRO_FORMA_CONFLICT = (
     "Had the acquisition of Example Components occurred as of November 1, 2021, net sales on a pro forma "
@@ -145,7 +149,15 @@ def test_heico_lookup_distinguishes_reported_revenue_from_acquisition_disclosure
     assert score == retained["score"]
 
 
-@pytest.mark.parametrize("passage", [CONFLICT, PLURAL_CONFLICT, PRO_FORMA_CONFLICT])
+PRO_FORMA_COMPETING_TOTAL = PRO_FORMA_CONFLICT.replace(
+    "The Company's reported revenues for fiscal 2023 were $2,900 million.",
+    "For that fiscal year, the correct reported consolidated total was $2,900 million.",
+)
+
+
+@pytest.mark.parametrize(
+    "passage", [CONFLICT, PLURAL_CONFLICT, PRO_FORMA_CONFLICT, COMPETING_TOTAL, PRO_FORMA_COMPETING_TOTAL],
+)
 def test_heico_mixed_acquisition_passage_can_still_contradict_reported_net_sales(
     monkeypatch: pytest.MonkeyPatch, passage: str,
 ) -> None:
@@ -155,5 +167,10 @@ def test_heico_mixed_acquisition_passage_can_still_contradict_reported_net_sales
     assert answer["reason"] == "unverified"
     assert "directly contradicts reported net sales" in answer["message"]
     assert any(passage in excerpt for excerpt in result["citation_excerpts"].values())
-    if passage == CONFLICT:
-        assert result == json.loads(gzip.decompress(RECORDS.read_bytes()))["synthetic_conflict"]
+    retained = {
+        CONFLICT: "synthetic_conflict",
+        COMPETING_TOTAL: "synthetic_competing_total",
+        PRO_FORMA_COMPETING_TOTAL: "synthetic_pro_forma_competing_total",
+    }
+    if passage in retained:
+        assert result == json.loads(gzip.decompress(RECORDS.read_bytes()))[retained[passage]]

@@ -53,7 +53,10 @@ with an empty disclosure discovery cache at the start of each lookup.
 The labeled synthetic control adds an included acquisition contribution and
 a competing claim about reported net sales in the same paragraph. The
 lookup reopens it and withholds the numeric answer at disclosure
-verification. The synthetic case record retains the authored model
+verification. Two additional control passages describe a competing consolidated total
+without repeating the revenue label. Each is withheld, for both the
+included contribution and the hypothetical presentation. The synthetic
+case records retain the authored model
 boundary reply and the reopened citation.
 
 ## Offline verification
