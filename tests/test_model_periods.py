@@ -1532,7 +1532,7 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
             if targeted:
                 component_amount = (
                     f'<ix:nonfraction name="{inline["name"]}" contextRef="{component_context}" '
-                    f'unitRef="{inline["unitref"]}" scale="6" format="{inline["format"]}">'
+                    f'unitRef="{inline["unitref"]}" scale="6" decimals="-6" format="{inline["format"]}">'
                     f'{component_amount}</ix:nonfraction>'
                 )
             component = f"<tr><td>Subscription and other receipts</td><td>{component_amount}</td></tr>"
@@ -1540,7 +1540,7 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
                 component += "<tr><td>Number of stores</td><td>5,131</td></tr>"
             total_row = (
                 f'<tr><td>Sum across the group</td><td><ix:nonfraction name="{inline["name"]}" '
-                f'contextRef="{context}" unitRef="{inline["unitref"]}" scale="6" '
+                f'contextRef="{context}" unitRef="{inline["unitref"]}" scale="6" decimals="-6" '
                 f'format="{inline["format"]}">{total}</ix:nonfraction></td></tr>'
             )
             breakdown = total_row + component if control == "notes_after_total" else component + total_row

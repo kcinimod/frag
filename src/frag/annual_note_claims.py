@@ -472,12 +472,25 @@ def _reconciles_components(inventory: "FilingInventory", fact: Record, candidate
                  and re.search(r"\b(?:sub\s*total|total)\b", source.text, re.I)}
     axis = None
     components: dict[str, Decimal] = {}
-    for source in candidate.sources.values():
-        cell = source.cell
-        if (cell is None or cell.row in subtotals or not header.cell.row < cell.row < total.cell.row
-                or not set(total.cell.columns) <= set(cell.columns)
-                or (not cell.cell.inline_facts and _normalize(source.text, 1) is None)):
+    table = next(item for item in inventory.document.visible_tables if item.number == total.locator["table"])
+    rows = table_grid(table, inventory=True)[header.cell.row:total.cell.row - 1]
+    for row_number, row in enumerate(rows, header.cell.row + 1):
+        if row_number in subtotals:
             continue
+        amounts = [
+            cell for cell in row.cells if cell.columns.start > 1 and (
+                cell.cell.inline_facts or _normalize(cell.cell.text, 1) is not None
+                or cell.cell.text.casefold() in {"n/a", "na", "not available", "not applicable", "-", "\u2013", "\u2014"}
+            )
+        ]
+        if not amounts:
+            continue
+        selected = [cell for cell in amounts if set(total.cell.columns) <= set(cell.columns)]
+        if len(selected) != 1:
+            return False
+        cell, = selected
+        if position_reference(cell.cell.locator()) not in candidate.sources:
+            return False
         try:
             amount = _checked_tagged_amount(inventory, fact, cell, dimensioned=True)
         except ValueError:
@@ -494,7 +507,7 @@ def _reconciles_components(inventory: "FilingInventory", fact: Record, candidate
             return False
         axis = name
         components[member.text] = Decimal(amount)
-    return len(components) >= 2 and sum(components.values()) == Decimal(fact["normalized_amount"])
+    return bool(components) and sum(components.values()) == Decimal(fact["normalized_amount"])
 
 
 def _product_service_amounts(

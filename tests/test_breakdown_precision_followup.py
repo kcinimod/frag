@@ -19,7 +19,8 @@ from test_model_periods import EVALUATION, PHASE, alter_original_heading, evalua
 CAPTURES = "remaining-evidence/captures.zip"
 CASE_ID = "BDX-2025"
 CONTROLS = (
-    "exact", "rounded", "visible_rounded", "rounded_total", "mixed_axis", "wrong_period", "wrong_concept", "untagged",
+    "exact", "rounded", "visible_rounded", "rounded_total", "mixed_axis", "wrong_period", "wrong_concept",
+    "untagged", "unavailable", "empty",
 )
 CONTROL_RECORD = EVALUATION / "breakdown-precision-followup/controls.json.gz"
 GEOGRAPHIC_AMOUNTS = ("8:1931379", "8:1933636", "8:1935514", "8:1937385")
@@ -36,7 +37,7 @@ def replay_breakdown(
     # statement amount fixed. The original components sum to USD 21,839 million.
     if control != "original":
         archive = alter_original_heading(archive, 1933881, ">4,729<", ">4,730<")
-    if control in {"wrong_period", "wrong_concept", "untagged"}:
+    if control in {"wrong_period", "wrong_concept", "untagged", "unavailable", "empty"}:
         # Keep the surviving valid amounts equal to the statement total. An
         # unverified row cannot be dropped to obtain a numerical tie-out.
         archive = alter_original_heading(archive, 1933881, ">4,730<", ">7,823<")
@@ -44,9 +45,13 @@ def replay_breakdown(
             archive = alter_original_heading(archive, 1935514, 'contextRef="c-274"', 'contextRef="c-275"')
         if control == "wrong_concept":
             archive = alter_original_heading(archive, 1935514, 'name="us-gaap:Revenues"', 'name="us-gaap:Expenses"')
-        if control == "untagged":
+        if control in {"untagged", "unavailable", "empty"}:
             archive = alter_original_heading(archive, 1935514, '<ix:nonFraction ', '<xx:nonFraction ')
             archive = alter_original_heading(archive, 1935759, '</ix:nonFraction>', '</xx:nonFraction>')
+        if control == "unavailable":
+            archive = alter_original_heading(archive, 1935759, ">3,093<", "> n/a <")
+        if control == "empty":
+            archive = alter_original_heading(archive, 1935759, ">3,093<", ">     <")
     if control == "rounded":
         archive = alter_original_heading(archive, 1933636, 'decimals="-6"', 'decimals="-7"')
     if control == "visible_rounded":
@@ -70,7 +75,8 @@ def replay_breakdown(
             current = json.loads(request["messages"][1]["content"])["candidates"]
             previous = json.loads(retained["request"]["messages"][1]["content"])["candidates"]
             assert {key: list(value["sources"]) for key, value in current.items()} == {
-                key: list(value["sources"]) for key, value in previous.items()
+                key: [ref for ref in value["sources"] if control != "empty" or ref != GEOGRAPHIC_AMOUNTS[2]]
+                for key, value in previous.items()
             }
         return str(runner.replay_case(saved, stage, retained["request"]))
 
@@ -96,7 +102,9 @@ def test_lookup_requires_a_complete_same_axis_breakdown_at_statement_precision(
     answer = result["lookup"]["answer"]
     citations = result["citation_excerpts"]
     assert all(isinstance(excerpt, str) for excerpt in citations.values())
-    assert all(f"disclosure-{position.replace(':', '-')}" in citations for position in GEOGRAPHIC_AMOUNTS)
+    opened_amounts = {position for position in GEOGRAPHIC_AMOUNTS
+                      if control != "empty" or position != GEOGRAPHIC_AMOUNTS[2]}
+    assert all(f"disclosure-{position.replace(':', '-')}" in citations for position in opened_amounts)
     if control == "original":
         assert result == prior
     if control == "exact":

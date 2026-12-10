@@ -58,10 +58,10 @@ one geographic component to USD 4,730 million and reaches a supported
 answer. For the same arithmetic result, a coarser tagged component,
 a coarser printed component, a coarser tagged total, and a mixed-axis
 component each leave an evidence gap. The untouched Becton Dickinson filing
-exercises the non-reconciling case. Three additional controls keep the sum
+exercises the non-reconciling case. Additional controls keep the sum
 of the surviving valid geographic amounts equal to the statement total.
 A component from the wrong interval, a wrong concept, or a missing Inline
-XBRL tag each withholds the answer with the original rows still cited.
+XBRL tag each withholds the answer with the original rows still cited. The lookup also withholds when the selected component is marked unavailable or its cell is blank while comparative columns establish the component row.
 
 From the repository root, run in PowerShell with the locked environment.
 
