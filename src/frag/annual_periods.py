@@ -160,8 +160,8 @@ COMPARATIVE_REVENUE_NAMES_SYSTEM = (
     "Return only approved reference IDs in the claims array."
 )
 NAMED_CLOSE = re.compile(
-    rf"{FISCAL_LABEL.pattern}\s+(?:ended|closed|ends|closes)(?:\s+on)?\s+({PRINTED_DATE})\b"
-    rf"|{FISCAL_LABEL.pattern}\s+was a (?:52|53)-week period that ended on\s+({PRINTED_DATE})\b",
+    rf"^(?:(?:our|the company[’']s)\s+)?{FISCAL_LABEL.pattern}\s+"
+    rf"(?:(?:ended|closed|ends|closes)(?:\s+on)?|was a (?:52|53)-week period that ended on)\s+({PRINTED_DATE})\b",
     re.I,
 )
 PARENTHETICAL_NAME = rf"({PRINTED_DATE})\s*\([“\"']?{FISCAL_LABEL.pattern}[”\"']?\)"
@@ -775,9 +775,11 @@ def _nearest_weekday_close(year: int, weekday: str, month: str, day: str, *, wor
 def _direct_name_pairs(text: str) -> set[tuple[date, int]]:
     """Require the printed name and close to share an explicit reporting-period construction."""
     pairs: set[tuple[date, int]] = set()
-    for match in NAMED_CLOSE.finditer(text):
-        name, close, alternate_name, alternate_close = match.groups()
-        pairs.update((end, int(name or alternate_name)) for end in _dates(close or alternate_close))
+    # The fiscal year must be the sentence subject. A matching phrase inside an
+    # acquired entity's fiscal-year description cannot name the issuer's interval.
+    if match := NAMED_CLOSE.match(text):
+        name, close = match.groups()
+        pairs.update((end, int(name)) for end in _dates(close))
     for match in PARENTHETICAL_CLOSE_LIST.finditer(text):
         for close, year in PARENTHETICAL_CLOSE.findall(match[1]):
             pairs.update((end, int(year)) for end in _dates(close))
