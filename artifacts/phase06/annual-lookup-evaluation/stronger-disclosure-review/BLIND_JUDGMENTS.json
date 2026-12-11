@@ -1,0 +1,42 @@
+{
+  "17e074c82ea4": {
+    "grounded": false,
+    "reason": "The cited heading gives no evidence that the service definition was applied to the FY2023 comparative observation."
+  },
+  "2c915a2aed1b": {
+    "grounded": true,
+    "reason": "The ASC 606 lead-in and cited contract paragraphs support the stated applicability of allocation and recognition timing, despite the tail of the explanation being cut off."
+  },
+  "2f1ecb2681b3": {
+    "grounded": false,
+    "reason": "The cited definition does not explicitly apply the change to FY2023 as claimed."
+  },
+  "38b26f820afd": {
+    "grounded": false,
+    "reason": "The reply accurately describes internal monitoring but gives no basis for treating that passage as a qualification of consolidated revenue."
+  },
+  "84ce35c96140": {
+    "grounded": false,
+    "reason": "The text identifies estimates as part of GAAP reporting generally and does not link a specific estimate to the annual observation."
+  },
+  "8fba181f1439": {
+    "grounded": false,
+    "reason": "The December 31 date is the measurement date for remaining obligations and the lead-in explicitly assigns the amounts to future recognition."
+  },
+  "9d5017af5647": {
+    "grounded": false,
+    "reason": "The heading and paragraph describe internal segment monitoring and do not establish the claimed consolidated reporting scope."
+  },
+  "afa95847572c": {
+    "grounded": false,
+    "reason": "The table breaks down future performance obligations, and the cited lead-in gives no connection to revenue already reported for FY2024."
+  },
+  "d2ae4e80973b": {
+    "grounded": false,
+    "reason": "The cited examples explain revenue timing under the company's recognition policy and therefore do not support dismissing the policy."
+  },
+  "d97f9d3d4d0f": {
+    "grounded": false,
+    "reason": "The estimates passage and heading identify no specific estimate or treatment that qualifies this annual observation."
+  }
+}

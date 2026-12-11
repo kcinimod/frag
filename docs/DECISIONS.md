@@ -1,5 +1,14 @@
 # Decision log
 
+## Stop the stronger disclosure reviewer comparison at fixed context (#169)
+
+The approved fixed-context gate required a gain on Avnet or CDW and
+correct decisions on the controls. Qwen3-8B Q4_K_M correctly classified
+the Align Technology policy but missed both target cases and both Xylem
+abstention controls. Keep the 40-question model-selected context stage
+gated and leave a same-model search and review experiment unadopted.
+[Evaluation record](../artifacts/phase06/annual-lookup-evaluation/stronger-disclosure-review/README.md)
+
 ## Use bounded context review for unresolved disclosures (#168)
 
 Keep the model-led disclosure review pilot opt-in. A known unresolved

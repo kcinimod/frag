@@ -1,5 +1,13 @@
 # Project status
 
+## Stronger local disclosure review (#169)
+
+The five-case fixed-context comparison missed its gate. Qwen3-8B Q4_K_M
+earned full credit on one recognition-policy control. It missed both
+target decisions and both abstention controls, so the 40-question graph
+stage did not run. All ten scored reply records reproduced byte for byte
+offline. [Evaluation record and replay](../artifacts/phase06/annual-lookup-evaluation/stronger-disclosure-review/README.md)
+
 ## Bounded disclosure review pilot (#168)
 
 The opt-in LangGraph reviewer opens original context during filing-scoped

@@ -77,7 +77,10 @@ class BaselineRequestFailed(ValueError):
 
 
 @contextmanager
-def local_server(directory: Path, settings: dict, alias: str, *, runtime_root: Path = ROOT):
+def local_server(
+    directory: Path, settings: dict, alias: str, *, runtime_root: Path = ROOT,
+    template_args: tuple[str, ...] = (),
+):
     from extraction_pilot_model import local_sockets
     from revenue_selection_model import LocalSelector
 
@@ -88,8 +91,10 @@ def local_server(directory: Path, settings: dict, alias: str, *, runtime_root: P
         str(runtime), "--offline", "--host", "127.0.0.1", "--port", str(port), "--alias", alias,
         "--model", str(weights), "--ctx-size", str(settings["context_tokens"]), "--threads", "4",
         "--threads-batch", "4", "--parallel", "1", "--n-gpu-layers", str(settings["gpu_layers"]),
-        "--device", settings["device"],
+        "--device", settings["device"], *template_args,
     ]
+    if template_args:
+        save(directory / "server-command.json", {"command": command})
     sys.addaudithook(local_sockets)
     started = perf_counter()
     with (directory / "llama-server.log").open("wb") as log:
