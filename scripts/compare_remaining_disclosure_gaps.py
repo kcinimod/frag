@@ -3,12 +3,14 @@
 import argparse
 from bisect import bisect_right
 from dataclasses import replace
+from datetime import date
 import json
 from pathlib import Path
 import re
 
 from compare_disclosure_recovery import HeadingDiscoveries, MARKED_HEADING, RECORD, run
 from frag.annual_note_claims import MONTH, NoteCandidate, NoteSource, _position, _sources, position_reference
+from frag.annual_periods import _dates
 from frag.bounded_disclosure_review import _original_markup
 from frag.revenue_selection import filing_inventory
 
@@ -44,6 +46,12 @@ BUSINESS_COMBINATION_BASIS = re.compile(
 CONSOLIDATED_ENTITIES = re.compile(r"^we consolidate companies in which we have a controlling financial interest\b", re.I)
 COMPLETED_ACQUISITION = re.compile(
     rf"^On ((?:{MONTH}) \d{{1,2}}, \d{{4}}), [^.]+\bcompleted the acquisition of\b", re.I,
+)
+CONTRIBUTION_CLOSE = re.compile(
+    rf"following the acquisition date, the operating results of [^.]+ have been included in the consolidated "
+    rf"financial statements\. For the period from the acquisition date through ((?:{MONTH}) \d{{1,2}}, \d{{4}}), "
+    r"net revenues attributable to\b",
+    re.I,
 )
 ACQUISITION_HEADING = re.compile(r"^Acquisition of (.{2,95})$", re.I)
 ACQUISITION_NOTE = re.compile(r'\bRefer to Note (\d+), ["\u201c]Acquisitions and Divestitures,?["\u201d]', re.I)
@@ -138,26 +146,38 @@ class PolicyDiscoveries(HeadingDiscoveries):
 
 def qualification_instruction(request: dict) -> dict:
     messages = request["messages"]
-    batch = json.loads(messages[-1]["content"])["candidates"]
+    evidence = json.loads(messages[-1]["content"])
+    batch = evidence["candidates"]
     separate_presentation = any(
         candidate["topic"] == "revenue_qualification"
         and any(SEPARATE_PRESENTATION.search(source["text"]) for source in candidate["sources"].values())
         for candidate in batch.values()
     )
-    acquisition = any(
-        candidate["topic"] == "revenue_qualification"
-        and any(ACQUISITION_HEADING.fullmatch(source["text"]) for source in candidate["sources"].values())
-        and any(COMPLETED_ACQUISITION.match(source["text"]) for source in candidate["sources"].values())
-        for candidate in batch.values()
-    )
     instruction = SCOPE_INSTRUCTION if separate_presentation else ""
-    if acquisition:
-        instruction += (
-            "\n\nTreat a confirmed acquisition date in the original financial notes as an applicable "
-            "qualification for the interval that includes it and for subsequent periods. Mark it "
-            "inapplicable if the reporting interval ended before the acquisition. Preserve genuine "
-            "scope or amount conflicts and any unresolved material ambiguity."
-        )
+    if any(candidate["topic"] == "revenue_qualification" for candidate in batch.values()):
+        end = date.fromisoformat(evidence["observation"]["reporting_period"]["end"])
+        for key, candidate in batch.items():
+            if candidate["topic"] != "revenue_qualification":
+                continue
+            texts = [source["text"] for source in candidate["sources"].values()]
+            has_acquisition = any(ACQUISITION_HEADING.fullmatch(text) for text in texts)
+            for text in texts:
+                if has_acquisition and (match := COMPLETED_ACQUISITION.match(text)) and (events := _dates(match[1])):
+                    event, = events
+                    relation = ("The requested period ended before the acquisition. The passage is inapplicable "
+                                "unless it also supplies evidence about the requested interval.") if end < event else (
+                        "The acquisition had closed by the requested year end. Review how it qualifies reported scope."
+                    )
+                    instruction += f"\n\nFor candidate {key}, the acquisition closed {event} and the period ends {end}. {relation}"
+                    break
+                if (match := CONTRIBUTION_CLOSE.search(text)) and (dates := _dates(match[1])):
+                    close, = dates
+                    relation = ("The reported contribution is for a different period. Mark it inapplicable for this "
+                                "observation unless the passage also documents its reporting basis independently.") if close != end else (
+                        "The passage says this is an included component of the reported result. Compare only like scopes."
+                    )
+                    instruction += f"\n\nFor candidate {key}, the contribution ends {close} and the period ends {end}. {relation}"
+                    break
     if not instruction:
         return request
     body = request | {
