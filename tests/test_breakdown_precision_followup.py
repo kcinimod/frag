@@ -29,15 +29,19 @@ GEOGRAPHIC_AMOUNTS = ("8:1931379", "8:1933636", "8:1935514", "8:1937385")
 def replay_breakdown(
     monkeypatch: pytest.MonkeyPatch, case_id: str, control: str = "original", *, allow_rounded_breakdown: bool = False,
     reviewed_avnet_performance_note: bool = False, avnet_rounding_change: tuple[str, str] | None = None,
-    avnet_scope_reply: str | None = None,
+    avnet_scope_reply: str | None = None, avnet_statement_at_rounding_boundary: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
     runner = importlib.import_module("lookup_model_periods")
     archive, saved = evaluation_case(case_id, captures_path=CAPTURES)
     if avnet_rounding_change is not None:
-        archive = alter_original_heading(archive, 20800, *avnet_rounding_change, line=73)
+        archive = alter_original_heading(archive, 163340, *avnet_rounding_change, line=72)
+    if avnet_statement_at_rounding_boundary:
+        archive = alter_original_heading(archive, 15900, ">26,536,881<", ">26,536,950<", line=44)
     if avnet_scope_reply is not None:
-        archive = alter_original_heading(archive, 4118, "are as follows:", "are shown here:", line=73)
+        archive = alter_original_heading(
+            archive, 686, "NOTES TO CONSOLIDATED FINANCIAL STATEMENTS", "NOTES TO THE CONSOLIDATED FINANCIAL REPORT", line=72,
+        )
 
     # Labeled synthetic controls keep the physical cell, the period, and the
     # statement amount fixed. The original components sum to USD 21,839 million.
@@ -79,7 +83,7 @@ def replay_breakdown(
                 return json.dumps({"claims": [
                     {"candidate": key, "status": avnet_scope_reply, "reason": "Focused scope control."},
                 ]})
-            if avnet_rounding_change is not None or avnet_scope_reply is not None:
+            if avnet_rounding_change is not None or avnet_scope_reply is not None or avnet_statement_at_rounding_boundary:
                 ledger = (saved["notes_interpretation"] if stage.startswith("notes-")
                           else saved["period_interpretation"] if stage.startswith(("period-", "money-"))
                           else saved["search"])
@@ -150,13 +154,13 @@ def test_avnet_lookup_discloses_rounding(
         f"The {difference} difference is consistent with rounding."
     )
     citations = result["citation_excerpts"]
-    for locator in ("73-14664", {"2023": "73-50265", "2024": "73-49260", "2025": "73-48254"}[str(year)]):
+    for locator in ("72-16897", {2023: "72-174869", 2024: "72-173731", 2025: "72-172592"}[year]):
         assert f"disclosure-{locator}" in citations
     assert all(isinstance(excerpt, str) for excerpt in citations.values())
 
 
 @pytest.mark.parametrize("change", [
-    (">4,233.3<", ">4,235.3<"),
+    (">6,807.7<", ">6,809.7<"),
     ('decimals="-5"', 'decimals="-4"'),
 ])
 def test_avnet_rejects_amount_or_precision_outside_rounding_evidence(
@@ -177,6 +181,24 @@ def test_rounding_option_preserves_exact_reconciliation(monkeypatch: pytest.Monk
     answer = result["lookup"]["answer"]
     assert answer["status"] == "answered"
     assert "revenue_reconciliation" not in answer
+
+
+def test_breakdown_accepts_overlapping_published_rounding_ranges(monkeypatch: pytest.MonkeyPatch) -> None:
+    result, _ = replay_breakdown(
+        monkeypatch, "AVT-2023", allow_rounded_breakdown=True, reviewed_avnet_performance_note=True,
+        avnet_statement_at_rounding_boundary=True,
+    )
+    answer = result["lookup"]["answer"]
+    assert answer["status"] == "answered"
+    assert answer["fact"]["normalized_amount"] == "26536950000"
+    assert "$50,000 difference is consistent with rounding" in answer["revenue_reconciliation"]
+
+
+@pytest.mark.parametrize("control", ["mixed_axis", "wrong_period", "empty"])
+def test_rounding_option_preserves_structural_rejection(monkeypatch: pytest.MonkeyPatch, control: str) -> None:
+    result, _ = replay_breakdown(monkeypatch, CASE_ID, control, allow_rounded_breakdown=True)
+    assert result["lookup"]["answer"]["status"] == "evidence_unavailable"
+    assert "revenue_reconciliation" not in result["lookup"]["answer"]
 
 
 @pytest.mark.parametrize(("scope", "expected"), [("supported", "answered"), ("inapplicable", "evidence_unavailable")])

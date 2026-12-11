@@ -3,9 +3,9 @@
 ## Accept and disclose annual revenue reconciliation at published precision (#164)
 
 Retain the exact reconciliation first. In the opt-in model-led lookup, a
-complete original breakdown can also reconcile when the statement amount
-fits within both the component sum's cumulative rounding bounds and the
-published breakdown total's rounding bounds. Use the original table's
+complete original breakdown can also reconcile when the published ranges
+for the statement, component sum, and breakdown total share a common
+amount. Use the original tables'
 displayed units, amounts, and Inline XBRL accuracy. Preserve the statement
 amount and disclose the breakdown sum, published precision, and difference.
 Other applicable disclosures still need their own verification.
