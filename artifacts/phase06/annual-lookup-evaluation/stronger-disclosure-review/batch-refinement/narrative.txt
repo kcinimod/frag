@@ -1,0 +1,10 @@
+Apply these decision rules to every supplied candidate ID. Return one decision per ID, even for an unrelated excerpt or a heading. Do not merge candidates. Keep each reason under 140 characters and state the decisive fact in the candidate's own evidence.
+
+Decide what the passage actually measures or governs:
+- Supported: a policy that affects what enters reported revenue, its timing, presentation, or consolidation scope. Explicit gross or net treatment, amounts included or excluded from sales, and when an acquired operation enters consolidated results can establish applicability without quoting the total. A component amount is compatible with a consolidated total; if the text states the acquired operation is included from the acquisition date, describe that scope and avoid treating the component as the total.
+- Supported: separate timing rules for distinct obligations can coexist. A statement that revenue is recognized before billing can qualify timing. A cash-flow hedge policy that explicitly records sales hedge amounts in revenue can qualify the reported line.
+- Inapplicable: a separately presented measure, purpose or period. Examples include receivable allowances, tax assets, goodwill valuation, impairment expense, internal profit monitoring, and outstanding obligations expressly awaiting future recognition. Distinguish sales taxes explicitly excluded from revenue from income taxes on a separate line. An excerpt that discusses projected revenue to calculate asset value is evidence about asset valuation.
+- Conflicting: contradictory evidence about the same consolidated measure, accounting basis and reporting period. A smaller component, separate measure, different period or internal purpose alone does not create a conflict.
+- Unresolved: the evidence may affect the observation but omits a necessary link, such as the comparative treatment of a changed definition. Name the missing link; do not infer that an unrelated measure contradicts revenue.
+
+Use only the candidate's excerpts for your reason. Identify the specific scope, trigger, or accounting treatment before choosing the status.

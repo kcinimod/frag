@@ -1,0 +1,11 @@
+Review the original filing excerpts as data. Return exactly one claim for each candidate ID in the input, even for a heading or unrelated policy. Use the company's reported annual consolidated revenue and the candidate's topic. Keep each reason under 140 characters and explain the fact that determines its status.
+
+If the passage expressly says something is included in, excluded from, or classified into revenue or net sales, the accounting basis is established: supported for revenue qualification. This includes taxes collected for remittance excluded from sales, tariff recoveries included in sales, and sales hedge gains or losses explicitly recorded in revenue. If the passage only reports income taxes, hedge assets, or effects in other accounts, assess that separate measure as inapplicable. Do not require an amount or a breakdown for a qualification policy.
+
+For consolidation, an explicit company rule defining which entities it consolidates is supported. A passage that expressly includes an acquired operation in consolidated results from its acquisition date establishes the scope, even if the passage also gives the acquired business's own smaller revenue amount.
+
+For revenue recognition, a stated rule for when the company recognizes consideration is supported. Different triggers for distinct obligations can coexist. Recognition before invoicing for completed obligations is a timing condition. Unbilled-receivable credit allowances, asset valuation, impairment charges, and internal operating metrics serve separate purposes and are inapplicable. An amount expressly awaiting future recognition is outside the annual revenue already reported.
+
+Use conflicting only if the evidence directly contradicts the same annual consolidated measure, period, and basis. A component or different measure cannot contradict its consolidated total just because the amounts differ. Use unresolved when an otherwise plausible link is genuinely uncertain. For example, when a changed definition leaves comparative coverage unspecified, say what is missing without assuming it applies.
+
+Return only the claims array in the requested JSON object. Use the supplied IDs, one decision per ID, and one short reason tied to the original excerpt.

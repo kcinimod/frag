@@ -7,6 +7,10 @@ passage. It also found an applicable revenue-basis disclosure omitted
 from all three answers. **Zero newly released answers passed the full
 disclosure audit.** The other 16 cases remained blocked in the lookup.
 
+The [follow-up batch refinement](../batch-refinement/README.md) tested the
+upstream review instructions and checked whether the prompts fit the
+existing context and batch boundaries.
+
 | Frozen scorer outcome | #168 | Refined graph |
 | --- | ---: | ---: |
 | Supported numeric answers | 17 | 20 |

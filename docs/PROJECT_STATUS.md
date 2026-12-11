@@ -17,6 +17,10 @@ Independent review confirmed their amounts and identified a missing
 revenue-basis disclosure in all three answers. The other 16 cases stayed
 blocked. [Graph transfer result](../artifacts/phase06/annual-lookup-evaluation/stronger-disclosure-review/graph-transfer/README.md)
 
+The upstream batch refinement matched 28 of 28 reviewed statuses versus
+26 of 28 on the same model and eight fixed batches. The prompts fit the
+existing context and batch boundaries. [Batch refinement result](../artifacts/phase06/annual-lookup-evaluation/stronger-disclosure-review/batch-refinement/README.md)
+
 ## Bounded disclosure review pilot (#168)
 
 The opt-in LangGraph reviewer opens original context during filing-scoped
