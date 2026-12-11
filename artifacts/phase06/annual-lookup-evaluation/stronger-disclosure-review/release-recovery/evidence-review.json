@@ -1,0 +1,215 @@
+{
+  "earlier_gain_citations_preserved": {
+    "AVT-2023": [
+      "disclosure-52-2018"
+    ],
+    "AVT-2024": [
+      "disclosure-52-2018"
+    ],
+    "AVT-2025": [
+      "disclosure-52-2018"
+    ],
+    "BDX-2025": [
+      "disclosure-8-1605441",
+      "disclosure-8-1928407"
+    ],
+    "CDW-2022": [
+      "disclosure-8-1303464",
+      "disclosure-8-1321905"
+    ],
+    "CDW-2023": [
+      "disclosure-8-1303464",
+      "disclosure-8-1321905"
+    ],
+    "CDW-2024": [
+      "disclosure-8-1303464",
+      "disclosure-8-1321905"
+    ]
+  },
+  "recovered": {
+    "ALGN-2022": {
+      "accession": "0001097149-25-000012",
+      "amount_usd": "3734635000",
+      "original_recognition_heading": {
+        "end_exclusive": {
+          "character": 1360057,
+          "line": 8
+        },
+        "start": {
+          "character": 1359841,
+          "line": 8
+        }
+      },
+      "original_sha256": "24a92115b09411ac42bb4259b7d3d993714681fea1e6f95230286889d3993b77",
+      "period": {
+        "end": "2022-12-31",
+        "fiscal_year": 2022,
+        "kind": "annual",
+        "start": "2022-01-01"
+      },
+      "qualification_caveat": "The inherited review includes an auxiliary Cubicure policy citation. The acquisition took place on January 2, 2024. The earlier-year statement and required recognition and scope citations match.",
+      "recognition_bodies": [
+        "8:1363805",
+        "8:1366730"
+      ],
+      "required_original_disclosures_verified": [
+        "recognition-2",
+        "recognition-3",
+        "scope-1"
+      ],
+      "statement_locator": {
+        "cell": 12,
+        "character": 1001769,
+        "column": 20,
+        "line": 8,
+        "row": 4,
+        "table": 27
+      }
+    },
+    "ALGN-2023": {
+      "accession": "0001097149-25-000012",
+      "amount_usd": "3862260000",
+      "original_recognition_heading": {
+        "end_exclusive": {
+          "character": 1360057,
+          "line": 8
+        },
+        "start": {
+          "character": 1359841,
+          "line": 8
+        }
+      },
+      "original_sha256": "24a92115b09411ac42bb4259b7d3d993714681fea1e6f95230286889d3993b77",
+      "period": {
+        "end": "2023-12-31",
+        "fiscal_year": 2023,
+        "kind": "annual",
+        "start": "2023-01-01"
+      },
+      "qualification_caveat": "The inherited review includes an auxiliary Cubicure policy citation. The acquisition took place on January 2, 2024. The earlier-year statement and required recognition and scope citations match.",
+      "recognition_bodies": [
+        "8:1363805",
+        "8:1366730"
+      ],
+      "required_original_disclosures_verified": [
+        "recognition-2",
+        "recognition-3",
+        "scope-1"
+      ],
+      "statement_locator": {
+        "cell": 8,
+        "character": 1000864,
+        "column": 14,
+        "line": 8,
+        "row": 4,
+        "table": 27
+      }
+    },
+    "ALGN-2024": {
+      "accession": "0001097149-25-000012",
+      "amount_usd": "3999012000",
+      "original_recognition_heading": {
+        "end_exclusive": {
+          "character": 1360057,
+          "line": 8
+        },
+        "start": {
+          "character": 1359841,
+          "line": 8
+        }
+      },
+      "original_sha256": "24a92115b09411ac42bb4259b7d3d993714681fea1e6f95230286889d3993b77",
+      "period": {
+        "end": "2024-12-31",
+        "fiscal_year": 2024,
+        "kind": "annual",
+        "start": "2024-01-01"
+      },
+      "recognition_bodies": [
+        "8:1363805",
+        "8:1366730"
+      ],
+      "required_original_disclosures_verified": [
+        "recognition-2",
+        "recognition-3",
+        "scope-1"
+      ],
+      "statement_locator": {
+        "cell": 4,
+        "character": 999959,
+        "column": 8,
+        "line": 8,
+        "row": 4,
+        "table": 27
+      }
+    },
+    "WING-2022": {
+      "accession": "0001636222-25-000008",
+      "amount_usd": "357521000",
+      "bounded_retry": {
+        "first_reply_ids": [
+          "3",
+          "3"
+        ],
+        "retry_reply_ids": [
+          "3"
+        ],
+        "stage": "notes-review-2022-2"
+      },
+      "original_sha256": "a2e30030128e5d5b7c6ba69d09f9e8b9bd3583e01f67ac3bf88612259f7afff3",
+      "period": {
+        "end": "2022-12-31",
+        "fiscal_year": 2022,
+        "kind": "annual",
+        "start": "2021-12-26"
+      },
+      "required_original_disclosures_verified": [
+        "disaggregation-3",
+        "recognition-2",
+        "scope-1"
+      ],
+      "statement_locator": {
+        "cell": 8,
+        "character": 721284,
+        "column": 16,
+        "line": 8,
+        "row": 9,
+        "table": 55
+      }
+    },
+    "WING-2024": {
+      "accession": "0001636222-25-000008",
+      "amount_usd": "625807000",
+      "bounded_retry": {
+        "first_reply_ids": [
+          "3",
+          "3"
+        ],
+        "retry_reply_ids": [
+          "3"
+        ],
+        "stage": "notes-review-2024-2"
+      },
+      "original_sha256": "a2e30030128e5d5b7c6ba69d09f9e8b9bd3583e01f67ac3bf88612259f7afff3",
+      "period": {
+        "end": "2024-12-28",
+        "fiscal_year": 2024,
+        "kind": "annual",
+        "start": "2023-12-31"
+      },
+      "required_original_disclosures_verified": [
+        "disaggregation-3",
+        "recognition-2",
+        "scope-1"
+      ],
+      "statement_locator": {
+        "cell": 2,
+        "character": 720033,
+        "column": 4,
+        "line": 8,
+        "row": 9,
+        "table": 55
+      }
+    }
+  }
+}

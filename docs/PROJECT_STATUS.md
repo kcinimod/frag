@@ -26,6 +26,11 @@ original gaps. Two previously supported Wingstop answers were withheld
 and three Align Technology answers lacked a required recognition heading.
 [Full-cohort result and evidence audit](../artifacts/phase06/annual-lookup-evaluation/stronger-disclosure-review/full-batch-transfer/README.md)
 
+The follow-up restored all five affected cases. The full cohort scored
+27 supported answers, four grounded abstentions, and zero incorrect or
+unsupported releases. Ten of the 19 original evidence gaps now pass
+the frozen scorer. [Release recovery and original evidence audit](../artifacts/phase06/annual-lookup-evaluation/stronger-disclosure-review/release-recovery/README.md)
+
 ## Bounded disclosure review pilot (#168)
 
 The opt-in LangGraph reviewer opens original context during filing-scoped

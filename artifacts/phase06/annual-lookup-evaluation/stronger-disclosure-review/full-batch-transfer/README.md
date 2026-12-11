@@ -5,6 +5,10 @@ review. Twelve remain.** The full run missed the safety gate. Two
 previously verified Wingstop answers were withheld and three newly
 released Align Technology answers lacked a required recognition citation.
 
+The [release recovery experiment](../release-recovery/README.md) restored
+both Wingstop answers and all three Align answers, bringing the supported
+original gap count to ten of 19.
+
 | Frozen scorer outcome | #168 | Refined batches |
 | --- | ---: | ---: |
 | Supported numeric answers | 17 | 22 |

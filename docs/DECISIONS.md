@@ -21,6 +21,12 @@ gate because two previously supported answers regressed and three
 numeric answers lacked required citation coverage. Keep this batch
 configuration in the experiment.
 
+The [release recovery experiment](../artifacts/phase06/annual-lookup-evaluation/stronger-disclosure-review/release-recovery/README.md)
+passed the original cohort gate after adding verified source headings
+to applicable recognition candidates and one validated retry for
+malformed batches. It restored both Wingstop answers and cleared three
+additional original gaps at Align Technology.
+
 ## Use bounded context review for unresolved disclosures (#168)
 
 Keep the model-led disclosure review pilot opt-in. A known unresolved
