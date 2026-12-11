@@ -270,11 +270,14 @@ def interpret_statement(
     match_fiscal_calendar_evidence: bool = False, ground_period_absence: bool = False,
     scoped_interval_headers: bool = False, match_tagged_fiscal_year_names: bool = False,
     infer_fiscal_year_names: bool = False,
+    allow_rounded_breakdown: bool = False,
 ) -> dict[str, Any]:
     """Discover and extract the unique model-selected statement through the annual evidence checks."""
     if model_notes and not model_money:
         raise ValueError("Note interpretation requires model-led monetary evidence.")
-    validate_primary_statement = validate_primary_statement or ground_period_absence or infer_fiscal_year_names
+    validate_primary_statement = (
+        validate_primary_statement or ground_period_absence or infer_fiscal_year_names or allow_rounded_breakdown
+    )
     scoped_interval_headers = scoped_interval_headers or infer_fiscal_year_names
     if (match_fiscal_calendar_evidence or match_tagged_fiscal_year_names
             or infer_fiscal_year_names) and not recover_fiscal_year_names:
@@ -350,6 +353,7 @@ def interpret_statement(
                 evidence, interpretation = interpret_notes(
                     inventory, evidence, model, note_year, include_statement_references=expanded_original_evidence,
                     discovery_cache=note_discovery_cache,
+                    allow_rounded_breakdown=allow_rounded_breakdown,
                 )
                 notes["notes_interpretation"] = interpretation
             result = selection_result(match.selection, evidence) | {"period_interpretation": periods}

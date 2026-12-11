@@ -27,11 +27,17 @@ GEOGRAPHIC_AMOUNTS = ("8:1931379", "8:1933636", "8:1935514", "8:1937385")
 
 
 def replay_breakdown(
-    monkeypatch: pytest.MonkeyPatch, case_id: str, control: str = "original",
+    monkeypatch: pytest.MonkeyPatch, case_id: str, control: str = "original", *, allow_rounded_breakdown: bool = False,
+    reviewed_avnet_performance_note: bool = False, avnet_rounding_change: tuple[str, str] | None = None,
+    avnet_scope_reply: str | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
     runner = importlib.import_module("lookup_model_periods")
     archive, saved = evaluation_case(case_id, captures_path=CAPTURES)
+    if avnet_rounding_change is not None:
+        archive = alter_original_heading(archive, 20800, *avnet_rounding_change, line=73)
+    if avnet_scope_reply is not None:
+        archive = alter_original_heading(archive, 4118, "are as follows:", "are shown here:", line=73)
 
     # Labeled synthetic controls keep the physical cell, the period, and the
     # statement amount fixed. The original components sum to USD 21,839 million.
@@ -66,7 +72,33 @@ def replay_breakdown(
 
     def reply(_: str, stage: str, request: dict[str, Any]) -> str:
         if control == "original":
-            return str(runner.replay_case(saved, stage, request))
+            retained_request = request
+            if avnet_scope_reply is not None and "-rounded-" in stage:
+                candidates = json.loads(request["messages"][1]["content"])["candidates"]
+                key, = candidates
+                return json.dumps({"claims": [
+                    {"candidate": key, "status": avnet_scope_reply, "reason": "Focused scope control."},
+                ]})
+            if avnet_rounding_change is not None or avnet_scope_reply is not None:
+                ledger = (saved["notes_interpretation"] if stage.startswith("notes-")
+                          else saved["period_interpretation"] if stage.startswith(("period-", "money-"))
+                          else saved["search"])
+                retained_request = ledger["calls"][stage]["request"]
+                if stage.startswith("notes-"):
+                    current = json.loads(request["messages"][1]["content"])["candidates"]
+                    retained = json.loads(retained_request["messages"][1]["content"])["candidates"]
+                    assert {key: list(value["sources"]) for key, value in current.items()} == {
+                        key: list(value["sources"]) for key, value in retained.items()
+                    }
+            reply = str(runner.replay_case(saved, stage, retained_request))
+            if reviewed_avnet_performance_note and stage.startswith("notes-"):
+                candidates = json.loads(request["messages"][1]["content"])["candidates"]
+                claims = json.loads(reply)
+                for claim in claims["claims"]:
+                    if "71:9306" in candidates[claim["candidate"]]["sources"]:
+                        claim.update(status="inapplicable", reason="The passage describes internal segment performance monitoring.")
+                return json.dumps(claims)
+            return reply
         ledger = (saved["notes_interpretation"] if stage.startswith("notes-")
                   else saved["period_interpretation"] if stage.startswith(("period-", "money-"))
                   else saved["search"])
@@ -86,8 +118,78 @@ def replay_breakdown(
         note_discovery_cache=NoteDiscoveryCache(), planner_alias="frag-qwen25-15b-q4km",
         validate_primary_statement=True, match_fiscal_calendar_evidence=True, ground_period_absence=True,
         scoped_interval_headers=True, match_tagged_fiscal_year_names=True,
+        **({"allow_rounded_breakdown": True} if allow_rounded_breakdown else {}),
     )[case_id]
     return result, saved
+
+
+@pytest.mark.parametrize(("year", "amount", "total", "difference"), [
+    (2023, "26536881000", "$26,536,900,000", "$19,000"),
+    (2024, "23757129000", "$23,757,100,000", "$29,000"),
+    (2025, "22200754000", "$22,200,800,000", "$46,000"),
+])
+@pytest.mark.parametrize("reviewed_avnet_performance_note", [False, True])
+def test_avnet_lookup_discloses_rounding(
+    monkeypatch: pytest.MonkeyPatch, year: int, amount: str, total: str, difference: str,
+    reviewed_avnet_performance_note: bool,
+) -> None:
+    result, _ = replay_breakdown(
+        monkeypatch, f"AVT-{year}", allow_rounded_breakdown=True,
+        reviewed_avnet_performance_note=reviewed_avnet_performance_note,
+    )
+    answer = result["lookup"]["answer"]
+    assert result["lookup"]["fact"]["normalized_amount"] == amount
+    if reviewed_avnet_performance_note:
+        assert answer["status"] == "answered"
+    else:
+        assert answer["status"] == "evidence_unavailable"
+        assert "reconciliation to the consolidated total" not in answer["message"]
+        assert "performance metrics" in answer["message"]
+    assert answer["revenue_reconciliation"] == (
+        f"The breakdown totals {total} at its published $100,000 precision. "
+        f"The {difference} difference is consistent with rounding."
+    )
+    citations = result["citation_excerpts"]
+    for locator in ("73-14664", {"2023": "73-50265", "2024": "73-49260", "2025": "73-48254"}[str(year)]):
+        assert f"disclosure-{locator}" in citations
+    assert all(isinstance(excerpt, str) for excerpt in citations.values())
+
+
+@pytest.mark.parametrize("change", [
+    (">4,233.3<", ">4,235.3<"),
+    ('decimals="-5"', 'decimals="-4"'),
+])
+def test_avnet_rejects_amount_or_precision_outside_rounding_evidence(
+    monkeypatch: pytest.MonkeyPatch, change: tuple[str, str],
+) -> None:
+    result, _ = replay_breakdown(
+        monkeypatch, "AVT-2023", allow_rounded_breakdown=True, reviewed_avnet_performance_note=True,
+        avnet_rounding_change=change,
+    )
+    answer = result["lookup"]["answer"]
+    assert answer["reason"] == "unverified"
+    assert "revenue breakdown evidence" in answer["message"]
+    assert "revenue_reconciliation" not in answer
+
+
+def test_rounding_option_preserves_exact_reconciliation(monkeypatch: pytest.MonkeyPatch) -> None:
+    result, _ = replay_breakdown(monkeypatch, CASE_ID, "exact", allow_rounded_breakdown=True)
+    answer = result["lookup"]["answer"]
+    assert answer["status"] == "answered"
+    assert "revenue_reconciliation" not in answer
+
+
+@pytest.mark.parametrize(("scope", "expected"), [("supported", "answered"), ("inapplicable", "evidence_unavailable")])
+def test_rounded_breakdown_requires_original_scope_evidence(
+    monkeypatch: pytest.MonkeyPatch, scope: str, expected: str,
+) -> None:
+    result, _ = replay_breakdown(
+        monkeypatch, "AVT-2023", allow_rounded_breakdown=True, reviewed_avnet_performance_note=True,
+        avnet_scope_reply=scope,
+    )
+    answer = result["lookup"]["answer"]
+    assert answer["status"] == expected
+    assert ("revenue_reconciliation" in answer) == (scope == "supported")
 
 
 @pytest.mark.parametrize("control", ["original", *CONTROLS])

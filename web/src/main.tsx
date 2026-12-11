@@ -243,9 +243,9 @@ function GrowthAnswer({ result, path }: { result: GrowthResult; path?: string })
 
 type RevenueAnswer =
   | { status: 'answered'; fiscal_year: number; fact: RevenueFact; citations: { id: string; title: string }[];
-      fiscal_year_inference?: string }
+      fiscal_year_inference?: string; revenue_reconciliation?: string }
   | { status: 'evidence_unavailable'; fiscal_year: number; message: string; citations: { id: string; title: string }[];
-      fiscal_year_inference?: string }
+      fiscal_year_inference?: string; revenue_reconciliation?: string }
   | (GrowthResult & { status: 'calculated' | 'undefined_zero_baseline' | 'unavailable'; operation: 'growth' })
   | { status: 'clarify' | 'model_unavailable' | 'model_timeout' | 'invalid_plan'; message: string };
 
@@ -326,6 +326,9 @@ function RevenueChat({ source }: { source: Source }) {
         {result && 'message' in result && <p>{result.message}</p>}
         {result && 'fiscal_year_inference' in result && result.fiscal_year_inference && (
           <p>{result.fiscal_year_inference}</p>
+        )}
+        {result && 'revenue_reconciliation' in result && result.revenue_reconciliation && (
+          <p>{result.revenue_reconciliation}</p>
         )}
         {(result?.status === 'answered' || result?.status === 'evidence_unavailable') && (
           <LookupCitations citations={result.citations.map(citation => ({

@@ -55,11 +55,14 @@ def run(
     match_fiscal_calendar_evidence: bool = False, ground_period_absence: bool = False,
     scoped_interval_headers: bool = False, match_tagged_fiscal_year_names: bool = False,
     infer_fiscal_year_names: bool = False,
+    allow_rounded_breakdown: bool = False,
 ) -> Record:
     if model_money and not model_statements:
         raise ValueError("Monetary interpretation requires model-led statement selection.")
     if model_notes and not (model_statements and model_money):
         raise ValueError("Note interpretation requires model-led statement and monetary evidence.")
+    if allow_rounded_breakdown and not model_notes:
+        raise ValueError("Rounding-aware verification requires model-led note interpretation.")
     if (interval_header_chains or scoped_interval_headers) and not model_statements:
         raise ValueError("Interval header chains require model-led statement selection.")
     if infer_fiscal_year_names and not recover_fiscal_year_names:
@@ -105,7 +108,8 @@ def run(
                                                 ground_period_absence=ground_period_absence,
                                                 scoped_interval_headers=scoped_interval_headers,
                                                 match_tagged_fiscal_year_names=match_tagged_fiscal_year_names,
-                                                infer_fiscal_year_names=infer_fiscal_year_names)
+                                                infer_fiscal_year_names=infer_fiscal_year_names,
+                                                allow_rounded_breakdown=allow_rounded_breakdown)
                 nomination = selection["statement_interpretation"]
             else:
                 nomination = search(inventory, REVENUE_ROW_QUESTION, ask, expanded_inventory=True)
@@ -182,6 +186,8 @@ def main() -> None:
                         help="Match explicit fiscal-year names in original prose to the tagged intervals.")
     parser.add_argument("--infer-fiscal-year-names", action="store_true",
                         help="Disclose uniquely supported fiscal-year inferences after issuer naming recovery.")
+    parser.add_argument("--allow-rounded-breakdown", action="store_true",
+                        help="Accept and disclose revenue breakdowns that reconcile within published precision.")
     parser.add_argument("--validate-primary-statement", action="store_true",
                         help="Validate the nominated primary annual statement and its physical revenue row.")
     parser.add_argument("--ground-period-absence", action="store_true",
@@ -191,6 +197,8 @@ def main() -> None:
         parser.error("--model-money requires --model-statements")
     if args.model_notes and not (args.model_statements and args.model_money):
         parser.error("--model-notes requires --model-statements and --model-money")
+    if args.allow_rounded_breakdown and not args.model_notes:
+        parser.error("--allow-rounded-breakdown requires --model-notes")
     if args.interval_header_chains and not args.model_statements:
         parser.error("--interval-header-chains requires --model-statements")
     if args.scoped_interval_headers and not args.model_statements:
@@ -222,6 +230,11 @@ def main() -> None:
         sys.addaudithook(block_sockets)
         retained = args.replay.read_bytes()
         saved = json.loads(gzip.decompress(retained))
+        allow_rounded_breakdown = saved["inputs"].get("allow_rounded_breakdown", False)
+        if args.allow_rounded_breakdown and not allow_rounded_breakdown:
+            raise ValueError("The retained lookup did not use rounding-aware breakdown verification.")
+        if allow_rounded_breakdown:
+            identity["allow_rounded_breakdown"] = True
         infer_fiscal_year_names = saved["inputs"].get("infer_fiscal_year_names", False)
         if args.infer_fiscal_year_names and not infer_fiscal_year_names:
             raise ValueError("The retained lookup did not infer fiscal-year names.")
@@ -282,8 +295,11 @@ def main() -> None:
                     match_fiscal_calendar_evidence=match_fiscal_calendar_evidence,
                     ground_period_absence=ground_period_absence, scoped_interval_headers=scoped_interval_headers,
                     match_tagged_fiscal_year_names=match_tagged_fiscal_year_names,
-                    infer_fiscal_year_names=infer_fiscal_year_names)
+                    infer_fiscal_year_names=infer_fiscal_year_names,
+                    allow_rounded_breakdown=allow_rounded_breakdown)
     else:
+        if args.allow_rounded_breakdown:
+            identity["allow_rounded_breakdown"] = True
         if infer_fiscal_year_names:
             identity["infer_fiscal_year_names"] = True
         if args.model_statements:
@@ -320,7 +336,8 @@ def main() -> None:
                        ground_period_absence=args.ground_period_absence,
                        scoped_interval_headers=args.scoped_interval_headers,
                        match_tagged_fiscal_year_names=args.match_tagged_fiscal_year_names,
-                       infer_fiscal_year_names=infer_fiscal_year_names)
+                       infer_fiscal_year_names=infer_fiscal_year_names,
+                       allow_rounded_breakdown=args.allow_rounded_breakdown)
 
         cases = live_run(settings, args.output, capture)
     canonical = gzip.compress(json_bytes({"inputs": identity, "cases": cases}), mtime=0)

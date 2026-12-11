@@ -11,7 +11,7 @@ from time import perf_counter
 from typing import TYPE_CHECKING, Any
 
 from frag.annual_periods import MONTH, YEAR_TOKEN, _dates
-from frag.dated_revenue import CONTRACT_REVENUE_CONCEPTS
+from frag.dated_revenue import CONTRACT_REVENUE_CONCEPTS, displayed_money_scale
 from frag.filing_claims import ClaimCalls, Model, position_reference
 from frag.income_html import Cell, GridCell, UnsupportedLayout, table_grid
 from frag.revenue import _normalize
@@ -331,9 +331,10 @@ def _calendar_corroboration(fact: Record, calendars: dict[str, NoteSource]) -> t
     return locators, gaps
 
 
-def _observation_table(
+def _observation_tables(
     inventory: "FilingInventory", fact: Record, cells: dict[str, NoteSource],
-) -> NoteCandidate | None:
+    *, allow_rounding: bool = False,
+) -> Iterator[NoteCandidate]:
     for total_key, total in cells.items():
         if total.cell is None or not _revenue_total(inventory, total):
             continue
@@ -353,11 +354,10 @@ def _observation_table(
                        for source in selected.values()):
                 continue
             try:
-                _check_total(inventory, fact, total, header, list(selected.values()))
+                _check_total(inventory, fact, total, header, list(selected.values()), allow_rounding=allow_rounding)
             except ValueError:
                 continue
-            return NoteCandidate("revenue_breakdown", selected, total_key, header_key)
-    return None
+            yield NoteCandidate("revenue_breakdown", selected, total_key, header_key)
 
 
 def _component_disclosure(
@@ -460,17 +460,31 @@ def _policy_candidates(
             yield NoteCandidate("revenue_qualification", context | {key: source})
 
 
-def _reconciles_components(inventory: "FilingInventory", fact: Record, candidate: NoteCandidate) -> bool:
+def _component_reconciliation(
+    inventory: "FilingInventory", fact: Record, candidate: NoteCandidate, *, allow_rounding: bool = False,
+) -> Record | None:
     if candidate.total is None or candidate.period_header is None:
-        return False
+        return None
     total, header = (candidate.sources[ref] for ref in (candidate.total, candidate.period_header))
-    if total.cell is None or header.cell is None or not _at_statement_precision(fact, total.cell):
-        return False
+    if total.cell is None or header.cell is None or (
+        not allow_rounding and not _at_statement_precision(fact, total.cell)
+    ):
+        return None
+    note_scale = None
+    if allow_rounding:
+        declared_scales = {scale for source in candidate.sources.values()
+                           if (scale := displayed_money_scale(source.text)) is not None}
+        if len(declared_scales) != 1:
+            return None
+        note_scale, = declared_scales
+        if 10 ** int(total.cell.cell.inline_facts[0].attrs.get("scale") or "0") != note_scale:
+            return None
     subtotals = {source.cell.row for source in candidate.sources.values()
                  if source.cell and source.cell.columns.start == 1
                  and re.search(r"\b(?:sub\s*total|total)\b", source.text, re.I)}
     axis = None
     components: dict[str, Decimal] = {}
+    precisions: list[Decimal] = []
     table = next(item for item in inventory.document.visible_tables if item.number == total.locator["table"])
     rows = table_grid(table, inventory=True)[header.cell.row:total.cell.row - 1]
     for row_number, row in enumerate(rows, header.cell.row + 1):
@@ -486,27 +500,115 @@ def _reconciles_components(inventory: "FilingInventory", fact: Record, candidate
             continue
         selected = [cell for cell in amounts if set(total.cell.columns) <= set(cell.columns)]
         if len(selected) != 1:
-            return False
+            return None
         cell, = selected
         if position_reference(cell.cell.locator()) not in candidate.sources:
-            return False
+            return None
         try:
             amount = _checked_tagged_amount(inventory, fact, cell, dimensioned=True)
         except ValueError:
-            return False
+            return None
         context_ref = cell.cell.inline_facts[0].attrs.get("contextref") or ""
         dimensions = inventory.document.contexts[context_ref][0].dimensions
         if len(dimensions) != 1:
-            return False
+            return None
         name, member = dimensions[0]
         if not name or member is None or not member.text:
-            return False
+            return None
         if ((axis is not None and name != axis) or member.text in components
-                or not _at_statement_precision(fact, cell)):
-            return False
+                or (not allow_rounding and not _at_statement_precision(fact, cell))):
+            return None
+        if allow_rounding:
+            precision = _published_rounding_quantum(cell)
+            if precision is None or 10 ** int(cell.cell.inline_facts[0].attrs.get("scale") or "0") != note_scale:
+                return None
+            precisions.append(precision)
         axis = name
         components[member.text] = Decimal(amount)
-    return bool(components) and sum(components.values()) == Decimal(fact["normalized_amount"])
+    if not components:
+        return None
+    breakdown_sum = sum(components.values(), Decimal(0))
+    statement_amount = Decimal(fact["normalized_amount"])
+    if not allow_rounding:
+        return {} if breakdown_sum == statement_amount else None
+    total_precision = _published_rounding_quantum(total.cell)
+    if total_precision is None:
+        return None
+    note_total = Decimal(_checked_tagged_amount(inventory, fact, total.cell))
+    difference = abs(breakdown_sum - statement_amount)
+    note_difference = abs(note_total - statement_amount)
+    published_precision = max(total_precision, *precisions)
+    lower = sum(max(Decimal(0), amount - precision / 2)
+                for amount, precision in zip(components.values(), precisions, strict=True))
+    upper = breakdown_sum + sum(precisions, Decimal(0)) / 2
+    if (not published_precision or (note_difference and note_difference >= total_precision / 2)
+            or (difference and not lower < statement_amount < upper)):
+        return None
+    return {
+        "breakdown_sum": format(breakdown_sum.normalize(), "f"), "difference": format(difference.normalize(), "f"),
+        "published_precision": format(published_precision, "f"),
+        "mixed_precision": len({total_precision, *precisions}) > 1,
+        "component_axis": axis,
+    }
+
+
+def _reconciles_components(inventory: "FilingInventory", fact: Record, candidate: NoteCandidate) -> bool:
+    return _component_reconciliation(inventory, fact, candidate) is not None
+
+
+def _rounded_breakdown(
+    inventory: "FilingInventory", calls: ClaimCalls, fact: Record, discovery: NoteDiscovery, decisions: list[Record],
+) -> Record | None:
+    reviewed_totals = {decision["total"]: decision["status"] for decision in decisions
+                       if decision["topic"] == "revenue_breakdown"}
+    candidates = (candidate for cells in discovery.tables.values()
+                  for candidate in _observation_tables(inventory, fact, cells, allow_rounding=True))
+    for candidate in candidates:
+        if candidate.total in reviewed_totals and reviewed_totals[candidate.total] != "supported":
+            continue
+        # A complete country schedule can establish scope directly when its
+        # original introduction and consolidated note heading both reopen.
+        scope = {source.text.casefold() for source in candidate.sources.values() if source.cell is None}
+        consolidated_country_sales = (
+            "sales by country are as follows:" in scope
+            and any(text.startswith("notes to consolidated financial statements") for text in scope)
+        )
+        amounts = _component_reconciliation(inventory, fact, candidate, allow_rounding=True)
+        if amounts is None:
+            continue
+        if reviewed_totals.get(candidate.total) != "supported" and not (
+            (consolidated_country_sales and amounts["component_axis"].casefold() == "srt:statementgeographicalaxis")
+            or _consolidated_geographic_partition(candidate)
+        ):
+            if not _review_rounded_scope(calls, fact, candidate):
+                continue
+        return {
+            "topic": candidate.topic, "status": "supported", "scope": "published_precision",
+            "reason": "The original components reconcile within the filing's published rounding bounds.",
+            "sources": list(candidate.sources), "total": candidate.total, "period_header": candidate.period_header,
+            "observation": _review_observation(fact),
+            "locators": [source.locator for source in candidate.sources.values()],
+            "rounded_reconciliation": amounts,
+        }
+    return None
+
+
+def _review_rounded_scope(calls: ClaimCalls, fact: Record, candidate: NoteCandidate) -> bool:
+    assert candidate.total is not None
+    year = fact["reporting_period"]["fiscal_year"]
+    context = {"company": fact["company"], "scope": fact["scope"], "reporting_period": {"fiscal_year": year}}
+    batch = {candidate.total: candidate}
+    evidence = _targeted_evidence(context, batch)
+    if len(json.dumps(evidence, ensure_ascii=False)) > REVIEW_LIMIT:
+        return False
+    stage = f"notes-review-{year}-rounded-{candidate.total}"
+    reply = _targeted_claims(calls, stage, BREAKDOWN_REVIEW, evidence, batch)
+    return bool(
+        reply and len(reply) == 1 and isinstance(reply[0], dict)
+        and set(reply[0]) == {"candidate", "status", "reason"}
+        and reply[0]["candidate"] == candidate.total and reply[0]["status"] == "supported"
+        and isinstance(reply[0]["reason"], str) and 0 < len(reply[0]["reason"].strip()) <= 140
+    )
 
 
 def _product_service_amounts(
@@ -597,13 +699,39 @@ def _statement_reconciliation(
     return NoteCandidate("revenue_breakdown", sources, total=references[1], period_header=references[0])
 
 
+def _targeted_evidence(context: Record, batch: dict[str, NoteCandidate]) -> Record:
+    return {"observation": context, "candidates": {
+        key: {"topic": candidate.topic, "sources": {ref: source.record() for ref, source in candidate.sources.items()},
+              **({"total": candidate.total, "period_header": candidate.period_header} if candidate.period_header else {})}
+        for key, candidate in batch.items()
+    }}
+
+
+def _targeted_claims(
+    calls: ClaimCalls, stage: str, system: str, evidence: Record, batch: dict[str, NoteCandidate],
+) -> list[Any] | None:
+    topic = next(iter(batch.values())).topic
+    return _request(calls, stage, system, evidence, max_tokens=1300, response_format={
+        "type": "json_object", "schema": {
+            "type": "object", "required": ["claims"], "additionalProperties": False,
+            "properties": {"claims": {"type": "array", **(
+                {"minItems": len(batch), "maxItems": len(batch)} if topic == "revenue_breakdown" else {}
+            ), "items": {
+                "type": "object", "additionalProperties": False, "required": ["candidate", "status", "reason"],
+                "properties": {"candidate": {"enum": list(batch)}, "status": {"enum": list(STATUSES)},
+                               "reason": {"type": "string", "minLength": 1, "maxLength": 140}},
+            }}},
+        },
+    })
+
+
 def _targeted_review(
     inventory: "FilingInventory", calls: ClaimCalls, fact: Record, discovery: NoteDiscovery,
 ) -> tuple[list[Record], list[str], bool]:
     candidates = [*_policy_candidates(discovery.passages, discovery.policy_containers, discovery.note_boundaries),
                   *discovery.referenced_notes]
     for cells in discovery.tables.values():
-        table = _observation_table(inventory, fact, cells) or _component_disclosure(inventory, fact, cells)
+        table = next(_observation_tables(inventory, fact, cells), None) or _component_disclosure(inventory, fact, cells)
         if table:
             candidates.append(table)
     observation = _review_observation(fact)
@@ -622,28 +750,11 @@ def _targeted_review(
         if topic == "revenue_breakdown":
             context["reporting_period"] = {"fiscal_year": observation["reporting_period"]["fiscal_year"]}
             system = BREAKDOWN_REVIEW
-        evidence = {"observation": context, "candidates": {
-            key: {"topic": candidate.topic, "sources": {ref: source.record() for ref, source in candidate.sources.items()},
-                  **({"total": candidate.total, "period_header": candidate.period_header}
-                     if candidate.period_header else {})}
-            for key, candidate in batch.items()
-        }}
+        evidence = _targeted_evidence(context, batch)
         if len(json.dumps(evidence, ensure_ascii=False)) > REVIEW_LIMIT:
             gaps.append("A nominated original disclosure exceeds the available review context.")
             continue
-        reply = _request(calls, stage, system, evidence,
-                         max_tokens=1300, response_format={
-            "type": "json_object", "schema": {
-                "type": "object", "required": ["claims"], "additionalProperties": False,
-                "properties": {"claims": {"type": "array", **(
-                    {"minItems": len(batch), "maxItems": len(batch)} if topic == "revenue_breakdown" else {}
-                ), "items": {
-                    "type": "object", "additionalProperties": False, "required": ["candidate", "status", "reason"],
-                    "properties": {"candidate": {"enum": list(batch)}, "status": {"enum": list(STATUSES)},
-                                   "reason": {"type": "string", "minLength": 1, "maxLength": 140}},
-                }}},
-            },
-        })
+        reply = _targeted_claims(calls, stage, system, evidence, batch)
         if reply is None:
             gaps.append(f"The model could not review the original disclosures at {stage}.")
             continue
@@ -1144,6 +1255,7 @@ def _review_grammar(sources: dict[str, NoteSource]) -> str:
 
 def _check_total(
     inventory: "FilingInventory", fact: Record, total: NoteSource, header: NoteSource, cited: list[NoteSource],
+    *, allow_rounding: bool = False,
 ) -> None:
     period = fact["reporting_period"]
     if total.from_statement:
@@ -1168,7 +1280,11 @@ def _check_total(
                and set(total.cell.columns) <= set(source.cell.columns) and _normalize(source.text, 1) is not None
                for source in cited):
         raise ValueError("The note cites a total without any original breakdown amounts in its annual column.")
-    if _checked_tagged_amount(inventory, fact, total.cell) != fact["normalized_amount"]:
+    amount = _checked_tagged_amount(inventory, fact, total.cell)
+    if amount != fact["normalized_amount"]:
+        precision = _published_rounding_quantum(total.cell) if allow_rounding else None
+        if precision is not None and abs(Decimal(amount) - Decimal(fact["normalized_amount"])) < precision / 2:
+            return
         raise ValueError("The note total's amount or currency disagrees with the revenue observation.")
 
 
@@ -1183,6 +1299,17 @@ def _at_statement_precision(fact: Record, cell: GridCell) -> bool:
     return declared == "INF" or (
         re.fullmatch(r"[+-]?\d+", declared) is not None and int(declared) >= statement_decimals
     )
+
+
+def _published_rounding_quantum(cell: GridCell) -> Decimal | None:
+    tag, = cell.cell.inline_facts
+    decimals = tag.attrs.get("decimals") or ""
+    displayed = len(cell.cell.text.partition(".")[2]) - int(tag.attrs.get("scale") or "0")
+    if decimals == "INF":
+        return Decimal(0)
+    if not re.fullmatch(r"[+-]?\d{1,3}", decimals) or int(decimals) != displayed:
+        return None
+    return Decimal(10) ** -displayed
 
 
 def _checked_tagged_amount(
@@ -1336,9 +1463,12 @@ def _wide_discovery(
 def interpret_notes(
     inventory: "FilingInventory", evidence: Record, model: Model, fiscal_year: int | None,
     *, include_statement_references: bool = True, discovery_cache: NoteDiscoveryCache | None = None,
+    allow_rounded_breakdown: bool = False,
 ) -> tuple[Record, Record]:
     """Discover and evaluate original notes, then apply the verified-fact gate."""
     facts = evidence["facts"]
+    if allow_rounded_breakdown and discovery_cache is None:
+        discovery_cache = NoteDiscoveryCache()
     calls = ClaimCalls(model)
     statement = facts[0]["locators"]["value"]["table"]
     discovery = None
@@ -1371,8 +1501,14 @@ def interpret_notes(
             observations.append(fact)
             continue
         corroboration: list[Record] = []
+        rounded = None
         if discovery is not None:
             decisions, gaps, reconciled = _targeted_review(inventory, calls, fact, discovery)
+            if allow_rounded_breakdown and not reconciled:
+                rounded = _rounded_breakdown(inventory, calls, fact, discovery, decisions)
+                if rounded is not None:
+                    decisions.append(rounded)
+                    reconciled = True
             corroboration, calendar_gaps = _calendar_corroboration(fact, discovery.calendars)
             gaps.extend(calendar_gaps)
         else:
@@ -1415,6 +1551,8 @@ def interpret_notes(
             "status": "provisional" if requirements else "verified",
             "unresolved_requirements": requirements, "applicable_notes": list(notes.values()),
         }
+        if rounded is not None:
+            updated["rounded_reconciliation"] = rounded["rounded_reconciliation"]
         if gaps:
             updated["applicable_notes_gap"] = " ".join(gaps)
         if corroboration:

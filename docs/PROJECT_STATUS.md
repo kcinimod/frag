@@ -1,5 +1,18 @@
 # Project status
 
+## Annual revenue breakdown rounding (#164)
+
+The model-led filing lookup can verify a complete breakdown within its
+published rounding bounds and show the difference alongside the statement
+amount. The CLI enables it with `--allow-rounded-breakdown`.
+
+In retained-reply checks, Avnet FY2023, FY2024, and FY2025 passed this
+reconciliation with differences of $19,000, $29,000, and $46,000.
+The saved replies still left an applicable-disclosure gap about the
+segment performance monitoring passage. A focused control with a reviewed
+reply for that passage returned all three original statement amounts
+with the rounding disclosure and reopenable citations.
+
 ## Fiscal-year inference in annual revenue lookups (#163)
 
 The model-led filing lookup accepts a disclosed inference when verified

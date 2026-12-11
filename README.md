@@ -805,6 +805,21 @@ if ($LASTEXITCODE -ne 0) { throw 'Applicable-note replay failed' }
 
 ## Phase 6 fiscal-calendar naming replay
 
+### Annual revenue breakdown rounding
+
+Pass `--allow-rounded-breakdown` with `--model-statements --model-money
+--model-notes` in the model-led annual lookup to enable reconciliation at
+published precision. The answer reports the original statement amount and
+discloses any accepted rounding difference. The retained-reply checks
+cover all three Avnet examples and preserve the original captures.
+
+```powershell
+$env:PYTHONPATH = 'src'
+.venv/Scripts/python.exe -B -m pytest -q -p no:cacheprovider tests/test_breakdown_precision_followup.py
+```
+
+### Issuer fiscal-year labels
+
 Run from the repository root in Windows PowerShell. The runner reopens
 original issuer naming evidence and checks all 18 lookup records and the
 score byte for byte with sockets blocked.

@@ -1,5 +1,15 @@
 # Decision log
 
+## Accept and disclose annual revenue reconciliation at published precision (#164)
+
+Retain the exact reconciliation first. In the opt-in model-led lookup, a
+complete original breakdown can also reconcile when the statement amount
+fits within both the component sum's cumulative rounding bounds and the
+published breakdown total's rounding bounds. Use the original table's
+displayed units, amounts, and Inline XBRL accuracy. Preserve the statement
+amount and disclose the breakdown sum, published precision, and difference.
+Other applicable disclosures still need their own verification.
+
 ## Disclose inferred fiscal-year labels (#163)
 
 Allow the model-led annual filing lookup to infer a fiscal-year label after

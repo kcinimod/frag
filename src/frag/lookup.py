@@ -3,6 +3,7 @@
 import json
 import re
 from collections.abc import Callable
+from decimal import Decimal
 from time import perf_counter
 from typing import Any, Literal, NotRequired, TypedDict
 
@@ -156,6 +157,24 @@ def _inference_notice(years: set[int]) -> dict[str, str]:
     return {"fiscal_year_inference": f"{labels} inferred from the filing’s annual reporting dates."}
 
 
+def _rounding_notice(fact: dict[str, Any]) -> dict[str, str]:
+    rounded = fact.get("rounded_reconciliation")
+    if not rounded:
+        return {}
+    prefix = "$" if fact["currency"] == "USD" else f'{fact["currency"]} '
+    total, precision, difference = (
+        f"{prefix}{Decimal(rounded[key]):,}" for key in ("breakdown_sum", "published_precision", "difference")
+    )
+    if rounded["mixed_precision"]:
+        precision_description = f"The figures use different published precisions, with {precision} the coarsest. "
+        breakdown = f"The published breakdown totals {total}. {precision_description}"
+    else:
+        breakdown = f"The breakdown totals {total} at its published {precision} precision. "
+    match = (f"The {difference} difference is consistent with rounding." if Decimal(rounded["difference"])
+             else "The published sum matches the statement amount.")
+    return {"revenue_reconciliation": breakdown + match}
+
+
 def _evidence(facts: list[dict[str, Any]], year: int) -> list[dict[str, Any]]:
     keys = ("fact_id", "metric", "reporting_period", "normalized_amount", "currency", "scale")
     # Put matching evidence next to the question at the end of the prompt.
@@ -289,6 +308,7 @@ def _execute_lookup(facts: list[dict[str, Any]], year: int, plan: Any, *, legacy
         "fact": fact,
         "citations": _lookup_citations(fact, legacy=legacy),
         **_inference_notice({year} if fact.get("fiscal_year_inferred") else set()),
+        **_rounding_notice(fact),
         "trace": [{
             "operation": "lookup",
             "fact_id": fact["fact_id"],
@@ -397,6 +417,8 @@ def _lookup_gap(source: dict[str, Any], eligible: list[dict[str, Any]], year: in
         gap["dated_observations"] = observations
         if candidates:
             gap["citations"] = _lookup_citations(candidates[0]) if len(candidates) == 1 else []
+            if len(candidates) == 1:
+                gap.update(_rounding_notice(candidates[0]))
         elif reason == "absent":
             gap["citations"].extend(_naming_citations(
                 sorted(source["statement_periods"].get("fiscal_year_sources", {}).items()), inferred_years,

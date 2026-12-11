@@ -44,17 +44,17 @@ def evaluation_case(
     return output.getvalue(), record
 
 
-def alter_original_heading(archive: bytes, start: int, printed: str, replacement: str) -> bytes:
-    """Make a same-length synthetic change to the original heading and keep citation coordinates."""
+def alter_original_heading(archive: bytes, start: int, printed: str, replacement: str, *, line: int = 8) -> bytes:
+    """Make a same-length synthetic change to the original HTML and keep citation coordinates."""
     assert len(printed) == len(replacement)
     mutated = BytesIO()
     with ZipFile(BytesIO(archive)) as source, ZipFile(mutated, "w") as output:
         manifest = json.loads(source.read("manifest.json"))
         filing, = manifest["sources"]
         lines = source.read(filing["path"]).decode().split("\n")
-        first, heading = lines[7][:start], lines[7][start:]
+        first, heading = lines[line - 1][:start], lines[line - 1][start:]
         assert printed in heading[:310]
-        lines[7] = first + heading.replace(printed, replacement, 1)
+        lines[line - 1] = first + heading.replace(printed, replacement, 1)
         variant = "\n".join(lines).encode()
         filing["synthetic_derivative_of_sha256"] = filing["file_sha256"]["original.htm"]
         filing["file_sha256"]["original.htm"] = sha256(variant).hexdigest()
