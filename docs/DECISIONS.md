@@ -9,6 +9,12 @@ abstention controls. Keep the 40-question model-selected context stage
 gated and leave a same-model search and review experiment unadopted.
 [Evaluation record](../artifacts/phase06/annual-lookup-evaluation/stronger-disclosure-review/README.md)
 
+The later [graph transfer run](../artifacts/phase06/annual-lookup-evaluation/stronger-disclosure-review/graph-transfer/README.md)
+retained the five-case prompt refinement as an experiment. Its three
+scorer gains all cleared the same Avnet monitoring nomination. The independent
+review confirmed their amounts and found an omitted accounting-policy
+disclosure, leaving zero fully audited new answers.
+
 ## Use bounded context review for unresolved disclosures (#168)
 
 Keep the model-led disclosure review pilot opt-in. A known unresolved

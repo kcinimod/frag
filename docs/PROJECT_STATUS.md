@@ -12,6 +12,11 @@ Subsequent prompt refinement reached five of five with the pinned
 challenger on the same opened evidence and scoring rubric. The five
 cases were used to tune the instruction. [Refinement record](../artifacts/phase06/annual-lookup-evaluation/stronger-disclosure-review/prompt-refinement/README.md)
 
+The 40-question follow-up scored three candidate resolutions, all Avnet.
+Independent review confirmed their amounts and identified a missing
+revenue-basis disclosure in all three answers. The other 16 cases stayed
+blocked. [Graph transfer result](../artifacts/phase06/annual-lookup-evaluation/stronger-disclosure-review/graph-transfer/README.md)
+
 ## Bounded disclosure review pilot (#168)
 
 The opt-in LangGraph reviewer opens original context during filing-scoped

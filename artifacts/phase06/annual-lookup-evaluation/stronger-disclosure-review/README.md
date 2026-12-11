@@ -10,6 +10,10 @@ same-model search and disclosure review run.
 A follow-up instruction refinement passed all five opened cases using
 the same challenger. See the [development result and replay](prompt-refinement/README.md).
 
+The [40-question follow-up](graph-transfer/README.md) cleared three
+original blockers in the scorer. Independent review found a revenue-basis
+disclosure missing from all three Avnet answers.
+
 ## Fixed-context results
 
 | Filing observation | Reviewed decision | Baseline decision | Challenger decision |

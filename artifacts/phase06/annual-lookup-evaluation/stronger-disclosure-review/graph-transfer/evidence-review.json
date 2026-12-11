@@ -1,0 +1,315 @@
+{
+  "accession": "0000008858-25-000028",
+  "cases": {
+    "AVT-2023": {
+      "absolute_rounding_difference_usd": "19000",
+      "full_disclosure_evidence_verified": false,
+      "geographic_component_locators": [
+        "72:163060",
+        "72:166959",
+        "72:170888"
+      ],
+      "geographic_components_millions": [
+        "6807.7",
+        "9229.4",
+        "10499.8"
+      ],
+      "geographic_total_locator": "72:174869",
+      "geographic_total_millions": "26536.9",
+      "legacy_tax_policy_decision": "inapplicable",
+      "original_monitoring_gap_resolved": true,
+      "reported_usd": "26536881000",
+      "statement_citation": {
+        "context_locators": {
+          "annual_header": {
+            "cell": 3,
+            "character": 8081,
+            "column": 3,
+            "line": 44,
+            "row": 2,
+            "table": 43
+          },
+          "annual_header_part_1": {
+            "cell": 7,
+            "character": 9786,
+            "column": 9,
+            "line": 44,
+            "row": 3,
+            "table": 43
+          },
+          "currency_measure": {
+            "character": 171098,
+            "line": 7
+          },
+          "currency_symbol": {
+            "cell": 9,
+            "character": 15335,
+            "column": 9,
+            "line": 44,
+            "row": 7,
+            "table": 43
+          },
+          "inline_context": {
+            "character": 169412,
+            "line": 7
+          },
+          "inline_fact": {
+            "character": 15760,
+            "line": 44
+          },
+          "metric_label": {
+            "cell": 1,
+            "character": 12716,
+            "column": 1,
+            "line": 44,
+            "row": 7,
+            "table": 43
+          },
+          "statement_heading": {
+            "character": 1140,
+            "line": 44
+          },
+          "unit_header": {
+            "cell": 3,
+            "character": 12409,
+            "column": 3,
+            "line": 44,
+            "row": 6,
+            "table": 43
+          },
+          "year_header": {
+            "cell": 7,
+            "character": 11572,
+            "column": 9,
+            "line": 44,
+            "row": 4,
+            "table": 43
+          }
+        },
+        "id": "revenue",
+        "locator": {
+          "cell": 10,
+          "character": 15537,
+          "column": 10,
+          "line": 44,
+          "row": 7,
+          "table": 43
+        },
+        "title": "FY2023 Sales cell"
+      },
+      "statement_excerpt": "FY2023 Sales cell\nSource SHA-256 · b36dfbe514705aff1fc5353d5be29e6b80b05c88fa1c74119f581397d0d00b34\nHTML line 44, character 15537 · table 43, row 7, cell 10, column 10\n\nYears Ended\nJuly 1,\niso4217:USD\n$\n0000008858\n2022-07-03\n2023-07-01\nInline XBRL concept · us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax\nSales\nCONSOLIDATED STATEMENTS OF OPERATIONS\n(Thousands, except per share amounts)\n2023\n26,536,881\n"
+    },
+    "AVT-2024": {
+      "absolute_rounding_difference_usd": "29000",
+      "full_disclosure_evidence_verified": false,
+      "geographic_component_locators": [
+        "72:161997",
+        "72:165817",
+        "72:169739"
+      ],
+      "geographic_components_millions": [
+        "5919.2",
+        "8395.0",
+        "9442.9"
+      ],
+      "geographic_total_locator": "72:173731",
+      "geographic_total_millions": "23757.1",
+      "legacy_tax_policy_decision": "inapplicable",
+      "original_monitoring_gap_resolved": true,
+      "reported_usd": "23757129000",
+      "statement_citation": {
+        "context_locators": {
+          "annual_header": {
+            "cell": 3,
+            "character": 8081,
+            "column": 3,
+            "line": 44,
+            "row": 2,
+            "table": 43
+          },
+          "annual_header_part_1": {
+            "cell": 5,
+            "character": 9303,
+            "column": 6,
+            "line": 44,
+            "row": 3,
+            "table": 43
+          },
+          "currency_measure": {
+            "character": 171098,
+            "line": 7
+          },
+          "currency_symbol": {
+            "cell": 6,
+            "character": 14338,
+            "column": 6,
+            "line": 44,
+            "row": 7,
+            "table": 43
+          },
+          "inline_context": {
+            "character": 169099,
+            "line": 7
+          },
+          "inline_fact": {
+            "character": 14762,
+            "line": 44
+          },
+          "metric_label": {
+            "cell": 1,
+            "character": 12716,
+            "column": 1,
+            "line": 44,
+            "row": 7,
+            "table": 43
+          },
+          "statement_heading": {
+            "character": 1140,
+            "line": 44
+          },
+          "unit_header": {
+            "cell": 3,
+            "character": 12409,
+            "column": 3,
+            "line": 44,
+            "row": 6,
+            "table": 43
+          },
+          "year_header": {
+            "cell": 5,
+            "character": 11041,
+            "column": 6,
+            "line": 44,
+            "row": 4,
+            "table": 43
+          }
+        },
+        "id": "revenue",
+        "locator": {
+          "cell": 7,
+          "character": 14540,
+          "column": 7,
+          "line": 44,
+          "row": 7,
+          "table": 43
+        },
+        "title": "FY2024 Sales cell"
+      },
+      "statement_excerpt": "FY2024 Sales cell\nSource SHA-256 · b36dfbe514705aff1fc5353d5be29e6b80b05c88fa1c74119f581397d0d00b34\nHTML line 44, character 14540 · table 43, row 7, cell 7, column 7\n\nYears Ended\nJune 29,\niso4217:USD\n$\n0000008858\n2023-07-02\n2024-06-29\nInline XBRL concept · us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax\nSales\nCONSOLIDATED STATEMENTS OF OPERATIONS\n(Thousands, except per share amounts)\n2024\n23,757,129\n"
+    },
+    "AVT-2025": {
+      "absolute_rounding_difference_usd": "46000",
+      "full_disclosure_evidence_verified": false,
+      "geographic_component_locators": [
+        "72:160933",
+        "72:164674",
+        "72:168588"
+      ],
+      "geographic_components_millions": [
+        "5300.0",
+        "6409.6",
+        "10491.2"
+      ],
+      "geographic_total_locator": "72:172592",
+      "geographic_total_millions": "22200.8",
+      "legacy_tax_policy_decision": "inapplicable",
+      "original_monitoring_gap_resolved": true,
+      "reported_usd": "22200754000",
+      "statement_citation": {
+        "context_locators": {
+          "annual_header": {
+            "cell": 3,
+            "character": 8081,
+            "column": 3,
+            "line": 44,
+            "row": 2,
+            "table": 43
+          },
+          "annual_header_part_1": {
+            "cell": 3,
+            "character": 8821,
+            "column": 3,
+            "line": 44,
+            "row": 3,
+            "table": 43
+          },
+          "currency_measure": {
+            "character": 171098,
+            "line": 7
+          },
+          "currency_symbol": {
+            "cell": 3,
+            "character": 13339,
+            "column": 3,
+            "line": 44,
+            "row": 7,
+            "table": 43
+          },
+          "inline_context": {
+            "character": 170726,
+            "line": 7
+          },
+          "inline_fact": {
+            "character": 13764,
+            "line": 44
+          },
+          "metric_label": {
+            "cell": 1,
+            "character": 12716,
+            "column": 1,
+            "line": 44,
+            "row": 7,
+            "table": 43
+          },
+          "statement_heading": {
+            "character": 1140,
+            "line": 44
+          },
+          "unit_header": {
+            "cell": 3,
+            "character": 12409,
+            "column": 3,
+            "line": 44,
+            "row": 6,
+            "table": 43
+          },
+          "year_header": {
+            "cell": 3,
+            "character": 10511,
+            "column": 3,
+            "line": 44,
+            "row": 4,
+            "table": 43
+          }
+        },
+        "id": "revenue",
+        "locator": {
+          "cell": 4,
+          "character": 13541,
+          "column": 4,
+          "line": 44,
+          "row": 7,
+          "table": 43
+        },
+        "title": "FY2025 Sales cell"
+      },
+      "statement_excerpt": "FY2025 Sales cell\nSource SHA-256 · b36dfbe514705aff1fc5353d5be29e6b80b05c88fa1c74119f581397d0d00b34\nHTML line 44, character 13541 · table 43, row 7, cell 4, column 4\n\nYears Ended\nJune 28,\niso4217:USD\n$\n0000008858\n2024-06-30\n2025-06-28\nInline XBRL concept · us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax\nSales\nCONSOLIDATED STATEMENTS OF OPERATIONS\n(Thousands, except per share amounts)\n2025\n22,200,754\n"
+    }
+  },
+  "internal_monitoring": {
+    "heading": "16. Segment information",
+    "judgment": "The CODM passage describes internal use of segment performance measures. It does not qualify how consolidated revenue is recognized or presented.",
+    "locators": [
+      "71:2414",
+      "71:6331",
+      "71:9306"
+    ],
+    "nominated_excerpt": "The Company has identified its Chief Executive Officer (“CEO”) as the chief operating decision maker (“CODM”). The CODM evaluates the performance of both reportable segments based on operating income. Sales, net gross profit, and operating expenses are also monitored closely. This information is used to monitor operating margins, measure segment profitability, allocate resources, and make budgeting and forecasting decisions about the reportable segments. The CODM also uses these measures to monitor trends in year over year performance comparisons, sequential quarter performance comparisons, and to compare actual results to forecasts."
+  },
+  "original_sha256": "b36dfbe514705aff1fc5353d5be29e6b80b05c88fa1c74119f581397d0d00b34",
+  "revenue_basis": {
+    "excerpt": "Sales tax and other tax amounts collected from customers for remittance to governmental authorities are excluded from revenue. The Company accounts for shipping and handling of product as a fulfillment activity. The Company does not have any payment terms that exceed one year from the point it has satisfied the related performance obligations. Tariffs are included in sales as the company has enforceable rights to additional consideration to cover the cost of tariffs. Other taxes imposed by governmental authorities on the company's revenue producing activities with customers, such as sales taxes and value added taxes, are excluded from net sales.",
+    "judgment": "The filing's policy on taxes and tariffs describes which amounts enter reported net sales. The unchanged legacy inapplicable decision excludes this original evidence from all three answers. The disclosure does not quantify a separate tariff effect for each comparative year.",
+    "locator": "52:2018"
+  }
+}
