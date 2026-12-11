@@ -1,5 +1,21 @@
 # Project status
 
+## Fiscal-year inference in annual revenue lookups (#163)
+
+The model-led filing lookup accepts a disclosed inference when verified
+January–December consolidated annual columns agree with the issuer's tagged
+filing year and the available naming evidence. Issuer assignments take
+priority. Conflicting evidence blocks the fallback. The CLI enables it
+with `--infer-fiscal-year-names` after issuer naming recovery.
+
+Retained #161 replies exercised all 12 previously unnamed AbbVie, CDW,
+Align, and Xylem lookups. Each disclosed its inferred year and reached
+monetary review. The AbbVie and CDW FY2021 lookups established an absence
+from the original filings using disclosed inferred statement inventories.
+These checks covered the naming and inventory stages. Newly reached
+monetary calls used empty test replies. The historical #161 replay still
+reproduces all 40 records, the score, and the comparison byte for byte.
+
 ## Combined annual revenue follow-up (#161)
 
 The approved 40-question comparison passes the evidence gate on the same

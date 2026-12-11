@@ -128,18 +128,32 @@ def _lookup_citations(fact: dict[str, Any], *, legacy: bool = False) -> list[dic
     citations = [revenue_cell_citation(fact, "revenue", include_statement_context=include_context)]
     if include_context or fact["parser_version"] in dated_revenue.FILING_SCOPED_PARSERS:
         citations.extend(disclosure_citations([fact], {}).values())
-    return citations + _naming_citations([(fact["reporting_period"]["fiscal_year"], naming_sources)])
+    year = fact["reporting_period"]["fiscal_year"]
+    return citations + _naming_citations([(year, naming_sources)], {year} if fact.get("fiscal_year_inferred") else set())
 
 
-def _naming_citations(year_sources: list[tuple[int | str, list[dict[str, Any]]]]) -> list[dict[str, Any]]:
+def _naming_citations(
+    year_sources: list[tuple[int | str, list[dict[str, Any]]]], inferred_years: set[int] | None = None,
+) -> list[dict[str, Any]]:
     citations: list[dict[str, Any]] = []
     for year, locators in year_sources:
+        inferred = int(year) in (inferred_years or ())
+        title = (f"Fiscal-year inference evidence for FY{year}" if inferred
+                 else f"Issuer naming evidence for FY{year}")
         for locator in locators:
             citations.append({
-                "id": f"fiscal-year-name-{len(citations) + 1}", "title": f"Issuer naming evidence for FY{year}",
+                "id": f"fiscal-year-name-{len(citations) + 1}", "title": title,
                 "locator": locator, **({"context_locators": {}} if "cell" in locator else {}),
+                **({"original_element": True} if inferred and "start" not in locator and "cell" not in locator else {}),
             })
     return citations
+
+
+def _inference_notice(years: set[int]) -> dict[str, str]:
+    if not years:
+        return {}
+    labels = ", ".join(f"FY{year}" for year in sorted(years))
+    return {"fiscal_year_inference": f"{labels} inferred from the filing’s annual reporting dates."}
 
 
 def _evidence(facts: list[dict[str, Any]], year: int) -> list[dict[str, Any]]:
@@ -274,6 +288,7 @@ def _execute_lookup(facts: list[dict[str, Any]], year: int, plan: Any, *, legacy
         "fiscal_year": year,
         "fact": fact,
         "citations": _lookup_citations(fact, legacy=legacy),
+        **_inference_notice({year} if fact.get("fiscal_year_inferred") else set()),
         "trace": [{
             "operation": "lookup",
             "fact_id": fact["fact_id"],
@@ -376,11 +391,16 @@ def _lookup_gap(source: dict[str, Any], eligible: list[dict[str, Any]], year: in
     }
     if interpretation := source.get("period_interpretation"):
         observations = interpretation["dated_observations"]
+        inferred_years = {item["fiscal_year"] for item in observations
+                          if item.get("fiscal_year_inferred") and "fiscal_year" in item}
+        gap.update(_inference_notice(inferred_years if reason == "absent" else inferred_years & {year}))
         gap["dated_observations"] = observations
         if candidates:
             gap["citations"] = _lookup_citations(candidates[0]) if len(candidates) == 1 else []
         elif reason == "absent":
-            gap["citations"].extend(_naming_citations(sorted(source["statement_periods"].get("fiscal_year_sources", {}).items())))
+            gap["citations"].extend(_naming_citations(
+                sorted(source["statement_periods"].get("fiscal_year_sources", {}).items()), inferred_years,
+            ))
         elif not any(item.get("fiscal_year") == year for item in observations):
             gap["message"] = message + " The filing evidence did not establish a unique fiscal-year name for this lookup."
         if not gap["citations"]:
@@ -400,7 +420,7 @@ def _lookup_gap(source: dict[str, Any], eligible: list[dict[str, Any]], year: in
                 gap["citations"].extend(_naming_citations([
                     (claim["fiscal_year"], claim["sources"]) for item in observations
                     for claim in item["fiscal_year_claims"] if item.get("fiscal_year") == claim["fiscal_year"]
-                ]))
+                ], inferred_years))
     return gap
 
 

@@ -77,6 +77,7 @@ def append_synthetic_naming_passage(archive: bytes, passage: str) -> bytes:
 
 def replay_review(
     monkeypatch: pytest.MonkeyPatch, case_id: str, passage: str = "", *, captures_path: str = BASELINE,
+    infer_fiscal_year_names: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any], list[str]]:
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
     runner = importlib.import_module("lookup_model_periods")
@@ -94,7 +95,7 @@ def replay_review(
         if passage and stage.startswith("period-confirm-"):
             year = json.loads(request["messages"][1]["content"])["specified_fiscal_year"]
             return json.dumps({"claims": [{"role": "period_end", "name": f"Fiscal year {year}"}]})
-        if passage and stage.startswith(("money-", "notes-")):
+        if (passage or infer_fiscal_year_names) and stage.startswith(("money-", "notes-")):
             return '{"claims":[]}'
         return str(runner.replay_case(saved, stage, request))
 
@@ -104,8 +105,71 @@ def replay_review(
         note_discovery_cache=NoteDiscoveryCache(), planner_alias="frag-qwen25-15b-q4km",
         validate_primary_statement=True, match_fiscal_calendar_evidence=True, ground_period_absence=True,
         scoped_interval_headers=True, match_tagged_fiscal_year_names=True,
+        **({"infer_fiscal_year_names": True} if infer_fiscal_year_names else {}),
     )[case_id]
     return result, saved, stages
+
+
+ISSUE_161 = "post-152-followup/captures.zip"
+
+
+@pytest.mark.parametrize("ticker", ["ABBV", "CDW", "ALGN", "XYL"])
+@pytest.mark.parametrize("year", [2022, 2023, 2024])
+def test_inferred_label_is_disclosed_before_monetary_verification(
+    monkeypatch: pytest.MonkeyPatch, ticker: str, year: int,
+) -> None:
+    result, _, stages = replay_review(
+        monkeypatch, f"{ticker}-{year}", captures_path=ISSUE_161, infer_fiscal_year_names=True,
+    )
+
+    answer = result["lookup"]["answer"]
+    assert answer["status"] == "evidence_unavailable"
+    assert answer["fiscal_year_inference"] == f"FY{year} inferred from the filing’s annual reporting dates."
+    assert any(stage.startswith("money-") for stage in stages)
+    assert any(f"Fiscal-year inference evidence for FY{year}" == item["title"] for item in answer["citations"])
+    assert all(isinstance(excerpt, str) for excerpt in result["citation_excerpts"].values())
+
+
+@pytest.mark.parametrize("ticker", ["ABBV", "CDW"])
+def test_inferred_statement_inventory_discloses_each_label(monkeypatch: pytest.MonkeyPatch, ticker: str) -> None:
+    result, _, stages = replay_review(
+        monkeypatch, f"{ticker}-2021", captures_path=ISSUE_161, infer_fiscal_year_names=True,
+    )
+    answer = result["lookup"]["answer"]
+    assert answer["reason"] == "absent"
+    assert answer["fiscal_year_inference"] == "FY2022, FY2023, FY2024 inferred from the filing’s annual reporting dates."
+    assert result["statement_periods"]["inferred_fiscal_years"] == [2022, 2023, 2024]
+    assert not any(stage.startswith("money-") for stage in stages)
+    assert all(isinstance(excerpt, str) for excerpt in result["citation_excerpts"].values())
+
+
+@pytest.mark.parametrize(("passage", "expected"), [
+    ("Fiscal year 2024 ended on December 31, 2024.", 2024),
+    ("Fiscal year 2024 ended on December 31, 2024. Fiscal year 2025 ended on December 31, 2024.", None),
+])
+def test_issuer_assignment_takes_priority_over_inference(
+    monkeypatch: pytest.MonkeyPatch, passage: str, expected: int | None,
+) -> None:
+    result, _, _ = replay_review(
+        monkeypatch, "CDW-2024", passage, captures_path=ISSUE_161, infer_fiscal_year_names=True,
+    )
+    answer = result["lookup"]["answer"]
+    current = next(item for item in answer["dated_observations"] if item["end"] == "2024-12-31")
+    assert current.get("fiscal_year") == expected
+    assert "fiscal_year_inference" not in answer
+    assert "fiscal_year_inferred" not in current
+
+
+def test_noncalendar_year_retains_issuer_naming(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    result, _, _ = replay_review(
+        monkeypatch, "J-2025", captures_path=ISSUE_161, infer_fiscal_year_names=True,
+    )
+    answer = result["lookup"]["answer"]
+    assert "fiscal_year_inference" not in answer
+    current = next(item for item in answer["dated_observations"] if item["end"] == "2025-09-26")
+    assert current["fiscal_year"] == 2025
 
 
 @pytest.mark.parametrize("ticker", ["ABBV", "CDW"])

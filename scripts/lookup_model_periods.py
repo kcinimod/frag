@@ -54,6 +54,7 @@ def run(
     validate_primary_statement: bool = False,
     match_fiscal_calendar_evidence: bool = False, ground_period_absence: bool = False,
     scoped_interval_headers: bool = False, match_tagged_fiscal_year_names: bool = False,
+    infer_fiscal_year_names: bool = False,
 ) -> Record:
     if model_money and not model_statements:
         raise ValueError("Monetary interpretation requires model-led statement selection.")
@@ -61,6 +62,8 @@ def run(
         raise ValueError("Note interpretation requires model-led statement and monetary evidence.")
     if (interval_header_chains or scoped_interval_headers) and not model_statements:
         raise ValueError("Interval header chains require model-led statement selection.")
+    if infer_fiscal_year_names and not recover_fiscal_year_names:
+        raise ValueError("Fiscal-year inference requires issuer naming recovery first.")
     if recover_fiscal_year_names and not model_statements:
         raise ValueError("Fiscal-year naming recovery requires model-led statement selection.")
     if note_discovery_cache is not None and not model_notes:
@@ -101,7 +104,8 @@ def run(
                                                 match_fiscal_calendar_evidence=match_fiscal_calendar_evidence,
                                                 ground_period_absence=ground_period_absence,
                                                 scoped_interval_headers=scoped_interval_headers,
-                                                match_tagged_fiscal_year_names=match_tagged_fiscal_year_names)
+                                                match_tagged_fiscal_year_names=match_tagged_fiscal_year_names,
+                                                infer_fiscal_year_names=infer_fiscal_year_names)
                 nomination = selection["statement_interpretation"]
             else:
                 nomination = search(inventory, REVENUE_ROW_QUESTION, ask, expanded_inventory=True)
@@ -176,6 +180,8 @@ def main() -> None:
                         help="Match original fiscal calendar evidence to established reporting intervals.")
     parser.add_argument("--match-tagged-fiscal-year-names", action="store_true",
                         help="Match explicit fiscal-year names in original prose to the tagged intervals.")
+    parser.add_argument("--infer-fiscal-year-names", action="store_true",
+                        help="Disclose uniquely supported fiscal-year inferences after issuer naming recovery.")
     parser.add_argument("--validate-primary-statement", action="store_true",
                         help="Validate the nominated primary annual statement and its physical revenue row.")
     parser.add_argument("--ground-period-absence", action="store_true",
@@ -195,6 +201,8 @@ def main() -> None:
         parser.error("--match-fiscal-calendar-evidence requires --recover-fiscal-year-names")
     if args.match_tagged_fiscal_year_names and not args.recover_fiscal_year_names:
         parser.error("--match-tagged-fiscal-year-names requires --recover-fiscal-year-names")
+    if args.infer_fiscal_year_names and not args.recover_fiscal_year_names:
+        parser.error("--infer-fiscal-year-names requires --recover-fiscal-year-names")
     if args.validate_primary_statement and not args.model_statements:
         parser.error("--validate-primary-statement requires --model-statements")
     if args.ground_period_absence and not args.model_statements:
@@ -208,11 +216,17 @@ def main() -> None:
         identity["model_money"] = True
     if args.model_notes:
         identity["model_notes"] = True
+    infer_fiscal_year_names = args.infer_fiscal_year_names
     args.output.mkdir(parents=True, exist_ok=False)
     if args.replay:
         sys.addaudithook(block_sockets)
         retained = args.replay.read_bytes()
         saved = json.loads(gzip.decompress(retained))
+        infer_fiscal_year_names = saved["inputs"].get("infer_fiscal_year_names", False)
+        if args.infer_fiscal_year_names and not infer_fiscal_year_names:
+            raise ValueError("The retained lookup did not infer fiscal-year names.")
+        if infer_fiscal_year_names:
+            identity["infer_fiscal_year_names"] = True
         # Earlier archives replay their original model boundary and request set.
         expanded = saved["inputs"].get("expanded_original_evidence", False)
         revised = saved["inputs"].get("revised_claims", False)
@@ -267,8 +281,11 @@ def main() -> None:
                     validate_primary_statement=validate_primary_statement,
                     match_fiscal_calendar_evidence=match_fiscal_calendar_evidence,
                     ground_period_absence=ground_period_absence, scoped_interval_headers=scoped_interval_headers,
-                    match_tagged_fiscal_year_names=match_tagged_fiscal_year_names)
+                    match_tagged_fiscal_year_names=match_tagged_fiscal_year_names,
+                    infer_fiscal_year_names=infer_fiscal_year_names)
     else:
+        if infer_fiscal_year_names:
+            identity["infer_fiscal_year_names"] = True
         if args.model_statements:
             identity["expanded_original_evidence"] = True
             identity["revised_claims"] = True
@@ -302,7 +319,8 @@ def main() -> None:
                        match_fiscal_calendar_evidence=args.match_fiscal_calendar_evidence,
                        ground_period_absence=args.ground_period_absence,
                        scoped_interval_headers=args.scoped_interval_headers,
-                       match_tagged_fiscal_year_names=args.match_tagged_fiscal_year_names)
+                       match_tagged_fiscal_year_names=args.match_tagged_fiscal_year_names,
+                       infer_fiscal_year_names=infer_fiscal_year_names)
 
         cases = live_run(settings, args.output, capture)
     canonical = gzip.compress(json_bytes({"inputs": identity, "cases": cases}), mtime=0)

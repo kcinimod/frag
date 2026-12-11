@@ -180,7 +180,7 @@ def citation_lines(lines: list[str], source_hash: str, citation: dict[str, Any])
         )
         return f"{heading}{_position(locator)} · {coordinates}\n\n{excerpt}\n"
     if citation.get("original_element"):
-        excerpt = _context_text(lines, "disclosure", locator)
+        excerpt = _context_text(lines, "fiscal_year_focus" if locator.get("fiscal_year_focus") else "disclosure", locator)
         if not excerpt:
             raise SourceError("The disclosure has no visible text at its original locator.")
         return f"{heading}{_position(locator)}\n\n{excerpt}\n"

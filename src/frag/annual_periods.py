@@ -15,7 +15,8 @@ from frag.annual_monetary_claims import MonetaryClaim, interpret_money
 from frag.dated_revenue import (
     CONTRACT_REVENUE_CONCEPTS, SUBANNUAL_CAPTION, DatedStatement, _check_remaining_statement_columns, _cover,
     _expanded_context, _original_cover_end,
-    _scoped_statement_scale, _shared_source_requirements, _statement_inline_dates, _verify_inline, _visible_fact,
+    _scoped_statement_scale, _shared_source_requirements, _statement_fiscal_focus, _statement_inline_dates,
+    _verify_inline, _visible_fact,
 )
 from frag.filing_claims import ClaimCalls, Model, position_reference
 from frag.income_html import EvidenceText, GridCell, InlineFact, Table, TextBlock, UnsupportedLayout, table_grid
@@ -1352,6 +1353,7 @@ def _complete_period_inventory(
     cited_cells: set[tuple[int, int]] = set()
     naming_sources = {}
     additional_headers = {}
+    inferred_years = []
     for key, entry in zip(observations, dated, strict=True):
         year = entry.get("fiscal_year")
         annual = [claim.references for claim in claims[key] if claim.kind == "annual_period"]
@@ -1361,6 +1363,8 @@ def _complete_period_inventory(
         annual_headers[year], headers[year] = annual[0][0], cells[-1]
         cited_cells.update((cell.row, cell.physical_cell) for cell in cells)
         naming_sources[str(year)] = entry["fiscal_year_claims"][0]["sources"]
+        if entry.get("fiscal_year_inferred"):
+            inferred_years.append(year)
         if len(annual[0]) > 2:
             additional_headers[str(year)] = [ref.locator for ref in annual[0][1:-1]]
         cited_cells.update(
@@ -1391,8 +1395,50 @@ def _complete_period_inventory(
         "date_prefixes": {str(year): header.locator for year, header in annual_headers.items()
                           if header != common_header and header.header != headers[year]},
         "fiscal_year_sources": naming_sources,
+        **({"inferred_fiscal_years": sorted(inferred_years)} if inferred_years else {}),
         **({"additional_annual_headers": additional_headers} if additional_headers else {}),
     }
+
+
+def _infer_calendar_year_names(
+    inventory: FilingInventory, observations: dict[str, Observation], claims: dict[str, list[PeriodClaim]],
+    cik: str, cover_end: date, direct_names: set[tuple[date, int]],
+) -> set[str]:
+    # Anchor the natural reading in the cover and validated consolidated annual columns.
+    if (cover_end != date(cover_end.year, 12, 31)
+            or any(year != end.year for end, year in direct_names)):
+        return set()
+    try:
+        focus = _statement_fiscal_focus(inventory.document, cik, cover_end)
+    except UnsupportedLayout:
+        return set()
+    if focus is None or int(focus.text) != cover_end.year:
+        return set()
+    if any(claim.fiscal_year is not None and claim.fiscal_year != observations[key].end.year
+           for key, linked in claims.items() for claim in linked):
+        return set()
+    calendar_columns = {}
+    for key, item in observations.items():
+        if item.start != date(item.end.year, 1, 1) or item.end != date(item.end.year, 12, 31):
+            return set()
+        annual = next((claim for claim in claims[key] if claim.kind == "annual_period"), None)
+        if annual is not None:
+            calendar_columns[key] = annual
+    ends = {observations[key].end for key in calendar_columns}
+    if cover_end not in ends or len(ends) != len(calendar_columns):
+        return set()
+    inferred = set()
+    for key, annual in calendar_columns.items():
+        if any(claim.fiscal_year is not None for claim in claims[key]):
+            continue
+        year = observations[key].end.year
+        if (observations[key].end, year) in direct_names:
+            continue
+        claims[key].append(PeriodClaim("fiscal_year_name", [
+            Reference(focus.text, {**focus.locator(), "fiscal_year_focus": True}), *annual.references,
+        ], year))
+        inferred.add(key)
+    return inferred
 
 
 def interpret_periods(
@@ -1401,7 +1447,7 @@ def interpret_periods(
     revised_claims: bool = False, interval_header_chains: bool = False, recover_fiscal_year_names: bool = False,
     match_fiscal_calendar_evidence: bool = False, ground_period_absence: bool = False,
     scoped_interval_headers: bool = False, match_tagged_fiscal_year_names: bool = False,
-    requested_year: int | None = None,
+    requested_year: int | None = None, infer_fiscal_year_names: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     interval_header_chains = interval_header_chains or ground_period_absence or scoped_interval_headers
     digest = inventory.original_sha256
@@ -1441,6 +1487,7 @@ def interpret_periods(
     rejected_intervals: list[str] = []
     rejected_names: list[dict[str, Any]] = []
     date_only_gaps: dict[str, str] = {}
+    direct_names: set[tuple[date, int]] = set()
     comparison_ends: set[date] = set()
     naming_issues = [] if recover_fiscal_year_names else issues
     ends = {item.end for item in observations.values()}
@@ -1494,6 +1541,11 @@ def interpret_periods(
                         issues.append("The cited end date does not identify a unique cell.")
 
         for index, batch in enumerate(_prose_batches(inventory, ends), 1):
+            if infer_fiscal_year_names:
+                direct_names.update(
+                    pair for ref in batch.values() if not ref.other_entity_scope
+                    for pair in _direct_name_pairs(ref.text) if pair[0] in ends
+                )
             nominated = _naming_sources(calls, f"period-names-{index}", batch, naming_issues)
             link_names(nominated, confirm_single=True)
         if (expanded_original_evidence and not issues and not rejected_intervals and not rejected_names
@@ -1542,6 +1594,10 @@ def interpret_periods(
                     if unnamed:
                         date_only_gaps = _date_only_policy_gaps(inventory, unnamed, rejected_names)
 
+    inferred = (
+        _infer_calendar_year_names(inventory, observations, claims, cik, cover_end, direct_names)
+        if infer_fiscal_year_names and not issues and not absence_calendar_gaps else set()
+    )
     named_years = {
         key: {claim.fiscal_year for claim in linked_claims if claim.fiscal_year is not None}
         for key, linked_claims in claims.items() if any(claim.kind == "annual_period" for claim in linked_claims)
@@ -1581,6 +1637,8 @@ def interpret_periods(
             "fiscal_year_claims": [{"fiscal_year": year, "sources": [ref.locator for ref in refs]}
                                    for year, refs in sorted(names.items())],
         }
+        if key in inferred:
+            entry["fiscal_year_inferred"] = True
         dated.append(entry)
         if key in calendar_closes:
             entry["calendar_sources"] = [locator["start"] for locator in calendar_closes[key]]
@@ -1631,6 +1689,8 @@ def interpret_periods(
             except UnsupportedLayout as exc:
                 entry["gap"] = str(exc)
             else:
+                if key in inferred:
+                    fact["fiscal_year_inferred"] = True
                 if key in calendar_closes:
                     fact["corroborating_fiscal_year_sources"] = calendar_closes[key]
                 facts.append(fact | ({"cover_discrepancy": entry["cover_discrepancy"]}
@@ -1641,6 +1701,7 @@ def interpret_periods(
         for entry in dated:
             if entry.get("fiscal_year") in duplicate_years:
                 entry.pop("fiscal_year")
+                entry.pop("fiscal_year_inferred", None)
                 entry["gap"] = "The fiscal-year name was assigned to more than one observation."
         facts = [fact for fact in facts if fact["reporting_period"]["fiscal_year"] not in duplicate_years]
     diagnostics = [{"code": "fiscal_year_interpretation", "message": detail}
