@@ -21,6 +21,11 @@ The upstream batch refinement matched 28 of 28 reviewed statuses versus
 26 of 28 on the same model and eight fixed batches. The prompts fit the
 existing context and batch boundaries. [Batch refinement result](../artifacts/phase06/annual-lookup-evaluation/stronger-disclosure-review/batch-refinement/README.md)
 
+The full-cohort run with the refined batches closed seven of the 19
+original gaps. Two previously supported Wingstop answers were withheld
+and three Align Technology answers lacked a required recognition heading.
+[Full-cohort result and evidence audit](../artifacts/phase06/annual-lookup-evaluation/stronger-disclosure-review/full-batch-transfer/README.md)
+
 ## Bounded disclosure review pilot (#168)
 
 The opt-in LangGraph reviewer opens original context during filing-scoped

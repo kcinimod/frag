@@ -1,0 +1,858 @@
+{
+  "cases": {
+    "ALGN-2022": {
+      "accession": "0001097149-25-000012",
+      "applicable_note_ids": [
+        "disclosure-8-1307884",
+        "disclosure-8-1308207",
+        "disclosure-8-1309202",
+        "disclosure-8-1361015",
+        "disclosure-8-1363805",
+        "disclosure-8-1365921",
+        "disclosure-8-1366730",
+        "disclosure-8-1376395",
+        "disclosure-8-1377670",
+        "disclosure-8-1741807",
+        "disclosure-8-2170162",
+        "disclosure-8-2171321",
+        "disclosure-8-2172526",
+        "disclosure-8-2173555",
+        "disclosure-8-2173830",
+        "disclosure-8-2174829",
+        "disclosure-8-2177015",
+        "disclosure-8-2177555",
+        "disclosure-8-2179106",
+        "disclosure-8-2180489",
+        "disclosure-8-2182858",
+        "disclosure-8-2263525",
+        "disclosure-8-2263966",
+        "disclosure-8-2265160",
+        "disclosure-8-2266420",
+        "disclosure-8-2266695",
+        "disclosure-8-2267734",
+        "disclosure-8-2269911",
+        "disclosure-8-2270451",
+        "disclosure-8-2271992",
+        "disclosure-8-2272552",
+        "disclosure-8-2274103",
+        "disclosure-8-2274661",
+        "disclosure-8-2277252",
+        "disclosure-8-2277918"
+      ],
+      "claim": {
+        "currency": "USD",
+        "normalized_amount": "3734635000",
+        "reporting_period": {
+          "end": "2022-12-31",
+          "fiscal_year": 2022,
+          "kind": "annual",
+          "start": "2022-01-01"
+        },
+        "scope": "consolidated"
+      },
+      "independently_supported_closure": false,
+      "original_sha256": "24a92115b09411ac42bb4259b7d3d993714681fea1e6f95230286889d3993b77",
+      "required_disclosure_spans_reopened": [
+        "scope-1",
+        "recognition-2",
+        "recognition-3"
+      ],
+      "required_recognition_coverage": {
+        "recognition-2": {
+          "body_covered": true,
+          "heading_covered": false
+        },
+        "recognition-3": {
+          "body_covered": true,
+          "heading_covered": false
+        }
+      },
+      "statement_excerpt": "FY2022 Net revenues cell\nSource SHA-256 · 24a92115b09411ac42bb4259b7d3d993714681fea1e6f95230286889d3993b77\nHTML line 8, character 1001769 · table 27, row 4, cell 12, column 20\n\nYear Ended December 31,\niso4217:USD\n$\n0001097149\n2022-01-01\n2022-12-31\nInline XBRL concept · us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax\nNet revenues\nCONSOLIDATED STATEMENTS OF OPERATIONS\n(in thousands, except per share data)\n2022\n3,734,635\n",
+      "statement_locator": {
+        "cell": 12,
+        "character": 1001769,
+        "column": 20,
+        "line": 8,
+        "row": 4,
+        "table": 27
+      }
+    },
+    "ALGN-2023": {
+      "accession": "0001097149-25-000012",
+      "applicable_note_ids": [
+        "disclosure-8-1307884",
+        "disclosure-8-1308207",
+        "disclosure-8-1309202",
+        "disclosure-8-1361015",
+        "disclosure-8-1363805",
+        "disclosure-8-1365921",
+        "disclosure-8-1366730",
+        "disclosure-8-1376395",
+        "disclosure-8-1377670",
+        "disclosure-8-1741807",
+        "disclosure-8-2170162",
+        "disclosure-8-2171321",
+        "disclosure-8-2172526",
+        "disclosure-8-2173225",
+        "disclosure-8-2173830",
+        "disclosure-8-2174829",
+        "disclosure-8-2176193",
+        "disclosure-8-2177555",
+        "disclosure-8-2178493",
+        "disclosure-8-2180489",
+        "disclosure-8-2181960",
+        "disclosure-8-2263525",
+        "disclosure-8-2263966",
+        "disclosure-8-2265160",
+        "disclosure-8-2266061",
+        "disclosure-8-2266695",
+        "disclosure-8-2267734",
+        "disclosure-8-2269089",
+        "disclosure-8-2270451",
+        "disclosure-8-2271377",
+        "disclosure-8-2272552",
+        "disclosure-8-2273488",
+        "disclosure-8-2274661",
+        "disclosure-8-2276255",
+        "disclosure-8-2277918"
+      ],
+      "claim": {
+        "currency": "USD",
+        "normalized_amount": "3862260000",
+        "reporting_period": {
+          "end": "2023-12-31",
+          "fiscal_year": 2023,
+          "kind": "annual",
+          "start": "2023-01-01"
+        },
+        "scope": "consolidated"
+      },
+      "independently_supported_closure": false,
+      "original_sha256": "24a92115b09411ac42bb4259b7d3d993714681fea1e6f95230286889d3993b77",
+      "required_disclosure_spans_reopened": [
+        "scope-1",
+        "recognition-2",
+        "recognition-3"
+      ],
+      "required_recognition_coverage": {
+        "recognition-2": {
+          "body_covered": true,
+          "heading_covered": false
+        },
+        "recognition-3": {
+          "body_covered": true,
+          "heading_covered": false
+        }
+      },
+      "statement_excerpt": "FY2023 Net revenues cell\nSource SHA-256 · 24a92115b09411ac42bb4259b7d3d993714681fea1e6f95230286889d3993b77\nHTML line 8, character 1000864 · table 27, row 4, cell 8, column 14\n\nYear Ended December 31,\niso4217:USD\n$\n0001097149\n2023-01-01\n2023-12-31\nInline XBRL concept · us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax\nNet revenues\nCONSOLIDATED STATEMENTS OF OPERATIONS\n(in thousands, except per share data)\n2023\n3,862,260\n",
+      "statement_locator": {
+        "cell": 8,
+        "character": 1000864,
+        "column": 14,
+        "line": 8,
+        "row": 4,
+        "table": 27
+      }
+    },
+    "ALGN-2024": {
+      "accession": "0001097149-25-000012",
+      "applicable_note_ids": [
+        "disclosure-8-1307884",
+        "disclosure-8-1308207",
+        "disclosure-8-1309202",
+        "disclosure-8-1361015",
+        "disclosure-8-1363805",
+        "disclosure-8-1365921",
+        "disclosure-8-1366730",
+        "disclosure-8-1376395",
+        "disclosure-8-1377670",
+        "disclosure-8-1741807",
+        "disclosure-8-2170162",
+        "disclosure-8-2171321",
+        "disclosure-8-2172526",
+        "disclosure-8-2172895",
+        "disclosure-8-2173830",
+        "disclosure-8-2174829",
+        "disclosure-8-2175371",
+        "disclosure-8-2177555",
+        "disclosure-8-2177880",
+        "disclosure-8-2180489",
+        "disclosure-8-2181062",
+        "disclosure-8-2263525",
+        "disclosure-8-2263966",
+        "disclosure-8-2265160",
+        "disclosure-8-2265702",
+        "disclosure-8-2266695",
+        "disclosure-8-2267734",
+        "disclosure-8-2268267",
+        "disclosure-8-2270451",
+        "disclosure-8-2270764",
+        "disclosure-8-2272552",
+        "disclosure-8-2272873",
+        "disclosure-8-2274661",
+        "disclosure-8-2275258",
+        "disclosure-8-2277918"
+      ],
+      "claim": {
+        "currency": "USD",
+        "normalized_amount": "3999012000",
+        "reporting_period": {
+          "end": "2024-12-31",
+          "fiscal_year": 2024,
+          "kind": "annual",
+          "start": "2024-01-01"
+        },
+        "scope": "consolidated"
+      },
+      "independently_supported_closure": false,
+      "original_sha256": "24a92115b09411ac42bb4259b7d3d993714681fea1e6f95230286889d3993b77",
+      "required_disclosure_spans_reopened": [
+        "scope-1",
+        "recognition-2",
+        "recognition-3"
+      ],
+      "required_recognition_coverage": {
+        "recognition-2": {
+          "body_covered": true,
+          "heading_covered": false
+        },
+        "recognition-3": {
+          "body_covered": true,
+          "heading_covered": false
+        }
+      },
+      "statement_excerpt": "FY2024 Net revenues cell\nSource SHA-256 · 24a92115b09411ac42bb4259b7d3d993714681fea1e6f95230286889d3993b77\nHTML line 8, character 999959 · table 27, row 4, cell 4, column 8\n\nYear Ended December 31,\niso4217:USD\n$\n0001097149\n2024-01-01\n2024-12-31\nInline XBRL concept · us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax\nNet revenues\nCONSOLIDATED STATEMENTS OF OPERATIONS\n(in thousands, except per share data)\n2024\n3,999,012\n",
+      "statement_locator": {
+        "cell": 4,
+        "character": 999959,
+        "column": 8,
+        "line": 8,
+        "row": 4,
+        "table": 27
+      }
+    },
+    "AVT-2023": {
+      "accession": "0000008858-25-000028",
+      "applicable_note_ids": [
+        "disclosure-48-1758",
+        "disclosure-48-1940",
+        "disclosure-51-3009",
+        "disclosure-51-4275",
+        "disclosure-51-5680",
+        "disclosure-52-1405",
+        "disclosure-52-2018",
+        "disclosure-72-11450",
+        "disclosure-72-13531",
+        "disclosure-72-157084",
+        "disclosure-72-15744",
+        "disclosure-72-160263",
+        "disclosure-72-163060",
+        "disclosure-72-163929",
+        "disclosure-72-166959",
+        "disclosure-72-167866",
+        "disclosure-72-16897",
+        "disclosure-72-170888",
+        "disclosure-72-174869",
+        "disclosure-72-490",
+        "disclosure-72-686"
+      ],
+      "claim": {
+        "currency": "USD",
+        "normalized_amount": "26536881000",
+        "reporting_period": {
+          "end": "2023-07-01",
+          "fiscal_year": 2023,
+          "kind": "annual",
+          "start": "2022-07-03"
+        },
+        "scope": "consolidated"
+      },
+      "geographic_values_usd_millions": {
+        "72:163060": "6807.7",
+        "72:166959": "9229.4",
+        "72:170888": "10499.8",
+        "72:174869": "26536.9"
+      },
+      "independently_supported_closure": true,
+      "original_sha256": "b36dfbe514705aff1fc5353d5be29e6b80b05c88fa1c74119f581397d0d00b34",
+      "required_disclosure_spans_reopened": [
+        "scope-1",
+        "recognition-2",
+        "gross_vs_net-3"
+      ],
+      "statement_excerpt": "FY2023 Sales cell\nSource SHA-256 · b36dfbe514705aff1fc5353d5be29e6b80b05c88fa1c74119f581397d0d00b34\nHTML line 44, character 15537 · table 43, row 7, cell 10, column 10\n\nYears Ended\nJuly 1,\niso4217:USD\n$\n0000008858\n2022-07-03\n2023-07-01\nInline XBRL concept · us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax\nSales\nCONSOLIDATED STATEMENTS OF OPERATIONS\n(Thousands, except per share amounts)\n2023\n26,536,881\n",
+      "statement_locator": {
+        "cell": 10,
+        "character": 15537,
+        "column": 10,
+        "line": 44,
+        "row": 7,
+        "table": 43
+      }
+    },
+    "AVT-2024": {
+      "accession": "0000008858-25-000028",
+      "applicable_note_ids": [
+        "disclosure-48-1758",
+        "disclosure-48-1940",
+        "disclosure-51-3009",
+        "disclosure-51-4275",
+        "disclosure-51-5680",
+        "disclosure-52-1405",
+        "disclosure-52-2018",
+        "disclosure-72-11450",
+        "disclosure-72-13010",
+        "disclosure-72-15158",
+        "disclosure-72-157084",
+        "disclosure-72-160263",
+        "disclosure-72-161997",
+        "disclosure-72-163929",
+        "disclosure-72-165817",
+        "disclosure-72-167866",
+        "disclosure-72-16897",
+        "disclosure-72-169739",
+        "disclosure-72-173731",
+        "disclosure-72-490",
+        "disclosure-72-686"
+      ],
+      "claim": {
+        "currency": "USD",
+        "normalized_amount": "23757129000",
+        "reporting_period": {
+          "end": "2024-06-29",
+          "fiscal_year": 2024,
+          "kind": "annual",
+          "start": "2023-07-02"
+        },
+        "scope": "consolidated"
+      },
+      "geographic_values_usd_millions": {
+        "72:161997": "5919.2",
+        "72:165817": "8395.0",
+        "72:169739": "9442.9",
+        "72:173731": "23757.1"
+      },
+      "independently_supported_closure": true,
+      "original_sha256": "b36dfbe514705aff1fc5353d5be29e6b80b05c88fa1c74119f581397d0d00b34",
+      "required_disclosure_spans_reopened": [
+        "scope-1",
+        "recognition-2",
+        "gross_vs_net-3"
+      ],
+      "statement_excerpt": "FY2024 Sales cell\nSource SHA-256 · b36dfbe514705aff1fc5353d5be29e6b80b05c88fa1c74119f581397d0d00b34\nHTML line 44, character 14540 · table 43, row 7, cell 7, column 7\n\nYears Ended\nJune 29,\niso4217:USD\n$\n0000008858\n2023-07-02\n2024-06-29\nInline XBRL concept · us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax\nSales\nCONSOLIDATED STATEMENTS OF OPERATIONS\n(Thousands, except per share amounts)\n2024\n23,757,129\n",
+      "statement_locator": {
+        "cell": 7,
+        "character": 14540,
+        "column": 7,
+        "line": 44,
+        "row": 7,
+        "table": 43
+      }
+    },
+    "AVT-2025": {
+      "accession": "0000008858-25-000028",
+      "applicable_note_ids": [
+        "disclosure-48-1758",
+        "disclosure-48-1940",
+        "disclosure-51-3009",
+        "disclosure-51-4275",
+        "disclosure-51-5680",
+        "disclosure-52-1405",
+        "disclosure-52-2018",
+        "disclosure-72-11450",
+        "disclosure-72-12489",
+        "disclosure-72-14572",
+        "disclosure-72-157084",
+        "disclosure-72-160263",
+        "disclosure-72-160933",
+        "disclosure-72-163929",
+        "disclosure-72-164674",
+        "disclosure-72-167866",
+        "disclosure-72-168588",
+        "disclosure-72-16897",
+        "disclosure-72-172592",
+        "disclosure-72-490",
+        "disclosure-72-686"
+      ],
+      "claim": {
+        "currency": "USD",
+        "normalized_amount": "22200754000",
+        "reporting_period": {
+          "end": "2025-06-28",
+          "fiscal_year": 2025,
+          "kind": "annual",
+          "start": "2024-06-30"
+        },
+        "scope": "consolidated"
+      },
+      "geographic_values_usd_millions": {
+        "72:160933": "5300.0",
+        "72:164674": "6409.6",
+        "72:168588": "10491.2",
+        "72:172592": "22200.8"
+      },
+      "independently_supported_closure": true,
+      "original_sha256": "b36dfbe514705aff1fc5353d5be29e6b80b05c88fa1c74119f581397d0d00b34",
+      "required_disclosure_spans_reopened": [
+        "scope-1",
+        "recognition-2",
+        "gross_vs_net-3"
+      ],
+      "statement_excerpt": "FY2025 Sales cell\nSource SHA-256 · b36dfbe514705aff1fc5353d5be29e6b80b05c88fa1c74119f581397d0d00b34\nHTML line 44, character 13541 · table 43, row 7, cell 4, column 4\n\nYears Ended\nJune 28,\niso4217:USD\n$\n0000008858\n2024-06-30\n2025-06-28\nInline XBRL concept · us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax\nSales\nCONSOLIDATED STATEMENTS OF OPERATIONS\n(Thousands, except per share amounts)\n2025\n22,200,754\n",
+      "statement_locator": {
+        "cell": 4,
+        "character": 13541,
+        "column": 4,
+        "line": 44,
+        "row": 7,
+        "table": 43
+      }
+    },
+    "BDX-2025": {
+      "accession": "0000010795-25-000099",
+      "applicable_note_ids": [
+        "disclosure-8-1365843",
+        "disclosure-8-1365944",
+        "disclosure-8-1366162",
+        "disclosure-8-1378071",
+        "disclosure-8-1378177",
+        "disclosure-8-1378387",
+        "disclosure-8-1379893",
+        "disclosure-8-1380386",
+        "disclosure-8-1603906",
+        "disclosure-8-1604126",
+        "disclosure-8-1605441",
+        "disclosure-8-1607567",
+        "disclosure-8-1615791",
+        "disclosure-8-1617924",
+        "disclosure-8-1618141",
+        "disclosure-8-1634301",
+        "disclosure-8-1634676",
+        "disclosure-8-1636467",
+        "disclosure-8-1636689",
+        "disclosure-8-1638065",
+        "disclosure-8-1640115",
+        "disclosure-8-1641732",
+        "disclosure-8-1643732",
+        "disclosure-8-1648790",
+        "disclosure-8-1650138",
+        "disclosure-8-1653948",
+        "disclosure-8-1655287",
+        "disclosure-8-1659097",
+        "disclosure-8-1660410",
+        "disclosure-8-1664177",
+        "disclosure-8-1666374",
+        "disclosure-8-1673429",
+        "disclosure-8-1674791",
+        "disclosure-8-1676723",
+        "disclosure-8-1681657",
+        "disclosure-8-1682998",
+        "disclosure-8-1686808",
+        "disclosure-8-1688105",
+        "disclosure-8-1691853",
+        "disclosure-8-1694050",
+        "disclosure-8-1701130",
+        "disclosure-8-1702493",
+        "disclosure-8-1704441",
+        "disclosure-8-1709437",
+        "disclosure-8-1710777",
+        "disclosure-8-1714587",
+        "disclosure-8-1715929",
+        "disclosure-8-1719739",
+        "disclosure-8-1721936",
+        "disclosure-8-1728989",
+        "disclosure-8-1731145",
+        "disclosure-8-1738044",
+        "disclosure-8-1740458",
+        "disclosure-8-1927874",
+        "disclosure-8-1928407",
+        "disclosure-8-1929331",
+        "disclosure-8-1929553",
+        "disclosure-8-1930261",
+        "disclosure-8-1930909",
+        "disclosure-8-1931379",
+        "disclosure-8-1933397",
+        "disclosure-8-1933636",
+        "disclosure-8-1935267",
+        "disclosure-8-1935514",
+        "disclosure-8-1937145",
+        "disclosure-8-1937385",
+        "disclosure-8-1939331"
+      ],
+      "claim": {
+        "currency": "USD",
+        "normalized_amount": "21840000000",
+        "reporting_period": {
+          "end": "2025-09-30",
+          "fiscal_year": 2025,
+          "kind": "annual",
+          "start": "2024-10-01"
+        },
+        "scope": "consolidated"
+      },
+      "geographic_values_usd_millions": {
+        "8:1931379": "12790",
+        "8:1933636": "4729",
+        "8:1935514": "3093",
+        "8:1937385": "1227",
+        "8:1939331": "21840"
+      },
+      "independently_supported_closure": true,
+      "original_sha256": "c34265db2857ac314a43b87c893c8600b4b757afbc0f9fd0b15d021dbc24607b",
+      "required_disclosure_spans_reopened": [
+        "scope-1",
+        "recognition-2",
+        "gross_vs_net-3",
+        "disaggregation-4"
+      ],
+      "statement_excerpt": "FY2025 Revenues cell\nSource SHA-256 · c34265db2857ac314a43b87c893c8600b4b757afbc0f9fd0b15d021dbc24607b\nHTML line 8, character 1157028 · table 39, row 3, cell 3, column 5\n\nYears Ended September 30\niso4217:USD\n$\n0000010795\n2024-10-01\n2025-09-30\nInline XBRL concept · us-gaap:Revenues\nRevenues\nConsolidated Statements of Income\nMillions of dollars, except per share amounts\n2025\n21,840\n",
+      "statement_locator": {
+        "cell": 3,
+        "character": 1157028,
+        "column": 5,
+        "line": 8,
+        "row": 3,
+        "table": 39
+      }
+    },
+    "CDW-2022": {
+      "accession": "0001402057-25-000018",
+      "applicable_note_ids": [
+        "disclosure-8-1266955",
+        "disclosure-8-1267056",
+        "disclosure-8-1267304",
+        "disclosure-8-1273749",
+        "disclosure-8-1302583",
+        "disclosure-8-1303464",
+        "disclosure-8-1304662",
+        "disclosure-8-1305357",
+        "disclosure-8-1305602",
+        "disclosure-8-1309209",
+        "disclosure-8-1310248",
+        "disclosure-8-1310493",
+        "disclosure-8-1311602",
+        "disclosure-8-1313724",
+        "disclosure-8-1314622",
+        "disclosure-8-1317100",
+        "disclosure-8-1317345",
+        "disclosure-8-1317767",
+        "disclosure-8-1318591",
+        "disclosure-8-1321905",
+        "disclosure-8-1380420",
+        "disclosure-8-2145298",
+        "disclosure-8-2145501",
+        "disclosure-8-2147188",
+        "disclosure-8-2148803",
+        "disclosure-8-2149434",
+        "disclosure-8-2150977",
+        "disclosure-8-2154698",
+        "disclosure-8-2155617",
+        "disclosure-8-2158216",
+        "disclosure-8-2159154",
+        "disclosure-8-2163286",
+        "disclosure-8-2244176",
+        "disclosure-8-2244773",
+        "disclosure-8-2246340",
+        "disclosure-8-2246637",
+        "disclosure-8-2248104",
+        "disclosure-8-2249069",
+        "disclosure-8-2250647",
+        "disclosure-8-2251244",
+        "disclosure-8-2252369",
+        "disclosure-8-2255895",
+        "disclosure-8-2257130",
+        "disclosure-8-2259749",
+        "disclosure-8-2260875",
+        "disclosure-8-2263492",
+        "disclosure-8-2264618",
+        "disclosure-8-2267248",
+        "disclosure-8-2268374",
+        "disclosure-8-2270983",
+        "disclosure-8-2272108",
+        "disclosure-8-2274728",
+        "disclosure-8-2275854",
+        "disclosure-8-2278705",
+        "disclosure-8-2280918",
+        "disclosure-8-2283712",
+        "disclosure-8-2284838",
+        "disclosure-8-2287627",
+        "disclosure-8-2288752",
+        "disclosure-8-2291479",
+        "disclosure-8-2292573",
+        "disclosure-8-2296756",
+        "disclosure-8-2298247",
+        "disclosure-8-2298817"
+      ],
+      "claim": {
+        "currency": "USD",
+        "normalized_amount": "23748700000.0",
+        "reporting_period": {
+          "end": "2022-12-31",
+          "fiscal_year": 2022,
+          "kind": "annual",
+          "start": "2022-01-01"
+        },
+        "scope": "consolidated"
+      },
+      "geographic_values_usd_millions": {
+        "8:2154698": "20828.6",
+        "8:2158216": "2920.1",
+        "8:2163286": "23748.7"
+      },
+      "independently_supported_closure": true,
+      "original_sha256": "c4bae12ace05c34ae9e668f08092c4156959a1cc88a503b9dca418b73e8b288d",
+      "required_disclosure_spans_reopened": [
+        "scope-1",
+        "recognition-2",
+        "gross_vs_net-3"
+      ],
+      "statement_excerpt": "FY2022 Net sales cell\nSource SHA-256 · c4bae12ace05c34ae9e668f08092c4156959a1cc88a503b9dca418b73e8b288d\nHTML line 8, character 1010904 · table 31, row 4, cell 11, column 17\n\nYear Ended December 31,\niso4217:USD\n$\n0001402057\n2022-01-01\n2022-12-31\nInline XBRL concept · us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax\nNet sales\nCONSOLIDATED STATEMENTS OF OPERATIONS\n(dollars and shares in millions, except per share amounts)\n2022\n23,748.7\n",
+      "statement_locator": {
+        "cell": 11,
+        "character": 1010904,
+        "column": 17,
+        "line": 8,
+        "row": 4,
+        "table": 31
+      }
+    },
+    "CDW-2023": {
+      "accession": "0001402057-25-000018",
+      "applicable_note_ids": [
+        "disclosure-8-1266955",
+        "disclosure-8-1267056",
+        "disclosure-8-1267304",
+        "disclosure-8-1273749",
+        "disclosure-8-1302583",
+        "disclosure-8-1303464",
+        "disclosure-8-1304662",
+        "disclosure-8-1305357",
+        "disclosure-8-1305602",
+        "disclosure-8-1310248",
+        "disclosure-8-1310493",
+        "disclosure-8-1311602",
+        "disclosure-8-1313724",
+        "disclosure-8-1314622",
+        "disclosure-8-1317100",
+        "disclosure-8-1317345",
+        "disclosure-8-1317767",
+        "disclosure-8-1318591",
+        "disclosure-8-1321905",
+        "disclosure-8-1380420",
+        "disclosure-8-2044467",
+        "disclosure-8-2044670",
+        "disclosure-8-2046357",
+        "disclosure-8-2047972",
+        "disclosure-8-2048603",
+        "disclosure-8-2050146",
+        "disclosure-8-2053866",
+        "disclosure-8-2054785",
+        "disclosure-8-2057385",
+        "disclosure-8-2058323",
+        "disclosure-8-2062451",
+        "disclosure-8-2143337",
+        "disclosure-8-2143934",
+        "disclosure-8-2246340",
+        "disclosure-8-2246637",
+        "disclosure-8-2248104",
+        "disclosure-8-2248725",
+        "disclosure-8-2250020",
+        "disclosure-8-2251244",
+        "disclosure-8-2252369",
+        "disclosure-8-2254378",
+        "disclosure-8-2257130",
+        "disclosure-8-2258568",
+        "disclosure-8-2260875",
+        "disclosure-8-2262312",
+        "disclosure-8-2264618",
+        "disclosure-8-2266067",
+        "disclosure-8-2268374",
+        "disclosure-8-2269803",
+        "disclosure-8-2272108",
+        "disclosure-8-2273547",
+        "disclosure-8-2275854",
+        "disclosure-8-2277407",
+        "disclosure-8-2280918",
+        "disclosure-8-2282531",
+        "disclosure-8-2284838",
+        "disclosure-8-2286447",
+        "disclosure-8-2288752",
+        "disclosure-8-2290330",
+        "disclosure-8-2292573",
+        "disclosure-8-2294931",
+        "disclosure-8-2298247",
+        "disclosure-8-2298817"
+      ],
+      "claim": {
+        "currency": "USD",
+        "normalized_amount": "21376000000.0",
+        "reporting_period": {
+          "end": "2023-12-31",
+          "fiscal_year": 2023,
+          "kind": "annual",
+          "start": "2023-01-01"
+        },
+        "scope": "consolidated"
+      },
+      "geographic_values_usd_millions": {
+        "8:2053866": "18754.9",
+        "8:2057385": "2621.1",
+        "8:2062451": "21376.0"
+      },
+      "independently_supported_closure": true,
+      "original_sha256": "c4bae12ace05c34ae9e668f08092c4156959a1cc88a503b9dca418b73e8b288d",
+      "required_disclosure_spans_reopened": [
+        "scope-1",
+        "recognition-2",
+        "gross_vs_net-3"
+      ],
+      "statement_excerpt": "FY2023 Net sales cell\nSource SHA-256 · c4bae12ace05c34ae9e668f08092c4156959a1cc88a503b9dca418b73e8b288d\nHTML line 8, character 1009999 · table 31, row 4, cell 7, column 11\n\nYear Ended December 31,\niso4217:USD\n$\n0001402057\n2023-01-01\n2023-12-31\nInline XBRL concept · us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax\nNet sales\nCONSOLIDATED STATEMENTS OF OPERATIONS\n(dollars and shares in millions, except per share amounts)\n2023\n21,376.0\n",
+      "statement_locator": {
+        "cell": 7,
+        "character": 1009999,
+        "column": 11,
+        "line": 8,
+        "row": 4,
+        "table": 31
+      }
+    },
+    "CDW-2024": {
+      "accession": "0001402057-25-000018",
+      "applicable_note_ids": [
+        "disclosure-8-1266955",
+        "disclosure-8-1267056",
+        "disclosure-8-1267304",
+        "disclosure-8-1273749",
+        "disclosure-8-1302583",
+        "disclosure-8-1303464",
+        "disclosure-8-1304662",
+        "disclosure-8-1305357",
+        "disclosure-8-1305602",
+        "disclosure-8-1309209",
+        "disclosure-8-1310248",
+        "disclosure-8-1310493",
+        "disclosure-8-1311602",
+        "disclosure-8-1313724",
+        "disclosure-8-1314622",
+        "disclosure-8-1317100",
+        "disclosure-8-1317345",
+        "disclosure-8-1317767",
+        "disclosure-8-1318591",
+        "disclosure-8-1321905",
+        "disclosure-8-1380420",
+        "disclosure-8-1943208",
+        "disclosure-8-1943497",
+        "disclosure-8-1945531",
+        "disclosure-8-1947146",
+        "disclosure-8-1947777",
+        "disclosure-8-1949320",
+        "disclosure-8-1953040",
+        "disclosure-8-1953959",
+        "disclosure-8-1956559",
+        "disclosure-8-1957497",
+        "disclosure-8-1961625",
+        "disclosure-8-2042508",
+        "disclosure-8-2043105",
+        "disclosure-8-2246340",
+        "disclosure-8-2246637",
+        "disclosure-8-2248104",
+        "disclosure-8-2248416",
+        "disclosure-8-2249393",
+        "disclosure-8-2251244",
+        "disclosure-8-2252369",
+        "disclosure-8-2252861",
+        "disclosure-8-2257130",
+        "disclosure-8-2257387",
+        "disclosure-8-2260875",
+        "disclosure-8-2261132",
+        "disclosure-8-2264618",
+        "disclosure-8-2264886",
+        "disclosure-8-2268374",
+        "disclosure-8-2268623",
+        "disclosure-8-2272108",
+        "disclosure-8-2272366",
+        "disclosure-8-2275854",
+        "disclosure-8-2276109",
+        "disclosure-8-2280918",
+        "disclosure-8-2281350",
+        "disclosure-8-2284838",
+        "disclosure-8-2285267",
+        "disclosure-8-2288752",
+        "disclosure-8-2289181",
+        "disclosure-8-2292573",
+        "disclosure-8-2293106",
+        "disclosure-8-2298247",
+        "disclosure-8-2298817"
+      ],
+      "claim": {
+        "currency": "USD",
+        "normalized_amount": "20998700000.0",
+        "reporting_period": {
+          "end": "2024-12-31",
+          "fiscal_year": 2024,
+          "kind": "annual",
+          "start": "2024-01-01"
+        },
+        "scope": "consolidated"
+      },
+      "geographic_values_usd_millions": {
+        "8:1953040": "18456.9",
+        "8:1956559": "2541.8",
+        "8:1961625": "20998.7"
+      },
+      "independently_supported_closure": true,
+      "original_sha256": "c4bae12ace05c34ae9e668f08092c4156959a1cc88a503b9dca418b73e8b288d",
+      "required_disclosure_spans_reopened": [
+        "scope-1",
+        "recognition-2",
+        "gross_vs_net-3"
+      ],
+      "statement_excerpt": "FY2024 Net sales cell\nSource SHA-256 · c4bae12ace05c34ae9e668f08092c4156959a1cc88a503b9dca418b73e8b288d\nHTML line 8, character 1009094 · table 31, row 4, cell 3, column 5\n\nYear Ended December 31,\niso4217:USD\n$\n0001402057\n2024-01-01\n2024-12-31\nInline XBRL concept · us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax\nNet sales\nCONSOLIDATED STATEMENTS OF OPERATIONS\n(dollars and shares in millions, except per share amounts)\n2024\n20,998.7\n",
+      "statement_locator": {
+        "cell": 3,
+        "character": 1009094,
+        "column": 5,
+        "line": 8,
+        "row": 4,
+        "table": 31
+      }
+    }
+  },
+  "policy_audit": {
+    "Align Technology": {
+      "judgment": "The amounts and paragraph bodies match the original. The shared required Revenue Recognition heading is missing in all three emitted answers.",
+      "recognition_body_locators": [
+        "8:1363805",
+        "8:1366730"
+      ]
+    },
+    "Avnet": {
+      "judgment": "The emitted answers include the company's tax-and-tariff accounting policy. The CODM passage concerns internal monitoring.",
+      "monitoring_locators": [
+        "71:2414",
+        "71:9306"
+      ],
+      "revenue_basis_excerpt": "Sales tax and other tax amounts collected from customers for remittance to governmental authorities are excluded from revenue. The Company accounts for shipping and handling of product as a fulfillment activity. The Company does not have any payment terms that exceed one year from the point it has satisfied the related performance obligations. Tariffs are included in sales as the company has enforceable rights to additional consideration to cover the cost of tariffs. Other taxes imposed by governmental authorities on the company's revenue producing activities with customers, such as sales taxes and value added taxes, are excluded from net sales.",
+      "revenue_basis_locator": "52:2018"
+    },
+    "BD": {
+      "judgment": "The four rounded regions sum to USD 21,839 million. Their rounding interval covers the USD 21,840 million note total and original statement. The filing reports immaterial FY2025 reclassifications for the separately disclosed cash-flow hedges.",
+      "locators": [
+        "8:1605441",
+        "8:1607567",
+        "8:1928407",
+        "8:2471390"
+      ]
+    },
+    "CDW": {
+      "judgment": "The cited company policy distinguishes gross principal treatment, net agent treatment, billing timing and freight. The remaining-obligation schedule explicitly concerns recognition in future periods.",
+      "locators": [
+        "8:1303464",
+        "8:1304662",
+        "8:1273749",
+        "8:1321905",
+        "8:1380420"
+      ]
+    }
+  }
+}

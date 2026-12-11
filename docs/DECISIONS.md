@@ -15,6 +15,12 @@ scorer gains all cleared the same Avnet monitoring nomination. The independent
 review confirmed their amounts and found an omitted accounting-policy
 disclosure, leaving zero fully audited new answers.
 
+The [full-cohort batch run](../artifacts/phase06/annual-lookup-evaluation/stronger-disclosure-review/full-batch-transfer/README.md)
+produced seven independently verified closures. It missed the release
+gate because two previously supported answers regressed and three
+numeric answers lacked required citation coverage. Keep this batch
+configuration in the experiment.
+
 ## Use bounded context review for unresolved disclosures (#168)
 
 Keep the model-led disclosure review pilot opt-in. A known unresolved

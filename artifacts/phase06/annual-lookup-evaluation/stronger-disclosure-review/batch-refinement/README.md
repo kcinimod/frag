@@ -46,6 +46,9 @@ against the preserved originals. The counts measure status agreement and
 reply coverage. They do not certify every explanation or a full lookup
 outcome. The scope of this result is the eight opened batches.
 
+The [full 40-question follow-up](../full-batch-transfer/README.md) verified
+seven of the original 19 closures and recorded the remaining release failures.
+
 | Trial | Original instructions | Refined instructions |
 | --- | ---: | ---: |
 | First supplement | 26 / 28 | 26 / 28 |

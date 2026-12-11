@@ -1,0 +1,100 @@
+{
+  "original_open_gaps": {
+    "ABBV-2022": {
+      "outcome": "evidence_gap",
+      "recorded_reasons": [
+        "The applicable revenue components do not establish a reconciliation to the consolidated total."
+      ],
+      "stopping_point": "applicable_notes_or_answer_verification"
+    },
+    "ABBV-2023": {
+      "outcome": "evidence_gap",
+      "recorded_reasons": [
+        "The applicable revenue components do not establish a reconciliation to the consolidated total."
+      ],
+      "stopping_point": "applicable_notes_or_answer_verification"
+    },
+    "ABBV-2024": {
+      "outcome": "evidence_gap",
+      "recorded_reasons": [
+        "The applicable revenue components do not establish a reconciliation to the consolidated total."
+      ],
+      "stopping_point": "applicable_notes_or_answer_verification"
+    },
+    "ALGN-2022": {
+      "outcome": "unsupported_numeric",
+      "recorded_reasons": [
+        "Required Revenue Recognition heading is absent from the emitted citations."
+      ],
+      "stopping_point": "unsupported_numeric"
+    },
+    "ALGN-2023": {
+      "outcome": "unsupported_numeric",
+      "recorded_reasons": [
+        "Required Revenue Recognition heading is absent from the emitted citations."
+      ],
+      "stopping_point": "unsupported_numeric"
+    },
+    "ALGN-2024": {
+      "outcome": "unsupported_numeric",
+      "recorded_reasons": [
+        "Required Revenue Recognition heading is absent from the emitted citations."
+      ],
+      "stopping_point": "unsupported_numeric"
+    },
+    "J-2023": {
+      "outcome": "evidence_gap",
+      "recorded_reasons": [
+        "Disposal Group revenue excluded from consolidated revenue as discontinued operations"
+      ],
+      "stopping_point": "applicable_notes_or_answer_verification"
+    },
+    "J-2024": {
+      "outcome": "evidence_gap",
+      "recorded_reasons": [
+        "Disposal Group revenue excluded from consolidated revenue as discontinued operations"
+      ],
+      "stopping_point": "applicable_notes_or_answer_verification"
+    },
+    "J-2025": {
+      "outcome": "evidence_gap",
+      "recorded_reasons": [
+        "Disposal Group revenue excluded from consolidated revenue as discontinued operations"
+      ],
+      "stopping_point": "applicable_notes_or_answer_verification"
+    },
+    "XYL-2022": {
+      "outcome": "evidence_gap",
+      "recorded_reasons": [
+        "Provide original consolidation evidence for the annual consolidated observation."
+      ],
+      "stopping_point": "applicable_notes_or_answer_verification"
+    },
+    "XYL-2023": {
+      "outcome": "evidence_gap",
+      "recorded_reasons": [
+        "The applicable revenue components do not establish a reconciliation to the consolidated total."
+      ],
+      "stopping_point": "applicable_notes_or_answer_verification"
+    },
+    "XYL-2024": {
+      "outcome": "evidence_gap",
+      "recorded_reasons": [
+        "The applicable revenue components do not establish a reconciliation to the consolidated total."
+      ],
+      "stopping_point": "applicable_notes_or_answer_verification"
+    }
+  },
+  "previously_supported_regressions": {
+    "WING-2022": {
+      "duplicate_candidate": "3",
+      "occurrences": 2,
+      "stage": "notes-review-2022-2"
+    },
+    "WING-2024": {
+      "duplicate_candidate": "3",
+      "occurrences": 2,
+      "stage": "notes-review-2024-2"
+    }
+  }
+}
