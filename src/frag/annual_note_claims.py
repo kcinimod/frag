@@ -1391,10 +1391,17 @@ def _checked_tagged_amount(
         raise ValueError("The note total's Inline XBRL issuer, reporting interval, or scope disagrees with the observation.")
     measures = inventory.document.unit_measures.get(tag.attrs.get("unitref") or "", [])
     scale = tag.attrs.get("scale", "0")
+    transform = tag.attrs.get("format")
+    # Without a transform, the tag must already contain a plain decimal.
+    valid_amount = (
+        re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", tag.text) is not None
+        if "format" not in tag.attrs
+        else transform in {"ixt:numdotdecimal", "ixt:num-dot-decimal"}
+    )
     if (len(measures) != 1 or measures[0].text.casefold() != f'iso4217:{fact["currency"].lower()}'
             or scale not in ("0", "3", "6", "9") or tag.attrs.get("sign") is not None
             or tag.attrs.get("xsi:nil") in {"true", "1"}
-            or tag.attrs.get("format") not in {"ixt:numdotdecimal", "ixt:num-dot-decimal"}):
+            or not valid_amount):
         raise ValueError("The note total's amount or currency disagrees with the revenue observation.")
     amount = _normalize(tag.text, 10 ** int(scale))
     if amount is None or amount != _normalize(cell.cell.text, 10 ** int(scale)):

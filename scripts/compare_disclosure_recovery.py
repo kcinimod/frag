@@ -114,7 +114,7 @@ def valid_batch(request: dict, reply: dict) -> bool:
     return True
 
 
-def run_case(source, original, question, discovery, retained, saved, server, graph_system):
+def run_case(source, original, question, discovery, retained, saved, server, graph_system, *, qualify=None):
     key = question["case_id"]
     prior = dict(zip(retained["stages"], retained["calls"], strict=True))
     require(len(prior) == len(retained["stages"]), f"{key} has ambiguous retained stages.")
@@ -144,12 +144,14 @@ def run_case(source, original, question, discovery, retained, saved, server, gra
             request = refined_request(graph_system, request)
         elif batch:
             request = refined_batch(stage, request) or request
+            if qualify:
+                request = qualify(request)
         else:
             require(fixed and fixed["request"] == request | {"model": ALIAS}, f"{key}/{stage} changed upstream.")
         reply = receive(stage, request, fixed)
         if batch and not valid_batch(request, reply):
             repair = repair_request(request)
-            reply = receive(f"{stage}-retry", repair)
+            reply = receive(f"{stage}-retry", repair, prior.get(f"{stage}-retry"))
             if not valid_batch(repair, reply):
                 raise InvalidModelResponse("The single disclosure batch retry did not pass validation.")
         return content(reply)
@@ -161,11 +163,13 @@ def run_case(source, original, question, discovery, retained, saved, server, gra
     return {"case": case, "calls": model.calls, "stages": stages}, {"wall_seconds": elapsed, "requests": model.timings}
 
 
-def run(output: Path, revision: str, *, focus: bool, replay: Path | None, runtime_root: Path | None) -> None:
-    subprocess.run(["git", "diff", "--exit-code", LOOKUP_REVISION, "--", "src", "pyproject.toml", "uv.lock",
+def run(output: Path, revision: str, *, focus: bool, replay: Path | None, runtime_root: Path | None,
+        prior_path=PRIOR, prior_hash=PRIOR_SHA, focus_cases=FOCUS, lookup_revision=LOOKUP_REVISION,
+        qualify=None) -> None:
+    subprocess.run(["git", "diff", "--exit-code", lookup_revision, "--", "src", "pyproject.toml", "uv.lock",
                     "artifacts/phase06/score_annual_lookup_measurement.py"], cwd=ROOT, check=True)
     subprocess.run(["git", "diff", "--exit-code", revision, "--", "scripts"], cwd=ROOT, check=True)
-    check_hash(PRIOR, PRIOR_SHA)
+    check_hash(prior_path, prior_hash)
     check_hash(SETTINGS_PATH, SETTINGS_SHA)
     settings = read_record(SETTINGS_PATH)["settings"] | {"weights": CHALLENGER}
     for name, expected in BATCH_HASHES.items():
@@ -198,21 +202,26 @@ def run(output: Path, revision: str, *, focus: bool, replay: Path | None, runtim
     refs = {row["accession"]: row for row in review["reviews"]}
     cases = {row["case_id"]: row for row in review["expected"]}
     rows = {}
-    with ZipFile(PRIOR) as previous, ZipFile(BytesIO(runner)) as originals, server_context as server:
-        old = json.loads(gzip.decompress(previous.read("score.json.gz")))["cases"]
+    with ZipFile(prior_path) as previous, ZipFile(BytesIO(runner)) as originals, server_context as server:
+        if "score.json.gz" in previous.namelist():
+            old = json.loads(gzip.decompress(previous.read("score.json.gz")))["cases"]
+        else:
+            earlier = json.loads(previous.read("score.json"))["cases"]
+            old = {"baseline": {key: {"outcome": row["original_outcome"]} for key, row in earlier.items()},
+                   "candidate": {key: row["candidate"] for key, row in earlier.items()}}
         for source, original, questions in file_inputs(originals):
             digest = source["file_sha256"]["original.htm"]
             require(sha256(original).hexdigest() == digest, "The pinned original filing differs.")
             discovery = NoteDiscoveryCache(discoveries=HeadingDiscoveries(original))
             for question in questions:
                 key = question["case_id"]
-                if focus and key not in FOCUS:
+                if focus and key not in focus_cases:
                     continue
                 print(key, flush=True)
                 name = f"{key}.json.gz"
                 prior = json.loads(gzip.decompress(previous.read(f"candidate/{name}")))
                 saved = read_record(replay / "candidate" / name) if replay else None
-                record, timing = run_case(source, original, question, discovery, prior, saved, server, graph_system)
+                record, timing = run_case(source, original, question, discovery, prior, saved, server, graph_system, qualify=qualify)
                 path = candidate_dir / name
                 save(path, record)
                 if replay:
@@ -223,7 +232,7 @@ def run(output: Path, revision: str, *, focus: bool, replay: Path | None, runtim
                 rows[key] = {"original_outcome": old["baseline"][key]["outcome"],
                              "previous_outcome": old["candidate"][key]["outcome"], "candidate": score,
                              "retry_stages": [stage for stage in record["stages"] if stage.endswith("-retry")]}
-    require(rows.keys() == (FOCUS if focus else cases.keys()), "The processed case set differs.")
+    require(rows.keys() == (focus_cases if focus else cases.keys()), "The processed case set differs.")
     target = output / "score.json"
     save(target, {"revision": revision, "focus": focus, "cases": rows})
     if replay:
