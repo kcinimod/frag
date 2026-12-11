@@ -77,7 +77,7 @@ def append_synthetic_naming_passage(archive: bytes, passage: str) -> bytes:
 
 def replay_review(
     monkeypatch: pytest.MonkeyPatch, case_id: str, passage: str = "", *, captures_path: str = BASELINE,
-    infer_fiscal_year_names: bool = False,
+    infer_fiscal_year_names: bool = False, skip_naming_replies: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any], list[str]]:
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
     runner = importlib.import_module("lookup_model_periods")
@@ -88,6 +88,9 @@ def replay_review(
 
     def reply(_: str, stage: str, request: dict[str, Any]) -> str:
         stages.append(stage)
+        if skip_naming_replies and stage.startswith(("period-names-", "period-naming-evidence-",
+                                                     "period-calendar-", "period-comparative-revenue-names")):
+            return '{"claims":[]}'
         if passage and stage.startswith("period-names-"):
             excerpts = json.loads(request["messages"][1]["content"])
             nominations = [ref for ref, excerpt in excerpts.items() if excerpt["text"] in passage]
@@ -170,6 +173,17 @@ def test_noncalendar_year_retains_issuer_naming(
     assert "fiscal_year_inference" not in answer
     current = next(item for item in answer["dated_observations"] if item["end"] == "2025-09-26")
     assert current["fiscal_year"] == 2025
+
+
+def test_noncalendar_closing_date_alone_does_not_establish_a_label(monkeypatch: pytest.MonkeyPatch) -> None:
+    result, _, _ = replay_review(
+        monkeypatch, "J-2025", captures_path=ISSUE_161, infer_fiscal_year_names=True, skip_naming_replies=True,
+    )
+    answer = result["lookup"]["answer"]
+    current = next(item for item in answer["dated_observations"] if item["end"] == "2025-09-26")
+    assert current["start"] == "2024-09-28"
+    assert "fiscal_year" not in current
+    assert "fiscal_year_inference" not in answer
 
 
 @pytest.mark.parametrize("ticker", ["ABBV", "CDW"])

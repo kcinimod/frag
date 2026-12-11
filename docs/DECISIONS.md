@@ -1,5 +1,15 @@
 # Decision log
 
+## Disclose inferred fiscal-year labels (#163)
+
+Allow the model-led annual filing lookup to infer a fiscal-year label after
+checking for issuer assignments. Use the verified calendar-year statement
+interval together with the filing's tagged fiscal year. Cite the evidence
+and identify the label as inferred, including in a statement inventory used
+to establish absence. Keep fiscal-year naming open when the filing evidence
+is ambiguous or conflicting. Record this setting separately from the
+historical lookup captures.
+
 ## Bind alternate annual revenue observations to their own filing (#162)
 
 Record the accession, reporting interval, basis and original locators for

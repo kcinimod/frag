@@ -1561,6 +1561,19 @@ def interpret_periods(
             )
             interval_gaps = _header_chain_claims(calls, table, observations, refs, claims, issues,
                                                scoped_sources=scoped_sources)
+        if infer_fiscal_year_names:
+            for ref in refs.values():
+                printed = FISCAL_LABEL.fullmatch(ref.text)
+                if printed is None or ref.header is None:
+                    continue
+                columns = ref.header.columns
+                matches = [key for key, item in observations.items() if set(item.cell.columns) <= set(columns)]
+                if len(matches) == 1:
+                    claim = PeriodClaim("fiscal_year_name", [ref], int(printed[1]))
+                    if claim not in claims[matches[0]]:
+                        claims[matches[0]].append(claim)
+                elif matches:
+                    issues.append("A printed fiscal-year label covers more than one annual observation.")
         if ground_period_absence:
             for policy in _dated_calendar_policies(inventory, observations, absence_calendar_gaps):
                 link_names({position_reference(policy.locator["start"]): policy}, confirm_single=False)

@@ -274,7 +274,8 @@ def interpret_statement(
     """Discover and extract the unique model-selected statement through the annual evidence checks."""
     if model_notes and not model_money:
         raise ValueError("Note interpretation requires model-led monetary evidence.")
-    validate_primary_statement = validate_primary_statement or ground_period_absence
+    validate_primary_statement = validate_primary_statement or ground_period_absence or infer_fiscal_year_names
+    scoped_interval_headers = scoped_interval_headers or infer_fiscal_year_names
     if (match_fiscal_calendar_evidence or match_tagged_fiscal_year_names
             or infer_fiscal_year_names) and not recover_fiscal_year_names:
         raise ValueError("Matching fiscal calendar evidence requires fiscal-year naming recovery.")

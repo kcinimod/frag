@@ -815,6 +815,17 @@ $out = Join-Path build ('issue132-replay-' + [guid]::NewGuid())
 if ($LASTEXITCODE -ne 0) { throw 'Fiscal-calendar naming replay failed' }
 ```
 
+The model-led annual lookup accepts `--infer-fiscal-year-names` with
+`--model-statements --recover-fiscal-year-names`. It discloses inferred
+labels and cites the annual filing evidence. Historical captures use their
+recorded settings. Run the focused checks against the retained #161 filings
+and replies from the repository root.
+
+```powershell
+$env:PYTHONPATH = 'src'
+.venv/Scripts/python.exe -B -m pytest -q -p no:cacheprovider tests/test_issuer_naming_review.py -k 'inferred or inference or noncalendar'
+```
+
 The candidate lookup uses `--match-fiscal-calendar-evidence` with
 `--recover-fiscal-year-names` and `--model-statements`.
 [Comparison, original evidence, and replay](artifacts/phase06/annual-lookup-evaluation/fiscal-calendar-naming/README.md)
