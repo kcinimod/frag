@@ -170,3 +170,93 @@ def test_collection_browser_api_opens_original_cell(tmp_path: Path) -> None:
         if citation["id"] == "note-8":
             assert "On March 4, 2022" in excerpt.text
             assert client.get(citation["href"].rsplit("/", 1)[0] + "/stale-disclosure").status_code == 404
+
+
+def test_collection_live_trace_ranks_verified_and_excluded_observations(tmp_path: Path) -> None:
+    from frag.store import SourceMetadata, SourceStore
+    from frag.web import create_app
+
+    store = SourceStore(tmp_path / "store")
+    anchor = store.ingest_bytes(gzip.decompress(ANCHOR.read_bytes()), provenance="local_original")
+    prior = store.ingest_bytes(
+        gzip.decompress(PRIOR.read_bytes()), provenance="local_original",
+        metadata=SourceMetadata(accession="0001564590-22-026876", filing_date="2022-07-28"),
+    )
+    client = create_app(store, tmp_path).test_client()
+    path = "/api/collection/lookup"
+    headers = {"X-Frag-Ask": "1"}
+    request = {"question": "What was Microsoft's revenue in FY2022?"}
+    answer = client.post(path, json=request, headers=headers).get_json()
+    response = client.post(path, json=request | {"trace": "stream"}, headers=headers)
+    assert response.mimetype == "application/x-ndjson"
+    assert response.headers["Cache-Control"] == "no-store"
+    events = [json.loads(line) for line in response.data.splitlines()]
+    assert events[-1]["outcome"] == answer
+    stages = {event["stage"]["kind"]: event["stage"] for event in events if event["type"] == "stage-finish"}
+    assert "propose_plan" not in {event.get("stage", {}).get("kind") for event in events}
+    assert stages["load_scope"]["output"]["snapshot_id"] == answer["snapshot_id"]
+    assert stages["load_scope"]["output"]["source_count"] == 2
+    assert stages["resolve_request"]["output"]["request"]["fiscal_year"] == 2022
+    retrieval = stages["retrieve_evidence"]["output"]
+    assert retrieval["total_candidates"] == 4
+    assert not retrieval["truncated"]
+    assert retrieval["ranked_candidates"][0]["source_id"] == anchor["source_id"]
+    assert retrieval["ranked_candidates"][0]["keyword_score"] > 0
+    assert retrieval["ranked_candidates"][0]["exclusions"] == []
+    assert any(row["source_id"] == prior["source_id"] and "unverified" in row["exclusions"]
+               for row in retrieval["ranked_candidates"])
+    fact_id = answer["fact"]["fact_id"]
+    assert retrieval["selected_evidence_ids"] == [fact_id]
+    evidence, = retrieval["selected_evidence"]
+    assert evidence["citation"]["href"] == answer["citations"][0]["href"]
+    assert evidence["currency"] == "USD"
+    assert evidence["basis"] == answer["fact"]["basis"]
+    assert fact_id in stages["check_evidence"]["evidence_refs"]
+    assert "note-8" in stages["check_evidence"]["output"]["note_ids"]
+
+
+def test_collection_live_trace_preserves_calculation_and_partial_observations(tmp_path: Path) -> None:
+    from frag.store import SourceMetadata, SourceStore
+    from frag.web import create_app
+
+    store = SourceStore(tmp_path / "store")
+    store.ingest_bytes(gzip.decompress(ANCHOR.read_bytes()), provenance="local_original")
+    synthetic = (ROOT / "tests/fixtures/synthetic_income.html").read_bytes()
+    for variant in range(8):
+        store.ingest_bytes(synthetic + f"\n<!-- Synthetic observation {variant} -->".encode(),
+                           provenance="synthetic", metadata=SourceMetadata(company="Synthetic Example"))
+    client = create_app(store, tmp_path).test_client()
+    path = "/api/collection/lookup"
+    headers = {"X-Frag-Ask": "1"}
+
+    for question in (GROWTH_QUESTION, GROWTH_QUESTION.replace("FY2022", "FY2021")):
+        request = {"question": question}
+        baseline = client.post(path, json=request, headers=headers).get_json()
+        response = client.post(path, json=request | {"trace": "stream"}, headers=headers)
+        events = [json.loads(line) for line in response.data.splitlines()]
+        assert events[-1]["outcome"] == baseline
+        finished = {event["stage"]["kind"]: event["stage"] for event in events if event["type"] == "stage-finish"}
+        retrieval = finished["retrieve_evidence"]["output"]
+        assert retrieval["truncated"]
+        assert retrieval["omitted_candidates"] == retrieval["total_candidates"] - len(retrieval["ranked_candidates"])
+        for evidence in retrieval["selected_evidence"]:
+            assert evidence["reporting_period"]["fiscal_year"] in (2022, 2023)
+            assert evidence["scale"] == 1_000_000
+            assert client.get(evidence["citation"]["href"]).status_code == 200
+        checks = finished["check_evidence"]
+        if question == GROWTH_QUESTION:
+            assert baseline["status"] == "calculated"
+            assert baseline["percent"]["value"] == "6.88"
+            calculation = finished["validate_execute"]
+            assert calculation["parent_id"] == checks["id"]
+            assert set(calculation["evidence_refs"]) == set(retrieval["selected_evidence_ids"])
+            assert {operand["role"] for operand in calculation["output"]["operands"]} == {"prior", "current"}
+            assert checks["output"]["preserved_comparisons"][0]["status"] == "compatible"
+        else:
+            assert baseline["status"] == "evidence_unavailable"
+            observation, = baseline["observations"]
+            assert observation["fact"]["normalized_amount"] == "211915000000"
+            assert checks["output"]["issues"][0]["fiscal_year"] == 2021
+            assert checks["output"]["used_evidence_ids"] == [observation["fact"]["fact_id"]]
+            assert any(event["type"] == "stage-skip" and event["stage"]["kind"] == "validate_execute"
+                       for event in events)
