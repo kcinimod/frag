@@ -1,0 +1,101 @@
+import gzip
+from itertools import count
+from pathlib import Path
+from typing import Any
+from unittest.mock import patch
+
+from test_collection_workflow import ANCHOR, GROWTH_QUESTION, ROOT
+
+from frag.revenue import extract_revenue
+from frag.store import SourceMetadata, SourceStore
+from frag.web import create_app
+
+
+def _ask_bounded(store: SourceStore, assets: Path, question: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    ticks = count(step=2)
+    client = create_app(store, assets, trace_clock=lambda: next(ticks) / 1000).test_client()
+    headers = {"X-Frag-Ask": "1"}
+    data = {"question": question, "mode": "bounded"}
+    ordinary = client.post("/api/collection/lookup", json=data, headers=headers)
+    traced = client.post("/api/collection/lookup", json=data | {"trace": "completed"}, headers=headers)
+    assert traced.status_code == ordinary.status_code == 200
+    answer = traced.get_json()
+    events = answer.pop("explorer_trace")["events"]
+    assert answer == ordinary.get_json()
+    return answer, events
+
+
+def _recovery_stages(events: list[dict[str, Any]]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    stages: dict[str, dict[str, Any]] = {}
+    for event in events:
+        if event["type"] in ("stage-start", "stage-finish"):
+            stage = event["stage"]
+            stages.setdefault(stage["id"], {}).update(stage)
+    recovery = next(stage for stage in stages.values() if stage["kind"] == "recover_context")
+    assert stages[recovery["parent_id"]]["kind"] == "check_evidence"
+    return recovery, [stage for stage in stages.values() if stage.get("parent_id") == recovery["id"]]
+
+
+def test_bounded_collection_trace_preserves_evidence_when_search_makes_no_progress(tmp_path: Path) -> None:
+    store = SourceStore(tmp_path / "store")
+    store.ingest_bytes(gzip.decompress(ANCHOR.read_bytes()), provenance="local_original")
+    answer, events = _ask_bounded(store, tmp_path, "How did Microsoft revenue change from FY2021 to FY2023?")
+
+    assert answer["stop_reason"] == "no_progress"
+    assert [observation["fact"]["normalized_amount"] for observation in answer["observations"]] == ["211915000000"]
+    recovery, children = _recovery_stages(events)
+    search, = children
+    assert search["kind"] == "recovery_search"
+    assert search["input"]["arguments"]["fiscal_year"] == 2021
+    assert search["output"] == {"accepted": True, "result": {"fact_ids": []}}
+    assert search["duration_ms"] == 2
+    assert recovery["output"]["stop_reason"] == "no_progress"
+    assert recovery["output"]["calls_used"] == 1
+    assert recovery["start_ms"] < search["start_ms"]
+    assert search["start_ms"] + search["duration_ms"] < recovery["start_ms"] + recovery["duration_ms"]
+
+
+def test_bounded_collection_trace_links_recovered_fiscal_year_to_calculation(tmp_path: Path) -> None:
+    store = SourceStore(tmp_path / "store")
+    filing = store.ingest_bytes(gzip.decompress(ANCHOR.read_bytes()), provenance="local_original")
+    original = (ROOT / "tests/fixtures/synthetic_growth_zero.html").read_bytes()
+
+    def verify_synthetic_current_year(payload: bytes, source: dict[str, Any]) -> dict[str, Any]:
+        result = extract_revenue(payload, source | {"provenance": {"kind": "synthetic"}})
+        _, current = result["facts"]
+        version = "synthetic-ranked-trace-v1"
+        note_line = payload.splitlines().index(b"<h2>Note 1</h2>") + 1
+        current.update(status="verified", evidence_version=version, applicable_notes=[{
+            "number": 1, "title": "Synthetic note", "interpretation": GROWTH_QUESTION,
+            "locator": {"start": {"line": note_line, "character": 1},
+                        "end_exclusive": {"line": note_line + 2, "character": 1}},
+        }])
+        return result | {"evidence_version": version, "comparison": {"status": "unresolved"}}
+
+    # Synthetic distractors fill the initial window with FY2023 observations.
+    with patch("frag.store.inspect_revenue", verify_synthetic_current_year):
+        for copy in range(16):
+            store.ingest_bytes(original + f"\n<!-- Synthetic copy {copy} -->\n".encode(), provenance="local_original",
+                               metadata=SourceMetadata(company="Microsoft Corporation"))
+
+    answer, events = _ask_bounded(store, tmp_path, GROWTH_QUESTION)
+    assert answer["percent"] == {"unit": "percent", "value": "6.88"}
+    assert {citation["source_id"] for citation in answer["citations"]} == {filing["source_id"]}
+    operand_ids = {operand["role"]: operand["fact_id"] for operand in answer["operands"]}
+    recovery, children = _recovery_stages(events)
+    assert [stage["kind"] for stage in children] == ["recovery_search", "recovery_calculate"]
+    search, calculation = children
+    assert search["input"]["arguments"]["fiscal_year"] == 2022
+    assert search["output"] == {"accepted": True, "result": {"fact_ids": [operand_ids["prior"]]}}
+    assert search["evidence_refs"] == [operand_ids["prior"]]
+    assert calculation["input"]["arguments"]["fact_ids"] == [operand_ids["prior"], operand_ids["current"]]
+    assert calculation["output"]["result"]["percent"] == answer["percent"]
+    assert operand_ids["prior"] in calculation["evidence_refs"]
+    assert recovery["output"]["stop_reason"] == "sufficient_evidence"
+    assert recovery["output"]["calls_used"] == 2
+    assert search["duration_ms"] == calculation["duration_ms"] == 2
+    assert [stage["start_ms"] - recovery["start_ms"] for stage in children] == [2, 6]
+    assert recovery["duration_ms"] == 10
+    terminal = events[-1]
+    assert terminal["type"] == "terminal"
+    assert terminal["total_ms"] > recovery["start_ms"] + recovery["duration_ms"]

@@ -16,7 +16,7 @@ from frag.dated_revenue import PARSER_VERSION as DATED_PARSER_VERSION
 from frag.growth import calculate_growth, disclosure_citations, note_citation_id
 from frag.lookup import METRIC, resolve_request
 from frag.store import SourceError, SourceNotFound, SourceStore, StoreMissing
-from frag.trace import QuestionTrace
+from frag.trace import MAX_ITEMS, QuestionTrace
 
 INDEX_VERSION = "collection-index-v2"
 LEGACY_LOOKUP_VERSION = "annual-revenue-search-v1"
@@ -412,6 +412,7 @@ class _GrowthActions:
     def __init__(
         self, index: CollectionIndex, request: dict[str, Any], eligible: list[IndexedFact],
         budget: RecoveryBudget, elapsed: Callable[[], int], citations: _PinnedCitations,
+        *, trace: QuestionTrace | None = None,
     ) -> None:
         self.index = index
         self.request = request
@@ -423,6 +424,8 @@ class _GrowthActions:
         self.limit: str | None = None
         self.context_stalled = False
         self.citations = citations
+        self.trace = trace
+        self.trace_parent_id: str | None = None
 
     def _within_time(self) -> bool:
         elapsed = self.elapsed()
@@ -437,16 +440,43 @@ class _GrowthActions:
             return False
         return self._within_time()
 
+    def _start_span(
+        self, operation: str,
+        action: SearchAction | SearchPairAction | GetParentAction | GetSourceAction | CalculateAction,
+        reason: str,
+    ) -> str | None:
+        if self.trace is None:
+            return None
+        arguments = asdict(action)
+        return self.trace.start(
+            "recovery_" + operation,
+            {"operation": operation, "arguments": arguments, "reason": reason},
+            parent_id=self.trace_parent_id, evidence_refs=_recovery_refs(arguments),
+        )
+
     def _finish(
         self, operation: str,
         action: SearchAction | SearchPairAction | GetParentAction | GetSourceAction | CalculateAction,
-        result: dict[str, Any],
+        result: dict[str, Any], span: str | None,
     ) -> bool:
         accepted = self._within_time()
+        arguments = asdict(action)
         self.actions.append({
-            "operation": operation, "arguments": asdict(action),
+            "operation": operation, "arguments": arguments,
             "result": result, "accepted": accepted,
         })
+        if self.trace is not None and span is not None:
+            details = result.copy()
+            for key in ("fact_ids", "context_ids"):
+                ids = details.get(key, ())
+                if len(ids) > MAX_ITEMS:
+                    details[key] = ids[:MAX_ITEMS]
+                    details[f"{key}_omitted"] = len(ids) - MAX_ITEMS
+                    details["truncated"] = True
+            output = {"accepted": accepted, "result": details}
+            if not accepted:
+                output["budget_limit"] = self.limit
+            self.trace.finish(span, output, evidence_refs=_recovery_refs(arguments) + _recovery_refs(details))
         return accepted
 
     def search(self, action: SearchAction, selected: list[IndexedFact]) -> list[IndexedFact]:
@@ -458,11 +488,12 @@ class _GrowthActions:
             raise SourceError("The bounded search does not match the missing fiscal year in the pinned request.")
         if not self._start():
             return []
+        span = self._start_span("search", action, "Find verified revenue for the missing fiscal year.")
         matches = [
             entry for entry in self.eligible.values()
             if entry.fact["reporting_period"]["fiscal_year"] == action.fiscal_year
         ]
-        accepted = self._finish("search", action, {"fact_ids": [entry.fact["fact_id"] for entry in matches]})
+        accepted = self._finish("search", action, {"fact_ids": [entry.fact["fact_id"] for entry in matches]}, span)
         return matches if accepted else []
 
     def search_pair(self, action: SearchPairAction) -> list[IndexedFact]:
@@ -473,6 +504,7 @@ class _GrowthActions:
             raise SourceError("The pair search does not match the pinned request.")
         if not self._start():
             return []
+        span = self._start_span("search", action, "Find a compatible pair from one filing.")
         matches = []
         for source_id, entries in _facts_by_source(self.eligible.values()).items():
             verification = self.index.comparisons[source_id]
@@ -480,7 +512,7 @@ class _GrowthActions:
                     and {entry.fact["reporting_period"]["fiscal_year"] for entry in entries} == set(years)
                     and {entry.fact["fact_id"] for entry in entries} == set(verification["fact_ids"])):
                 matches.extend(entries)
-        accepted = self._finish("search", action, {"fact_ids": [entry.fact["fact_id"] for entry in matches]})
+        accepted = self._finish("search", action, {"fact_ids": [entry.fact["fact_id"] for entry in matches]}, span)
         return matches if accepted else []
 
     def get_parent(self, action: GetParentAction) -> bool:
@@ -492,8 +524,9 @@ class _GrowthActions:
             raise SourceError("The parent action does not match a table reference in the pinned request.")
         if not self._start():
             return False
+        span = self._start_span("get_parent", action, "Retrieve the omitted statement table excerpt.")
         found = self.citations.valid_ids(parent["source_id"], {action.parent_id: _parent_citation(entry.fact)})
-        accepted = self._finish("get_parent", action, {"context_ids": found})
+        accepted = self._finish("get_parent", action, {"context_ids": found}, span)
         self.context_stalled = accepted and not found
         return accepted and bool(found)
 
@@ -509,8 +542,9 @@ class _GrowthActions:
             raise SourceError("The source action requires known disclosure references from the pinned source.")
         if not self._start():
             return []
+        span = self._start_span("get_source", action, "Retrieve omitted applicable notes and comparison disclosures.")
         found = self.citations.valid_ids(action.source_id, {key: citations[key] for key in action.citation_ids})
-        accepted = self._finish("get_source", action, {"context_ids": found})
+        accepted = self._finish("get_source", action, {"context_ids": found}, span)
         self.context_stalled = accepted and not found
         return found if accepted else []
 
@@ -528,11 +562,19 @@ class _GrowthActions:
             raise SourceError("The bounded calculation does not match eligible evidence for the pinned request.")
         if not self._start():
             return None
+        span = self._start_span("calculate", action, "Check the verified pair and calculate reported revenue growth.")
         evidence = operands[0].source | {"facts": facts, "comparison": selected_comparison}
         growth = calculate_growth(evidence, action.prior_year, action.current_year,
                                   equal_length=self.request.get("equal_length", False))
         result = {key: growth[key] for key in ("status", "percent", "absolute_change", "trace", "issues")}
-        return growth if self._finish("calculate", action, result) else None
+        return growth if self._finish("calculate", action, result, span) else None
+
+
+def _recovery_refs(payload: dict[str, Any]) -> list[str]:
+    refs: list[str] = [payload[key] for key in ("fact_id", "parent_id") if key in payload]
+    for key in ("fact_ids", "citation_ids", "context_ids"):
+        refs.extend(payload.get(key, ()))
+    return refs
 
 
 def _calculation_ids(facts: list[dict[str, Any]]) -> tuple[str, ...]:
@@ -766,8 +808,18 @@ def _answer_growth(
 def _answer_bounded_growth(
     index: CollectionIndex, request: dict[str, Any], initial: list[IndexedFact], context_limit: int,
     actions: _GrowthActions, *, initial_context_limit: int | None, citations: _PinnedCitations | None,
-    retain_partial_context: bool,
+    retain_partial_context: bool, parent_id: str | None = None,
 ) -> tuple[dict[str, Any], list[str], list[dict[str, Any]]]:
+    trace = actions.trace
+    if trace is not None:
+        actions.trace_parent_id = trace.start(
+            "recover_context", {
+                "snapshot_id": index.manifest["snapshot_id"], "budget": asdict(actions.budget),
+                "prior_year": request["prior_year"], "current_year": request["current_year"],
+                "initial_evidence_ids": [entry.fact["fact_id"] for entry in initial],
+            },
+            parent_id=parent_id, evidence_refs=[entry.fact["fact_id"] for entry in initial],
+        )
     answer, ids, context = _answer_growth(index, request, initial, context_limit, actions,
                                          initial_context_limit=initial_context_limit, citations=citations,
                                          retain_partial_context=retain_partial_context)
@@ -800,6 +852,12 @@ def _answer_bounded_growth(
         answer.update(stop_reason="budget_exhausted", budget_limit=actions.limit)
     elif answer["stop_reason"] != "sufficient_evidence":
         answer["stop_reason"] = "no_progress"
+    if trace is not None and actions.trace_parent_id is not None:
+        trace.finish(
+            actions.trace_parent_id,
+            {"stop_reason": answer["stop_reason"], "budget_limit": actions.limit, "calls_used": len(actions.actions)},
+            evidence_refs=[item["id"] for item in context],
+        )
     return answer, ids, context
 
 
@@ -905,11 +963,11 @@ def _ask_collection(
             citations = None if search_version in (LEGACY_GROWTH_VERSION, LEGACY_BOUNDED_VERSION) else pinned_citations
             retain_partial_context = search_version in (None, GROWTH_SEARCH_VERSION, BOUNDED_SEARCH_VERSION)
             if mode == "bounded":
-                actions = _GrowthActions(index, request, eligible, budget, elapsed, pinned_citations)
+                actions = _GrowthActions(index, request, eligible, budget, elapsed, pinned_citations, trace=trace)
                 answer, selected, context = _answer_bounded_growth(
                     index, request, initial, context_limit, actions,
                     initial_context_limit=initial_context_limit, citations=citations,
-                    retain_partial_context=retain_partial_context,
+                    retain_partial_context=retain_partial_context, parent_id=check_stage,
                 )
             else:
                 answer, selected, context = _answer_growth(index, request, initial, context_limit,
