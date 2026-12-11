@@ -55,7 +55,7 @@ def run(
     match_fiscal_calendar_evidence: bool = False, ground_period_absence: bool = False,
     scoped_interval_headers: bool = False, match_tagged_fiscal_year_names: bool = False,
     infer_fiscal_year_names: bool = False,
-    allow_rounded_breakdown: bool = False,
+    allow_rounded_breakdown: bool = False, bounded_disclosure_review: bool = False,
 ) -> Record:
     if model_money and not model_statements:
         raise ValueError("Monetary interpretation requires model-led statement selection.")
@@ -109,7 +109,8 @@ def run(
                                                 scoped_interval_headers=scoped_interval_headers,
                                                 match_tagged_fiscal_year_names=match_tagged_fiscal_year_names,
                                                 infer_fiscal_year_names=infer_fiscal_year_names,
-                                                allow_rounded_breakdown=allow_rounded_breakdown)
+                                                allow_rounded_breakdown=allow_rounded_breakdown,
+                                                bounded_disclosure_review=bounded_disclosure_review)
                 nomination = selection["statement_interpretation"]
             else:
                 nomination = search(inventory, REVENUE_ROW_QUESTION, ask, expanded_inventory=True)
@@ -188,6 +189,8 @@ def main() -> None:
                         help="Disclose uniquely supported fiscal-year inferences after issuer naming recovery.")
     parser.add_argument("--allow-rounded-breakdown", action="store_true",
                         help="Accept and disclose revenue breakdowns that reconcile within published precision.")
+    parser.add_argument("--bounded-disclosure-review", action="store_true",
+                        help="Pilot bounded review of original context for unresolved disclosures.")
     parser.add_argument("--validate-primary-statement", action="store_true",
                         help="Validate the nominated primary annual statement and its physical revenue row.")
     parser.add_argument("--ground-period-absence", action="store_true",
@@ -199,6 +202,8 @@ def main() -> None:
         parser.error("--model-notes requires --model-statements and --model-money")
     if args.allow_rounded_breakdown and not args.model_notes:
         parser.error("--allow-rounded-breakdown requires --model-notes")
+    if args.bounded_disclosure_review and not args.model_notes:
+        parser.error("--bounded-disclosure-review requires --model-notes")
     if args.interval_header_chains and not args.model_statements:
         parser.error("--interval-header-chains requires --model-statements")
     if args.scoped_interval_headers and not args.model_statements:
@@ -230,6 +235,11 @@ def main() -> None:
         sys.addaudithook(block_sockets)
         retained = args.replay.read_bytes()
         saved = json.loads(gzip.decompress(retained))
+        bounded_disclosure_review = saved["inputs"].get("bounded_disclosure_review", False)
+        if args.bounded_disclosure_review and not bounded_disclosure_review:
+            raise ValueError("The retained lookup did not use bounded disclosure review.")
+        if bounded_disclosure_review:
+            identity["bounded_disclosure_review"] = True
         allow_rounded_breakdown = saved["inputs"].get("allow_rounded_breakdown", False)
         if args.allow_rounded_breakdown and not allow_rounded_breakdown:
             raise ValueError("The retained lookup did not use rounding-aware breakdown verification.")
@@ -296,8 +306,11 @@ def main() -> None:
                     ground_period_absence=ground_period_absence, scoped_interval_headers=scoped_interval_headers,
                     match_tagged_fiscal_year_names=match_tagged_fiscal_year_names,
                     infer_fiscal_year_names=infer_fiscal_year_names,
-                    allow_rounded_breakdown=allow_rounded_breakdown)
+                    allow_rounded_breakdown=allow_rounded_breakdown,
+                    bounded_disclosure_review=bounded_disclosure_review)
     else:
+        if args.bounded_disclosure_review:
+            identity["bounded_disclosure_review"] = True
         if args.allow_rounded_breakdown:
             identity["allow_rounded_breakdown"] = True
         if infer_fiscal_year_names:
@@ -337,7 +350,8 @@ def main() -> None:
                        scoped_interval_headers=args.scoped_interval_headers,
                        match_tagged_fiscal_year_names=args.match_tagged_fiscal_year_names,
                        infer_fiscal_year_names=infer_fiscal_year_names,
-                       allow_rounded_breakdown=args.allow_rounded_breakdown)
+                       allow_rounded_breakdown=args.allow_rounded_breakdown,
+                       bounded_disclosure_review=args.bounded_disclosure_review)
 
         cases = live_run(settings, args.output, capture)
     canonical = gzip.compress(json_bytes({"inputs": identity, "cases": cases}), mtime=0)

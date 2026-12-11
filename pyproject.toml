@@ -12,6 +12,12 @@ dependencies = ["flask>=3.1,<4"]
 [project.scripts]
 frag = "frag.cli:main"
 
+[project.optional-dependencies]
+disclosure-review = [
+    "langgraph>=1,<2",
+    "langsmith>=0.3,<1",
+]
+
 [dependency-groups]
 dev = ["mypy>=1.15,<2", "pytest>=8,<10"]
 finqa-scoring = [
@@ -23,6 +29,10 @@ finqa-scoring = [
 [tool.mypy]
 strict = true
 files = ["src", "tests", "artifacts/phase01/replay.py"]
+
+[[tool.mypy.overrides]]
+module = ["langgraph.*", "langsmith.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

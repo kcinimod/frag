@@ -17,6 +17,7 @@ from frag.income_html import Cell, GridCell, UnsupportedLayout, table_grid
 from frag.revenue import _normalize
 
 if TYPE_CHECKING:
+    from frag.bounded_disclosure_review import BoundedDisclosureReview
     from frag.revenue_selection import FilingInventory
 
 Record = dict[str, Any]
@@ -755,6 +756,7 @@ def _targeted_claims(
 
 def _targeted_review(
     inventory: "FilingInventory", calls: ClaimCalls, fact: Record, discovery: NoteDiscovery,
+    review: "BoundedDisclosureReview | None" = None,
 ) -> tuple[list[Record], list[str], bool]:
     candidates = [*_policy_candidates(discovery.passages, discovery.policy_containers, discovery.note_boundaries),
                   *discovery.referenced_notes]
@@ -814,14 +816,18 @@ def _targeted_review(
                 acquisition_basis.update(_acquisition_scope_sources(
                     inventory, candidate, fact["reporting_period"]["end"],
                 ))
+            cited_sources = candidate.sources
+            if review and status == "unresolved" and candidate.topic != "revenue_breakdown":
+                status, reason, context = review.assess(candidate, reason)
+                cited_sources = cited_sources | context
             if status in ("conflicting", "unresolved"):
                 gaps.append(reason)
             if candidate.topic == "revenue_breakdown" and status == "supported":
                 reconciled = reconciled or _reconciles_components(inventory, fact, candidate)
             decision = {"topic": candidate.topic, "status": status, "reason": reason,
-                        "sources": list(candidate.sources), "total": candidate.total,
+                         "sources": list(cited_sources), "total": candidate.total,
                         "period_header": candidate.period_header, "observation": observation,
-                        "locators": [source.locator for source in candidate.sources.values()]}
+                         "locators": [source.locator for source in cited_sources.values()]}
             decisions.append(decision)
             if (candidate.topic == "revenue_breakdown" and candidate.total is None
                     and status in {"supported", "inapplicable"}):
@@ -1519,11 +1525,11 @@ def _wide_discovery(
 def interpret_notes(
     inventory: "FilingInventory", evidence: Record, model: Model, fiscal_year: int | None,
     *, include_statement_references: bool = True, discovery_cache: NoteDiscoveryCache | None = None,
-    allow_rounded_breakdown: bool = False,
+    allow_rounded_breakdown: bool = False, bounded_disclosure_review: bool = False,
 ) -> tuple[Record, Record]:
     """Discover and evaluate original notes, then apply the verified-fact gate."""
     facts = evidence["facts"]
-    if allow_rounded_breakdown and discovery_cache is None:
+    if (allow_rounded_breakdown or bounded_disclosure_review) and discovery_cache is None:
         discovery_cache = NoteDiscoveryCache()
     calls = ClaimCalls(model)
     statement = facts[0]["locators"]["value"]["table"]
@@ -1551,6 +1557,7 @@ def interpret_notes(
         discovery_cache.discovery_seconds = perf_counter() - started
     review_started = perf_counter()
     observations, outcomes = [], {}
+    bounded_reviews: list[Record] = []
     for fact in facts:
         year = fact["reporting_period"]["fiscal_year"]
         if fiscal_year is not None and year != fiscal_year:
@@ -1559,7 +1566,14 @@ def interpret_notes(
         corroboration: list[Record] = []
         rounded = None
         if discovery is not None:
-            decisions, gaps, reconciled = _targeted_review(inventory, calls, fact, discovery)
+            review = None
+            if bounded_disclosure_review and set(fact["unresolved_requirements"]) <= {"applicable_notes"}:
+                from frag.bounded_disclosure_review import BoundedDisclosureReview
+
+                review = BoundedDisclosureReview(inventory, calls, _review_observation(fact))
+            decisions, gaps, reconciled = _targeted_review(inventory, calls, fact, discovery, review)
+            if review is not None:
+                bounded_reviews.extend(review.records)
             if allow_rounded_breakdown and not reconciled:
                 rounded = _rounded_breakdown(inventory, calls, fact, discovery, decisions)
                 if rounded is not None:
@@ -1627,4 +1641,5 @@ def interpret_notes(
         "version": "original-note-claims-v2" if discovery is not None else "original-note-claims-v1",
         "source_hash": inventory.original_sha256, "calls": calls.records, "outcomes": outcomes,
         **discovery_record,
+        **({"bounded_reviews": bounded_reviews} if bounded_disclosure_review else {}),
     }
