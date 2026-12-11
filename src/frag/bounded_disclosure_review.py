@@ -111,8 +111,7 @@ class BoundedDisclosureReview:
             self._sources_by_locator = _sources(self.inventory, statement)
         sources = self._sources_by_locator
         repetitions = Counter(source.text for source in sources.values() if _narrative_source(source))
-        paragraphs = [key for key, source in sources.items()
-                      if _narrative_source(source) and repetitions[source.text] == 1]
+        paragraphs = [key for key, source in sources.items() if _narrative_source(source)]
         positions = [_position(key) for key in paragraphs]
         headings = [key for key in paragraphs if NOTE_HEADING.match(sources[key].text)
                     or re.match(r"<h[1-6](?:\s|>)", _original_markup(self.inventory, sources[key]), re.I)]
@@ -147,6 +146,7 @@ class BoundedDisclosureReview:
                     adjacent = paragraphs[index]
                     low, high = sorted((position, positions[index]))
                     if (adjacent not in candidate.sources and adjacent not in headings
+                            and repetitions[sources[adjacent].text] == 1
                             and bisect_right(table_positions, low) == bisect_left(table_positions, high)
                             and bisect_right(heading_positions, positions[index]) - 1 == current_heading):
                         offer(adjacent, "adjacent_paragraph", {adjacent: sources[adjacent]})

@@ -1429,6 +1429,7 @@ def _review_batch(
     if claims is None or len(claims) > 8:
         return [], [f"The model could not review the original disclosures at {stage}."]
     decisions, gaps = [], []
+    reviewed_sources: set[str] = set()
     for claim in claims:
         if (not isinstance(claim, dict) or set(claim) != fields or claim["topic"] not in TOPICS
                 or claim["status"] not in STATUSES or not isinstance(claim["reason"], str)
@@ -1452,6 +1453,7 @@ def _review_batch(
         elif total is not None or header is not None:
             status, reason = "unresolved", "The disclosure claim returned unexpected table references."
         cited = {key: sources[key] for key in claim["sources"]}
+        reviewed_sources.update(cited)
         if (review and status == "unresolved" and claim["topic"] != "revenue_breakdown"
                 and total is None and header is None and not all(source.from_statement for source in cited.values())):
             status, reason, context = review.assess(NoteCandidate(claim["topic"], cited), reason)
@@ -1462,7 +1464,7 @@ def _review_batch(
             "status": status, "reason": reason, "observation": evidence["observation"],
             "sources": list(cited), "locators": [source.locator for source in cited.values()],
         })
-    if sources.keys() - {key for decision in decisions for key in decision["sources"]}:
+    if sources.keys() - reviewed_sources:
         gaps.append("The model left nominated original disclosures without an applicability decision.")
     return decisions, gaps
 
