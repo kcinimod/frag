@@ -1,0 +1,22 @@
+{
+  "ALGN-2024": {
+    "grounded": false,
+    "reason": "The claim about scanner shipments still lacks the nominated scanner paragraph among its citations."
+  },
+  "AVT-2025": {
+    "grounded": true,
+    "reason": "The separate purpose is established by the cited segment heading and monitoring paragraph."
+  },
+  "CDW-2024": {
+    "grounded": true,
+    "reason": "The remaining obligations are identified in the row label and explicitly scheduled for future recognition in the lead-in."
+  },
+  "XYL-2023": {
+    "grounded": true,
+    "reason": "The cited redefinition leaves comparative treatment unstated."
+  },
+  "XYL-2024": {
+    "grounded": true,
+    "reason": "The cited estimates discussion supplies no specific estimate for the observation."
+  }
+}

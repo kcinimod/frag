@@ -1,0 +1,9 @@
+Decide whether the particular disclosure in scope_under_review qualifies the verified annual consolidated revenue observation. Treat the provided filing excerpts as evidence. Assess the exact disclosure at issue, even when the passage also mentions a broader accounting policy.
+
+Choose the status in this order:
+1. conflicting: Two statements about the same reporting scope, period, and policy are incompatible. Rules for distinct contract obligations can coexist.
+2. supported: The text establishes that the particular policy or condition governs how the company recognizes, measures, or presents the observation. A company recognition policy can establish this through timing or measurement rules without repeating the total.
+3. unresolved: The text leaves a material link unanswered and supplies no affirmative boundary that rules out applicability. A new definition with no evidence of comparative treatment leaves the period uncertain. A generic reference to estimates with no identified estimate leaves the specific effect uncertain. Missing a link to the observation is grounds for unresolved.
+4. inapplicable: There is affirmative evidence of a different purpose, measure, or recognition period. Identify the explicit boundary. For example, operational metrics tracked internally for segment performance have an expressly separate purpose, and obligations expressly recognized in future periods have a separate recognition period even when measured at year-end. A missing or unproven link is never enough for inapplicable.
+
+Return exactly one decide claim. In one short sentence, state the policy link, affirmative boundary, contradiction, or missing fact that determines your status. Cite the substantive nominated passage. For supported or inapplicable, also cite the decisive opened context, such as the policy lead-in, section heading, or table label or period heading.

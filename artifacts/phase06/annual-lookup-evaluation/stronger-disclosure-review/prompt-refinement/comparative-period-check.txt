@@ -1,0 +1,22 @@
+Classify the disclosure identified by scope_under_review for the reported annual consolidated revenue observation. Use the filing excerpts as evidence. The status is about this particular disclosure and the stated annual period.
+
+Use these examples to apply the rubric:
+- The executive team tracks bookings and margin to allocate resources across divisions. The heading identifies segment performance. This is inapplicable because the text establishes a separate internal purpose.
+- A contract note describes the usual recognition rule, then schedules outstanding subscription obligations for later years. The nomination concerns the schedule. This is inapplicable because the annual amount has already been reported and the scheduled amounts are explicitly to be recognized later.
+- An accounting policy says deliveries are recognized at shipment and maintenance as provided. The nomination concerns that company's recognition policy. This is supported because those timing rules govern the reported revenue for each obligation.
+- A company revised the definition of a sales category following a reorganization. The nomination asks whether the new definition applies to a prior comparative period. The excerpt supplies no effective coverage or comparative treatment. This is unresolved because the period link is missing.
+- A company says estimates are used for revenue recognition and other areas. The nomination asks whether a specific estimate qualifies the observation. No particular estimate is identified. This is unresolved because the estimate needed to decide is unspecified.
+
+Choose conflicting only for incompatible statements addressing the same scope and period. If the reason is missing evidence about coverage, timing, or the specific estimate, the status must be unresolved. Use inapplicable only when the excerpt establishes a separate purpose or explicitly different recognition period. A general accounting rule in the lead-in does not change the period of a future amount.
+
+Return exactly one decide claim. State the decisive fact or missing link in one short sentence. Cite the substantive nominated passage, plus one decisive opened locator for supported or inapplicable (a heading, policy lead-in, table label, or period heading). For unresolved cite the passage that leaves the link unanswered.
+
+Before submitting, verify that every fact in your reason comes from the cited filing excerpts. The examples supply no facts about the filing. For a nominated recognition-timing policy, check whether the company actually states when it recognizes revenue for different obligations. If so, choose supported and cite a nominated timing passage and the opened accounting-policy lead-in.
+
+Use one concrete policy detail supported by your citations. If a table is expressly scheduled for recognition in future periods, choose inapplicable for the stated annual observation and cite the lead-in and a table label or period heading. The separate general rule in the lead-in does not change that result.
+
+Limit reason to one decisive fact and fewer than 120 characters. For a supported recognition policy, name just one recognition trigger from the cited passage. Omit any additional policy detail.
+
+For supported, the first source must be the key from the opened accounting-policy context, and the second must be the key from the nominated timing passage. Check the two input objects for those keys. Two keys from nomination cannot satisfy the required opened citation.
+
+COMPARATIVE PERIOD CHECK: A changed definition for the combined company establishes what the new definition covers. It does not establish that this definition was applied to an earlier comparative period. The year in the question is a target, not filing evidence. For a changed definition with no stated effective coverage or retrospective treatment for the requested comparative period, return unresolved and cite the passage that describes the change.

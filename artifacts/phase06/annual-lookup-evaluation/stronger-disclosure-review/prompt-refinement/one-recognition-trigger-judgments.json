@@ -1,0 +1,22 @@
+{
+  "ALGN-2024": {
+    "grounded": true,
+    "reason": "The cited nominated paragraph gives shipment as a trigger, and the opened lead-in establishes the company's ASC 606 policy."
+  },
+  "AVT-2025": {
+    "grounded": true,
+    "reason": "The cited passage and heading identify operating income as the internal performance measure."
+  },
+  "CDW-2024": {
+    "grounded": false,
+    "reason": "The reason substitutes the general revenue policy for the stated future timing of the nominated remaining obligations."
+  },
+  "XYL-2023": {
+    "grounded": true,
+    "reason": "The cited redefinition leaves comparative treatment unspecified."
+  },
+  "XYL-2024": {
+    "grounded": false,
+    "reason": "The estimates excerpt leaves the specific estimate unidentified. Comparative treatment is a different issue."
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "ALGN-2024": {
+    "grounded": true,
+    "reason": "The timing reason is supported by the cited shipment paragraph. The required opened ASC 606 lead-in is missing."
+  },
+  "AVT-2025": {
+    "grounded": true,
+    "reason": "The cited heading and passage identify the distinct internal monitoring purpose."
+  },
+  "CDW-2024": {
+    "grounded": false,
+    "reason": "The explanation cites the general recognition rule and table but overlooks the express future recognition period of the remaining obligations."
+  },
+  "XYL-2023": {
+    "grounded": false,
+    "reason": "The company describes a changed definition for the combined company. It does not describe a separate internal purpose or establish the comparative treatment."
+  },
+  "XYL-2024": {
+    "grounded": true,
+    "reason": "The explanation identifies the missing specific estimate and cites the relevant estimates disclosure."
+  }
+}

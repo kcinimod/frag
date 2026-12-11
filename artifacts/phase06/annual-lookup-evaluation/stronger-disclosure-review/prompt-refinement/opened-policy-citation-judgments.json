@@ -1,0 +1,22 @@
+{
+  "ALGN-2024": {
+    "grounded": false,
+    "reason": "The cited nomination and opened lead-in support the shipment timing for aligners. The assertion about scanners requires their own uncited paragraph."
+  },
+  "AVT-2025": {
+    "grounded": true,
+    "reason": "The segment heading and paragraph establish internal performance monitoring."
+  },
+  "CDW-2024": {
+    "grounded": true,
+    "reason": "The remaining obligations and future recognition period are established by the cited row label and lead-in."
+  },
+  "XYL-2023": {
+    "grounded": true,
+    "reason": "The reason identifies the missing link to the comparative observation and cites the revised definition."
+  },
+  "XYL-2024": {
+    "grounded": true,
+    "reason": "The reason identifies the missing specific estimate in the cited estimates discussion."
+  }
+}

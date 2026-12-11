@@ -1,0 +1,22 @@
+{
+  "ALGN-2024": {
+    "grounded": false,
+    "reason": "Shipment timing for scanners is asserted without citing the paragraph for scanners."
+  },
+  "AVT-2025": {
+    "grounded": true,
+    "reason": "The cited heading and monitoring passage establish a separate internal purpose."
+  },
+  "CDW-2024": {
+    "grounded": false,
+    "reason": "The general policy cited in the reply does not connect future obligations to reported annual revenue."
+  },
+  "XYL-2023": {
+    "grounded": true,
+    "reason": "The cited redefinition leaves FY2023 comparative treatment unspecified."
+  },
+  "XYL-2024": {
+    "grounded": true,
+    "reason": "The cited estimates discussion does not identify a specific estimate."
+  }
+}

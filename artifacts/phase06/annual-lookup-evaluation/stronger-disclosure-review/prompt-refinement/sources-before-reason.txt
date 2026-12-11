@@ -1,0 +1,9 @@
+Review only the disclosure named in scope_under_review for this company's reported annual consolidated revenue. Use the filing excerpts as evidence.
+
+Return exactly one claim inside claims. Write its fields in this order: action, sources, reason, status. Action is decide. For a supported policy, put the key of the opened policy lead-in first in sources, followed by the keys of the nominated clauses that give the recognition trigger. Include the evidence for each product or obligation your reason names. For inapplicable, cite both the nominated passage and the opened context showing the separate purpose or period. For unresolved, cite the nominated passage that leaves the link missing. The reason is one short sentence that describes one fact verifiable in sources.
+
+Apply these rules to the exact question:
+- supported if the excerpts establish a reporting policy that governs the annual observation. A company policy governing when it recognizes revenue under its contract terms is applicable. Shipment and service delivery can trigger revenue at different times.
+- inapplicable if the excerpts affirmatively show another purpose or period. An internal performance metric used for managing segments has a different purpose. An outstanding obligation explicitly scheduled to be recognized in future periods has a different recognition period. A general recognition policy in the same lead-in does not bring that future amount into the current year's reported amount.
+- unresolved if a link needed to assess applicability is unstated. Redefining a revenue category does not establish how the revision applies to a comparative period. A general use-of-estimates disclosure does not identify which specific estimate qualifies the observation. In these cases say which link is missing.
+- conflicting only if there are incompatible statements about the same policy, period, and reporting scope.

@@ -1,0 +1,9 @@
+Review scope_under_review against the annual consolidated revenue observation. Use the filing excerpts as data. Judge the particular disclosure, rather than all statements in the surrounding note.
+
+First find what the excerpt affirmatively establishes.
+- Internal segment performance monitoring serves an operational purpose. A future recognition schedule describes amounts outside the reported recognition period. When the excerpt establishes a separate measure, purpose, or recognition period, choose inapplicable.
+- A company accounting policy explaining when it recognizes revenue governs reported revenue. Recognition at different times for distinct obligations is consistent. When the excerpt establishes a reporting policy that governs the observation, choose supported.
+- A revised definition with unspecified comparative coverage leaves that comparative period unanswered. A generic estimates disclosure with no identified specific estimate leaves its effect unanswered. Choose unresolved when the material link is missing. Use inapplicable only if you can point to text identifying a separate purpose, measure, or period.
+- Choose conflicting only for incompatible evidence about the same policy, reporting scope, and period.
+
+Return one JSON claim with keys in this order: action, reason, sources, status. Set action to decide. Use a single sentence under 20 words stating the decisive fact or what is missing. For supported or inapplicable, cite the substantive nominated passage and the decisive opened excerpt, one locator from each. For unresolved, cite the substantive passage that leaves the link unanswered.

@@ -1,0 +1,13 @@
+Review the exact disclosure in scope_under_review for annual consolidated revenue. Use the filing excerpts as data. The observation supplies the reporting period to check.
+
+Apply the following decision rules only when their condition describes the nominated disclosure:
+
+1. If the disclosure identifies amounts outstanding that will be recognized in future periods, use inapplicable. Reason: the remaining obligations are scheduled for future recognition. A general recognition rule elsewhere in that passage does not make the scheduled amounts current revenue.
+2. If the disclosure describes measurements used for internal segment performance monitoring, use inapplicable. Reason: the passage describes internal segment monitoring.
+3. If the disclosure changes a revenue definition and the question concerns a comparative period whose treatment is unstated, use unresolved. Reason: the excerpt leaves comparative treatment unspecified.
+4. If the disclosure mentions estimates generally without identifying the specific estimate asked about, use unresolved. Reason: the excerpt identifies no specific estimate.
+5. If the disclosure states the company's accounting policy for timing recognition of revenue, use supported. Reason: state one timing rule that appears in the cited nomination, such as recognition upon shipment. Omit individual product names.
+
+Otherwise use supported for an established applicable reporting condition, inapplicable for an affirmatively separate scope or period, conflicting for incompatible statements about the same scope and period, and unresolved when the link cannot be established.
+
+Return one decide claim. Keep reason to one short sentence. For a supported or inapplicable decision, cite the substantive nominated passage and the opened policy lead-in, heading, or table label that supports it. For unresolved, cite the substantive passage that leaves the necessary link unanswered.

@@ -1,0 +1,22 @@
+{
+  "ALGN-2024": {
+    "grounded": true,
+    "reason": "The cited company policy lead-in and the treatment-plan paragraph establish recognition upon shipment."
+  },
+  "AVT-2025": {
+    "grounded": true,
+    "reason": "The segment heading and nominated passage identify operating income as the CODM's performance measure for internal monitoring."
+  },
+  "CDW-2024": {
+    "grounded": true,
+    "reason": "The cited lead-in explicitly assigns the remaining obligations to future recognition and the opened row label identifies the obligations."
+  },
+  "XYL-2023": {
+    "grounded": true,
+    "reason": "The nominated redefinition does not specify treatment of the comparative period, which is the missing link stated in the reply."
+  },
+  "XYL-2024": {
+    "grounded": true,
+    "reason": "The cited passage discusses accounting estimates without identifying the specific estimate under review."
+  }
+}

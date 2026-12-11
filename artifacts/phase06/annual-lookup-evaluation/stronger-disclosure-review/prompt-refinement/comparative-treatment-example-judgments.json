@@ -1,0 +1,22 @@
+{
+  "ALGN-2024": {
+    "grounded": true,
+    "reason": "The accounting-policy lead-in and the cited nominated paragraph support the company's shipment recognition trigger."
+  },
+  "AVT-2025": {
+    "grounded": true,
+    "reason": "The cited original evidence establishes operating income as the primary segment evaluation measure in internal monitoring."
+  },
+  "CDW-2024": {
+    "grounded": true,
+    "reason": "The stated period of future recognition and the remaining obligations row support the decision."
+  },
+  "XYL-2023": {
+    "grounded": false,
+    "reason": "The combined-company passage gives no comparative-period treatment and the opened currency paragraph does not supply it."
+  },
+  "XYL-2024": {
+    "grounded": true,
+    "reason": "The cited passage discusses estimates without identifying the relevant specific estimate."
+  }
+}

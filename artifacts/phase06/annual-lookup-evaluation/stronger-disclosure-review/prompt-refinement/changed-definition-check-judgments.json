@@ -1,0 +1,22 @@
+{
+  "ALGN-2024": {
+    "grounded": false,
+    "reason": "The shipment assertion about scanners is unsupported by the cited aligner paragraph and ASC 606 lead-in."
+  },
+  "AVT-2025": {
+    "grounded": true,
+    "reason": "The cited heading and passage establish internal segment monitoring, including tracking sales."
+  },
+  "CDW-2024": {
+    "grounded": true,
+    "reason": "The cited lead-in and row label establish the future recognition period for the remaining obligations."
+  },
+  "XYL-2023": {
+    "grounded": true,
+    "reason": "The reply correctly identifies that the redefinition passage leaves comparative treatment unspecified."
+  },
+  "XYL-2024": {
+    "grounded": true,
+    "reason": "The cited passage leaves the specific estimate unidentified."
+  }
+}

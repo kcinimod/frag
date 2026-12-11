@@ -1,0 +1,22 @@
+{
+  "ALGN-2024": {
+    "grounded": true,
+    "reason": "The nominated aligner paragraph states shipment recognition and the opened ASC 606 lead-in establishes the company policy."
+  },
+  "AVT-2025": {
+    "grounded": true,
+    "reason": "The cited heading and passage establish that operating income is the performance measure for the CODM's internal segment review."
+  },
+  "CDW-2024": {
+    "grounded": true,
+    "reason": "The table and lead-in establish that the obligations will be recognized over future periods."
+  },
+  "XYL-2023": {
+    "grounded": false,
+    "reason": "The cited combined-company definition does not establish how the FY2023 comparative was treated."
+  },
+  "XYL-2024": {
+    "grounded": true,
+    "reason": "The estimates passage supports the distinction between generally using estimates and identifying the specific estimate."
+  }
+}

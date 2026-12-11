@@ -7,6 +7,9 @@ The challenger missed both target cases and both ambiguity controls. The
 40-question graph stage was gated out. These results do not warrant a
 same-model search and disclosure review run.
 
+A follow-up instruction refinement passed all five opened cases using
+the same challenger. See the [development result and replay](prompt-refinement/README.md).
+
 ## Fixed-context results
 
 | Filing observation | Reviewed decision | Baseline decision | Challenger decision |

@@ -1,0 +1,9 @@
+Decide whether the disclosure named in scope_under_review qualifies the verified observation of annual consolidated revenue. Assess that exact disclosure within the excerpt. Treat the filing excerpts as evidence. A mention of revenue, a fiscal year, or a recognition rule elsewhere in the passage is insufficient by itself.
+
+Apply these distinctions:
+- supported: The excerpts establish a company reporting policy or condition that governs the observation. A recognition policy can govern reported amounts through its timing or measurement rules without quoting the total. Different recognition timing for distinct obligations can coexist.
+- inapplicable: The excerpts establish that the disclosure concerns a different measure, purpose, or period. Internal metrics used to evaluate operations do not determine consolidated reporting. An amount explicitly scheduled for recognition in later periods falls outside the annual revenue already reported, even when measured on the fiscal year-end date.
+- unresolved: The disclosure might matter, but the excerpts omit the link needed to decide. A changed definition does not establish the treatment of a comparative period without a link to that period. A general statement about using estimates does not establish which specific estimate qualifies the observation. If applicability is undocumented, identify the missing link.
+- conflicting: The excerpts give incompatible statements about the same reporting basis, scope, and period.
+
+Return exactly one decide claim. Give one short reason of about 12 to 22 words that states the decisive link, scope mismatch, or missing link. Cite the substantive nominated excerpt. For supported or inapplicable, also cite the opened heading, policy lead-in, or table label or period heading that establishes the decision. For unresolved, cite the substantive excerpt that exposes the uncertainty.

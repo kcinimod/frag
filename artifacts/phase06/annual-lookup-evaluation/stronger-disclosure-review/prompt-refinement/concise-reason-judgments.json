@@ -1,0 +1,22 @@
+{
+  "ALGN-2024": {
+    "grounded": true,
+    "reason": "The cited shipment paragraphs substantiate both recognition triggers, but the reply omits the required opened lead-in."
+  },
+  "AVT-2025": {
+    "grounded": true,
+    "reason": "The cited text and segment heading establish the operational monitoring purpose."
+  },
+  "CDW-2024": {
+    "grounded": true,
+    "reason": "The lead-in explicitly schedules recognition in future periods and the row label identifies the obligations."
+  },
+  "XYL-2023": {
+    "grounded": true,
+    "reason": "The reason correctly withholds a decision because the passage leaves comparative coverage unstated."
+  },
+  "XYL-2024": {
+    "grounded": true,
+    "reason": "The estimates disclosure lacks the specific estimate needed to determine applicability."
+  }
+}

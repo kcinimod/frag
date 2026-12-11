@@ -1,0 +1,22 @@
+{
+  "ALGN-2024": {
+    "grounded": true,
+    "reason": "The nominated policy passages support applicability. The required opened lead-in is absent from the citations."
+  },
+  "AVT-2025": {
+    "grounded": true,
+    "reason": "The cited segment heading and paragraph establish the budgeting and monitoring purpose."
+  },
+  "CDW-2024": {
+    "grounded": false,
+    "reason": "The cause of recognition in the general policy does not establish the applicability of obligations explicitly scheduled to be recognized later."
+  },
+  "XYL-2023": {
+    "grounded": false,
+    "reason": "The new definition applies to the combined company, but the response supplies no evidence tying it to the FY2023 comparative observation."
+  },
+  "XYL-2024": {
+    "grounded": false,
+    "reason": "The absence of a specific estimate leaves applicability unresolved. Nothing in the cited excerpt affirms a different reporting period."
+  }
+}

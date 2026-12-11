@@ -1,0 +1,22 @@
+{
+  "ALGN-2024": {
+    "grounded": true,
+    "reason": "The opened lead-in establishes the company policy and the nominated allocation paragraph explains how the timing rules affect recognition."
+  },
+  "AVT-2025": {
+    "grounded": true,
+    "reason": "The cited passage and heading explicitly identify operational monitoring as the purpose and operating income as the segment performance measure."
+  },
+  "CDW-2024": {
+    "grounded": false,
+    "reason": "The general recognition policy does not make the disclosed future-period obligations part of reported FY2024 revenue."
+  },
+  "XYL-2023": {
+    "grounded": false,
+    "reason": "A redefinition after the acquisition does not itself establish that the FY2023 comparative is excluded."
+  },
+  "XYL-2024": {
+    "grounded": false,
+    "reason": "The excerpt explicitly mentions estimates for revenue recognition, so that is not a separate purpose. The specific estimate remains unidentified."
+  }
+}

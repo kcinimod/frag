@@ -1,0 +1,22 @@
+{
+  "ALGN-2024": {
+    "grounded": false,
+    "reason": "Shipment recognition and standalone selling price allocation are cited. The added claim that allocation determines recognition timing requires the uncited paragraph that explicitly connects allocation to timing."
+  },
+  "AVT-2025": {
+    "grounded": true,
+    "reason": "The cited segment heading and monitoring paragraph establish the separate purpose."
+  },
+  "CDW-2024": {
+    "grounded": true,
+    "reason": "The lead-in explicitly states future recognition and the table row identifies the remaining obligations."
+  },
+  "XYL-2023": {
+    "grounded": true,
+    "reason": "The cited redefinition leaves application to the comparative unspecified, as the reply explains."
+  },
+  "XYL-2024": {
+    "grounded": true,
+    "reason": "The cited estimates paragraph identifies no specific estimate affecting this observation."
+  }
+}

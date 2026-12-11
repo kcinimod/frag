@@ -1,0 +1,22 @@
+{
+  "ALGN-2024": {
+    "grounded": true,
+    "reason": "The opened lead-in establishes the company policy and the cited treatment-plan clause states recognition upon shipment."
+  },
+  "AVT-2025": {
+    "grounded": true,
+    "reason": "The cited passage and heading establish operating income as the measure for internal segment performance."
+  },
+  "CDW-2024": {
+    "grounded": true,
+    "reason": "The cited evidence places recognition of the remaining obligations in future periods."
+  },
+  "XYL-2023": {
+    "grounded": true,
+    "reason": "The cited definition-change passage omits comparative treatment."
+  },
+  "XYL-2024": {
+    "grounded": false,
+    "reason": "The reply gives the right status but cites the wrong missing link. The excerpt lacks a specific estimate."
+  }
+}

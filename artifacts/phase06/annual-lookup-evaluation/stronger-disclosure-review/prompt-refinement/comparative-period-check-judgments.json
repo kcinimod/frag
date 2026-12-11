@@ -1,0 +1,22 @@
+{
+  "ALGN-2024": {
+    "grounded": false,
+    "reason": "The nominated excerpts include recognition upon shipment and recognition over time. The reason claims insufficient timing evidence despite those clauses."
+  },
+  "AVT-2025": {
+    "grounded": true,
+    "reason": "The segment heading and monitoring passage establish the internal purpose and operating-income performance measure."
+  },
+  "CDW-2024": {
+    "grounded": true,
+    "reason": "The cited evidence distinguishes the recognition of the remaining obligations in future periods."
+  },
+  "XYL-2023": {
+    "grounded": false,
+    "reason": "The reply labels the decision unresolved but states a categorical exclusion. The evidence establishes neither retrospective application nor exclusion."
+  },
+  "XYL-2024": {
+    "grounded": true,
+    "reason": "The cited estimates disclosure supports the stated absence of an identified specific estimate."
+  }
+}

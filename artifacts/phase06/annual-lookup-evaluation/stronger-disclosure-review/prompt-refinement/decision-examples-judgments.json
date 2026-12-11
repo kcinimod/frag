@@ -1,0 +1,22 @@
+{
+  "ALGN-2024": {
+    "grounded": false,
+    "reason": "The report invents evidence about tracking bookings and margin from the generic example. The filing contains the recognition policy and terms for distinct obligations."
+  },
+  "AVT-2025": {
+    "grounded": true,
+    "reason": "The cited CODM passage and segment heading establish a separate internal performance purpose."
+  },
+  "CDW-2024": {
+    "grounded": true,
+    "reason": "The lead-in and row label identify the obligations, and the reason correctly distinguishes future recognition from reported FY2024 revenue."
+  },
+  "XYL-2023": {
+    "grounded": true,
+    "reason": "The response explicitly identifies unspecified prior-period treatment and cites the redefinition. The clipped tail does not change that supported reason for withholding a decision."
+  },
+  "XYL-2024": {
+    "grounded": true,
+    "reason": "The cited excerpt discusses estimates generally and the reply correctly identifies the missing specific estimate."
+  }
+}

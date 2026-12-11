@@ -1,0 +1,22 @@
+{
+  "ALGN-2024": {
+    "grounded": false,
+    "reason": "The cited paragraphs support shipment recognition for aligners and the company policy. The added shipment statement about scanners requires the uncited scanner paragraph."
+  },
+  "AVT-2025": {
+    "grounded": true,
+    "reason": "The cited segment heading and monitoring paragraph establish the separate purpose."
+  },
+  "CDW-2024": {
+    "grounded": false,
+    "reason": "The cited lead-in explicitly assigns the scheduled amounts to future periods, so the explanation cannot use those amounts to support applicability to reported FY2024 revenue."
+  },
+  "XYL-2023": {
+    "grounded": true,
+    "reason": "The cited redefinition and reason identify the unspecified comparative treatment before the explanation trails off."
+  },
+  "XYL-2024": {
+    "grounded": true,
+    "reason": "The cited general estimates disclosure leaves the specific estimate unidentified."
+  }
+}

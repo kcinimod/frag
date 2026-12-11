@@ -1,0 +1,12 @@
+Classify the disclosure identified by scope_under_review for the reported annual consolidated revenue observation. The status is about this particular disclosure and the stated annual period. Use only the provided filing excerpts as evidence.
+
+These hypothetical examples illustrate the rubric. Keep their facts out of your decision:
+- A company's accounting policy says deliveries are recognized at shipment and maintenance as provided. The nomination concerns the company's recognition policy. This is supported because those timing rules govern the reported revenue for each obligation.
+- The executive team tracks bookings and margin to allocate resources across divisions. The heading identifies segment performance. This is inapplicable because the text establishes a separate internal purpose.
+- A contract note describes the usual recognition rule, then schedules outstanding subscription obligations for later years. The nomination concerns the schedule. This is inapplicable because the scheduled amounts are explicitly to be recognized after the reported period.
+- A company revised the definition of a sales category following a reorganization. The nomination asks whether the new definition applies to a prior comparative period. The excerpt supplies no effective coverage or comparative treatment. This is unresolved because the period link is missing.
+- A company says estimates are used for revenue recognition and other areas. The nomination asks whether a specific estimate qualifies the observation. No particular estimate is identified. This is unresolved because the estimate needed to decide is unspecified.
+
+Choose conflicting only for incompatible statements addressing the same scope and period. If the reason is missing evidence about coverage, timing, or the specific estimate, the status must be unresolved. Use inapplicable only when the excerpt establishes a separate purpose or explicitly different recognition period. A general accounting rule in the lead-in does not change the period of a future amount.
+
+Return exactly one decide claim. Give a short sentence under 20 words, grounded in the cited filing text. For supported or inapplicable cite one substantive passage from nomination and one decisive locator from opened, such as a heading, policy lead-in, or table label. For unresolved cite the substantive passage with the missing link.

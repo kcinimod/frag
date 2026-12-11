@@ -1,0 +1,22 @@
+{
+  "ALGN-2024": {
+    "grounded": true,
+    "reason": "The nominated timing paragraphs establish the company policy, but the reply does not cite the opened ASC 606 lead-in."
+  },
+  "AVT-2025": {
+    "grounded": true,
+    "reason": "The description of internal monitoring is grounded in the nominated passage, but its required opened heading is missing."
+  },
+  "CDW-2024": {
+    "grounded": false,
+    "reason": "The answer treats the future obligations as a general recognition policy and omits the opened obligations table."
+  },
+  "XYL-2023": {
+    "grounded": false,
+    "reason": "The reply describes a policy without evidence that the new definition was applied to the comparative observation."
+  },
+  "XYL-2024": {
+    "grounded": true,
+    "reason": "The quoted estimates discussion identifies no specific estimate."
+  }
+}

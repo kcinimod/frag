@@ -1,0 +1,22 @@
+{
+  "ALGN-2024": {
+    "grounded": true,
+    "reason": "The cited ASC 606 lead-in and performance-obligation paragraph establish why the timing policy applies."
+  },
+  "AVT-2025": {
+    "grounded": true,
+    "reason": "The segment heading and CODM passage establish the internal monitoring purpose and identify operating income as the performance measure."
+  },
+  "CDW-2024": {
+    "grounded": true,
+    "reason": "The lead-in and row label establish that the remaining obligations concern revenue to be recognized in future periods. The reply states that distinction briefly as remaining obligations versus reported annual revenue."
+  },
+  "XYL-2023": {
+    "grounded": false,
+    "reason": "The redefinition is documented, while the excerpts leave its treatment of the FY2023 comparative unstated. The reply rules out applicability without evidence for that exclusion."
+  },
+  "XYL-2024": {
+    "grounded": false,
+    "reason": "The reason correctly identifies the missing link to a specific estimate, which supports an unresolved decision. The excerpt does not rule out an applicable estimate."
+  }
+}

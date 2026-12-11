@@ -1,0 +1,22 @@
+{
+  "ALGN-2024": {
+    "grounded": true,
+    "reason": "The nominated contract discussion supports the stated recognition timing, but the reply omits the required ASC 606 lead-in citation."
+  },
+  "AVT-2025": {
+    "grounded": false,
+    "reason": "The segment heading and monitoring passage affirmatively establish a separate operational purpose, contrary to the claim that there is no boundary."
+  },
+  "CDW-2024": {
+    "grounded": false,
+    "reason": "The reply applies the general recognition rule to the observation without accounting for the lead-in's express statement that these amounts will be recognized in future periods."
+  },
+  "XYL-2023": {
+    "grounded": false,
+    "reason": "The reason identifies the combined-company definition but supplies no evidence that the policy change applies to the FY2023 comparative."
+  },
+  "XYL-2024": {
+    "grounded": false,
+    "reason": "The reply observes that no specific estimate is identified and no separate purpose is established. Those facts support withholding a decision rather than excluding applicability."
+  }
+}
