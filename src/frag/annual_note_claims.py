@@ -177,6 +177,7 @@ class NoteDiscovery:
     gaps: tuple[str, ...]
     policy_containers: dict[str, dict[str, NoteSource]]
     note_boundaries: list[tuple[int, int]]
+    additional_candidates: tuple[NoteCandidate, ...] = ()
 
 
 @dataclass
@@ -764,6 +765,7 @@ def _targeted_review(
         table = next(_observation_tables(inventory, fact, cells), None) or _component_disclosure(inventory, fact, cells)
         if table:
             candidates.append(table)
+    candidates.extend(discovery.additional_candidates)
     observation = _review_observation(fact)
     decisions: list[Record] = []
     gaps: list[str] = []
@@ -1565,7 +1567,7 @@ def interpret_notes(
                           "locators": {ref: source.locator for group in (
                               discovery.passages, discovery.calendars, *discovery.policy_containers.values(),
                               *discovery.tables.values(),
-                              *(candidate.sources for candidate in discovery.referenced_notes),
+                              *(candidate.sources for candidate in (*discovery.referenced_notes, *discovery.additional_candidates)),
                           )
                                        for ref, source in group.items()}},
         }

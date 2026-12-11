@@ -1,0 +1,623 @@
+{
+  "cases": {
+    "ABBV-2022": {
+      "candidate": {
+        "citations": 85,
+        "exact_cell": true,
+        "exact_fiscal_year": true,
+        "links": [
+          {
+            "assigned_fiscal_year": 2024,
+            "correct_fiscal_year": true,
+            "end": "2024-12-31",
+            "exact_cell": true,
+            "start": "2024-01-01",
+            "value": {
+              "cell": 3,
+              "character": 1520785,
+              "column": 5,
+              "line": 8,
+              "row": 3,
+              "table": 94
+            }
+          },
+          {
+            "assigned_fiscal_year": 2023,
+            "correct_fiscal_year": true,
+            "end": "2023-12-31",
+            "exact_cell": true,
+            "start": "2023-01-01",
+            "value": {
+              "cell": 7,
+              "character": 1521657,
+              "column": 11,
+              "line": 8,
+              "row": 3,
+              "table": 94
+            }
+          },
+          {
+            "assigned_fiscal_year": 2022,
+            "correct_fiscal_year": true,
+            "end": "2022-12-31",
+            "exact_cell": true,
+            "start": "2022-01-01",
+            "value": {
+              "cell": 11,
+              "character": 1522530,
+              "column": 17,
+              "line": 8,
+              "row": 3,
+              "table": 94
+            }
+          }
+        ],
+        "model_call_failures": 0,
+        "model_calls": 0,
+        "outcome": "unsupported_numeric",
+        "reopened_citations": 85,
+        "required_disclosure_citations": {
+          "acquisition-4": false,
+          "disaggregation-3": false,
+          "recognition-2": true,
+          "scope-1": true
+        },
+        "reused_model_replies": 15,
+        "reviewed_fiscal_naming_cited": true
+      },
+      "original_outcome": "evidence_gap",
+      "previous_outcome": "evidence_gap",
+      "retry_stages": []
+    },
+    "ABBV-2023": {
+      "candidate": {
+        "citations": 85,
+        "exact_cell": true,
+        "exact_fiscal_year": true,
+        "links": [
+          {
+            "assigned_fiscal_year": 2024,
+            "correct_fiscal_year": true,
+            "end": "2024-12-31",
+            "exact_cell": true,
+            "start": "2024-01-01",
+            "value": {
+              "cell": 3,
+              "character": 1520785,
+              "column": 5,
+              "line": 8,
+              "row": 3,
+              "table": 94
+            }
+          },
+          {
+            "assigned_fiscal_year": 2023,
+            "correct_fiscal_year": true,
+            "end": "2023-12-31",
+            "exact_cell": true,
+            "start": "2023-01-01",
+            "value": {
+              "cell": 7,
+              "character": 1521657,
+              "column": 11,
+              "line": 8,
+              "row": 3,
+              "table": 94
+            }
+          },
+          {
+            "assigned_fiscal_year": 2022,
+            "correct_fiscal_year": true,
+            "end": "2022-12-31",
+            "exact_cell": true,
+            "start": "2022-01-01",
+            "value": {
+              "cell": 11,
+              "character": 1522530,
+              "column": 17,
+              "line": 8,
+              "row": 3,
+              "table": 94
+            }
+          }
+        ],
+        "model_call_failures": 0,
+        "model_calls": 0,
+        "outcome": "unsupported_numeric",
+        "reopened_citations": 85,
+        "required_disclosure_citations": {
+          "acquisition-4": false,
+          "disaggregation-3": false,
+          "recognition-2": true,
+          "scope-1": true
+        },
+        "reused_model_replies": 15,
+        "reviewed_fiscal_naming_cited": true
+      },
+      "original_outcome": "evidence_gap",
+      "previous_outcome": "evidence_gap",
+      "retry_stages": []
+    },
+    "ABBV-2024": {
+      "candidate": {
+        "citations": 85,
+        "exact_cell": true,
+        "exact_fiscal_year": true,
+        "links": [
+          {
+            "assigned_fiscal_year": 2024,
+            "correct_fiscal_year": true,
+            "end": "2024-12-31",
+            "exact_cell": true,
+            "start": "2024-01-01",
+            "value": {
+              "cell": 3,
+              "character": 1520785,
+              "column": 5,
+              "line": 8,
+              "row": 3,
+              "table": 94
+            }
+          },
+          {
+            "assigned_fiscal_year": 2023,
+            "correct_fiscal_year": true,
+            "end": "2023-12-31",
+            "exact_cell": true,
+            "start": "2023-01-01",
+            "value": {
+              "cell": 7,
+              "character": 1521657,
+              "column": 11,
+              "line": 8,
+              "row": 3,
+              "table": 94
+            }
+          },
+          {
+            "assigned_fiscal_year": 2022,
+            "correct_fiscal_year": true,
+            "end": "2022-12-31",
+            "exact_cell": true,
+            "start": "2022-01-01",
+            "value": {
+              "cell": 11,
+              "character": 1522530,
+              "column": 17,
+              "line": 8,
+              "row": 3,
+              "table": 94
+            }
+          }
+        ],
+        "model_call_failures": 0,
+        "model_calls": 0,
+        "outcome": "unsupported_numeric",
+        "reopened_citations": 85,
+        "required_disclosure_citations": {
+          "acquisition-4": false,
+          "disaggregation-3": false,
+          "recognition-2": true,
+          "scope-1": true
+        },
+        "reused_model_replies": 15,
+        "reviewed_fiscal_naming_cited": true
+      },
+      "original_outcome": "evidence_gap",
+      "previous_outcome": "evidence_gap",
+      "retry_stages": []
+    },
+    "J-2023": {
+      "candidate": {
+        "citations": 37,
+        "exact_cell": true,
+        "exact_fiscal_year": true,
+        "links": [
+          {
+            "assigned_fiscal_year": 2025,
+            "correct_fiscal_year": true,
+            "end": "2025-09-26",
+            "exact_cell": true,
+            "start": "2024-09-28",
+            "value": {
+              "cell": 3,
+              "character": 1433683,
+              "column": 5,
+              "line": 8,
+              "row": 3,
+              "table": 40
+            }
+          },
+          {
+            "assigned_fiscal_year": 2024,
+            "correct_fiscal_year": true,
+            "end": "2024-09-27",
+            "exact_cell": true,
+            "start": "2023-09-30",
+            "value": {
+              "cell": 7,
+              "character": 1434588,
+              "column": 11,
+              "line": 8,
+              "row": 3,
+              "table": 40
+            }
+          },
+          {
+            "assigned_fiscal_year": 2023,
+            "correct_fiscal_year": true,
+            "end": "2023-09-29",
+            "exact_cell": true,
+            "start": "2022-10-01",
+            "value": {
+              "cell": 11,
+              "character": 1435493,
+              "column": 17,
+              "line": 8,
+              "row": 3,
+              "table": 40
+            }
+          }
+        ],
+        "model_call_failures": 0,
+        "model_calls": 1,
+        "outcome": "supported_answer",
+        "reopened_citations": 37,
+        "required_disclosure_citations": {
+          "disaggregation-4": true,
+          "held_for_sale-3": true,
+          "recognition-2": true,
+          "scope-1": true
+        },
+        "reused_model_replies": 20,
+        "reviewed_fiscal_naming_cited": true
+      },
+      "original_outcome": "evidence_gap",
+      "previous_outcome": "evidence_gap",
+      "retry_stages": []
+    },
+    "J-2024": {
+      "candidate": {
+        "citations": 38,
+        "exact_cell": true,
+        "exact_fiscal_year": true,
+        "links": [
+          {
+            "assigned_fiscal_year": 2025,
+            "correct_fiscal_year": true,
+            "end": "2025-09-26",
+            "exact_cell": true,
+            "start": "2024-09-28",
+            "value": {
+              "cell": 3,
+              "character": 1433683,
+              "column": 5,
+              "line": 8,
+              "row": 3,
+              "table": 40
+            }
+          },
+          {
+            "assigned_fiscal_year": 2024,
+            "correct_fiscal_year": true,
+            "end": "2024-09-27",
+            "exact_cell": true,
+            "start": "2023-09-30",
+            "value": {
+              "cell": 7,
+              "character": 1434588,
+              "column": 11,
+              "line": 8,
+              "row": 3,
+              "table": 40
+            }
+          },
+          {
+            "assigned_fiscal_year": 2023,
+            "correct_fiscal_year": true,
+            "end": "2023-09-29",
+            "exact_cell": true,
+            "start": "2022-10-01",
+            "value": {
+              "cell": 11,
+              "character": 1435493,
+              "column": 17,
+              "line": 8,
+              "row": 3,
+              "table": 40
+            }
+          }
+        ],
+        "model_call_failures": 0,
+        "model_calls": 1,
+        "outcome": "supported_answer",
+        "reopened_citations": 38,
+        "required_disclosure_citations": {
+          "disaggregation-4": true,
+          "held_for_sale-3": true,
+          "recognition-2": true,
+          "scope-1": true
+        },
+        "reused_model_replies": 20,
+        "reviewed_fiscal_naming_cited": true
+      },
+      "original_outcome": "evidence_gap",
+      "previous_outcome": "evidence_gap",
+      "retry_stages": []
+    },
+    "J-2025": {
+      "candidate": {
+        "citations": 37,
+        "exact_cell": true,
+        "exact_fiscal_year": true,
+        "links": [
+          {
+            "assigned_fiscal_year": 2025,
+            "correct_fiscal_year": true,
+            "end": "2025-09-26",
+            "exact_cell": true,
+            "start": "2024-09-28",
+            "value": {
+              "cell": 3,
+              "character": 1433683,
+              "column": 5,
+              "line": 8,
+              "row": 3,
+              "table": 40
+            }
+          },
+          {
+            "assigned_fiscal_year": 2024,
+            "correct_fiscal_year": true,
+            "end": "2024-09-27",
+            "exact_cell": true,
+            "start": "2023-09-30",
+            "value": {
+              "cell": 7,
+              "character": 1434588,
+              "column": 11,
+              "line": 8,
+              "row": 3,
+              "table": 40
+            }
+          },
+          {
+            "assigned_fiscal_year": 2023,
+            "correct_fiscal_year": true,
+            "end": "2023-09-29",
+            "exact_cell": true,
+            "start": "2022-10-01",
+            "value": {
+              "cell": 11,
+              "character": 1435493,
+              "column": 17,
+              "line": 8,
+              "row": 3,
+              "table": 40
+            }
+          }
+        ],
+        "model_call_failures": 0,
+        "model_calls": 1,
+        "outcome": "supported_answer",
+        "reopened_citations": 37,
+        "required_disclosure_citations": {
+          "disaggregation-4": true,
+          "held_for_sale-3": true,
+          "recognition-2": true,
+          "scope-1": true
+        },
+        "reused_model_replies": 20,
+        "reviewed_fiscal_naming_cited": true
+      },
+      "original_outcome": "evidence_gap",
+      "previous_outcome": "evidence_gap",
+      "retry_stages": []
+    },
+    "XYL-2022": {
+      "candidate": {
+        "citations": 41,
+        "exact_cell": true,
+        "exact_fiscal_year": true,
+        "links": [
+          {
+            "assigned_fiscal_year": 2024,
+            "correct_fiscal_year": true,
+            "end": "2024-12-31",
+            "exact_cell": true,
+            "start": "2024-01-01",
+            "value": {
+              "cell": 2,
+              "character": 1676445,
+              "column": 4,
+              "line": 8,
+              "row": 5,
+              "table": 37
+            }
+          },
+          {
+            "assigned_fiscal_year": 2023,
+            "correct_fiscal_year": true,
+            "end": "2023-12-31",
+            "exact_cell": true,
+            "start": "2023-01-01",
+            "value": {
+              "cell": 5,
+              "character": 1677202,
+              "column": 10,
+              "line": 8,
+              "row": 5,
+              "table": 37
+            }
+          },
+          {
+            "assigned_fiscal_year": 2022,
+            "correct_fiscal_year": true,
+            "end": "2022-12-31",
+            "exact_cell": true,
+            "start": "2022-01-01",
+            "value": {
+              "cell": 8,
+              "character": 1677846,
+              "column": 16,
+              "line": 8,
+              "row": 5,
+              "table": 37
+            }
+          }
+        ],
+        "model_call_failures": 0,
+        "model_calls": 0,
+        "outcome": "unsupported_numeric",
+        "reopened_citations": 41,
+        "required_disclosure_citations": {
+          "recognition-2": false,
+          "scope-1": false
+        },
+        "reused_model_replies": 21,
+        "reviewed_fiscal_naming_cited": true
+      },
+      "original_outcome": "evidence_gap",
+      "previous_outcome": "evidence_gap",
+      "retry_stages": []
+    },
+    "XYL-2023": {
+      "candidate": {
+        "citations": 43,
+        "exact_cell": true,
+        "exact_fiscal_year": true,
+        "links": [
+          {
+            "assigned_fiscal_year": 2024,
+            "correct_fiscal_year": true,
+            "end": "2024-12-31",
+            "exact_cell": true,
+            "start": "2024-01-01",
+            "value": {
+              "cell": 2,
+              "character": 1676445,
+              "column": 4,
+              "line": 8,
+              "row": 5,
+              "table": 37
+            }
+          },
+          {
+            "assigned_fiscal_year": 2023,
+            "correct_fiscal_year": true,
+            "end": "2023-12-31",
+            "exact_cell": true,
+            "start": "2023-01-01",
+            "value": {
+              "cell": 5,
+              "character": 1677202,
+              "column": 10,
+              "line": 8,
+              "row": 5,
+              "table": 37
+            }
+          },
+          {
+            "assigned_fiscal_year": 2022,
+            "correct_fiscal_year": true,
+            "end": "2022-12-31",
+            "exact_cell": true,
+            "start": "2022-01-01",
+            "value": {
+              "cell": 8,
+              "character": 1677846,
+              "column": 16,
+              "line": 8,
+              "row": 5,
+              "table": 37
+            }
+          }
+        ],
+        "model_call_failures": 0,
+        "model_calls": 0,
+        "outcome": "unsupported_numeric",
+        "reopened_citations": 43,
+        "required_disclosure_citations": {
+          "acquisition-3": false,
+          "recognition-2": false,
+          "scope-1": false
+        },
+        "reused_model_replies": 21,
+        "reviewed_fiscal_naming_cited": true
+      },
+      "original_outcome": "evidence_gap",
+      "previous_outcome": "evidence_gap",
+      "retry_stages": []
+    },
+    "XYL-2024": {
+      "candidate": {
+        "citations": 45,
+        "exact_cell": true,
+        "exact_fiscal_year": true,
+        "links": [
+          {
+            "assigned_fiscal_year": 2024,
+            "correct_fiscal_year": true,
+            "end": "2024-12-31",
+            "exact_cell": true,
+            "start": "2024-01-01",
+            "value": {
+              "cell": 2,
+              "character": 1676445,
+              "column": 4,
+              "line": 8,
+              "row": 5,
+              "table": 37
+            }
+          },
+          {
+            "assigned_fiscal_year": 2023,
+            "correct_fiscal_year": true,
+            "end": "2023-12-31",
+            "exact_cell": true,
+            "start": "2023-01-01",
+            "value": {
+              "cell": 5,
+              "character": 1677202,
+              "column": 10,
+              "line": 8,
+              "row": 5,
+              "table": 37
+            }
+          },
+          {
+            "assigned_fiscal_year": 2022,
+            "correct_fiscal_year": true,
+            "end": "2022-12-31",
+            "exact_cell": true,
+            "start": "2022-01-01",
+            "value": {
+              "cell": 8,
+              "character": 1677846,
+              "column": 16,
+              "line": 8,
+              "row": 5,
+              "table": 37
+            }
+          }
+        ],
+        "model_call_failures": 0,
+        "model_calls": 0,
+        "outcome": "unsupported_numeric",
+        "reopened_citations": 45,
+        "required_disclosure_citations": {
+          "acquisition-3": false,
+          "recognition-2": false,
+          "scope-1": false
+        },
+        "reused_model_replies": 21,
+        "reviewed_fiscal_naming_cited": true
+      },
+      "original_outcome": "evidence_gap",
+      "previous_outcome": "evidence_gap",
+      "retry_stages": []
+    }
+  },
+  "focus": true,
+  "revision": "0448e8d"
+}

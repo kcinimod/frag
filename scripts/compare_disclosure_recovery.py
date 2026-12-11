@@ -165,7 +165,7 @@ def run_case(source, original, question, discovery, retained, saved, server, gra
 
 def run(output: Path, revision: str, *, focus: bool, replay: Path | None, runtime_root: Path | None,
         prior_path=PRIOR, prior_hash=PRIOR_SHA, focus_cases=FOCUS, lookup_revision=LOOKUP_REVISION,
-        qualify=None) -> None:
+        qualify=None, discovery_type=HeadingDiscoveries) -> None:
     subprocess.run(["git", "diff", "--exit-code", lookup_revision, "--", "src", "pyproject.toml", "uv.lock",
                     "artifacts/phase06/score_annual_lookup_measurement.py"], cwd=ROOT, check=True)
     subprocess.run(["git", "diff", "--exit-code", revision, "--", "scripts"], cwd=ROOT, check=True)
@@ -212,7 +212,7 @@ def run(output: Path, revision: str, *, focus: bool, replay: Path | None, runtim
         for source, original, questions in file_inputs(originals):
             digest = source["file_sha256"]["original.htm"]
             require(sha256(original).hexdigest() == digest, "The pinned original filing differs.")
-            discovery = NoteDiscoveryCache(discoveries=HeadingDiscoveries(original))
+            discovery = NoteDiscoveryCache(discoveries=discovery_type(original))
             for question in questions:
                 key = question["case_id"]
                 if focus and key not in focus_cases:

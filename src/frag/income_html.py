@@ -547,7 +547,7 @@ COVER_FACTS = {"dei:documenttype", "dei:documentperiodenddate", "dei:entitycentr
                "dei:entityregistrantname", "dei:entityincorporationstatecountrycode"}
 POLICY_FACTS = {
     "us-gaap:basisofaccountingpolicypolicytextblock", "us-gaap:consolidationpolicytextblock",
-    "us-gaap:revenuerecognitionpolicytextblock",
+    "us-gaap:revenuerecognitionpolicytextblock", "us-gaap:businesscombinationspolicy",
 }
 
 

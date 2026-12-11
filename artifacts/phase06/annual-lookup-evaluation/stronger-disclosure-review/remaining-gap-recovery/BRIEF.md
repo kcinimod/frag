@@ -19,3 +19,10 @@ nine failures, then run all 40. Require 36 verified numbers, four grounded
 abstentions, zero unsupported or incorrect answers, and every emitted
 citation to reopen. Retain the requests, replies and exact offline replay.
 Use the result to decide whether the changes support the full cohort.
+
+The first focused variant tested plain decimal note amounts and a
+comparative-scope instruction. The frozen scorer accepted all three
+Jacobs answers. The six other statement amounts reconciled but lacked
+required citations. The next variant tests original typed policy blocks
+and explicit links to the relevant note. Keep the first focused score
+as a record of the failed release gate.
