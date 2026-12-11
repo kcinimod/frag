@@ -40,7 +40,7 @@ OPTIONS = {
 }
 
 
-def capture(source, original, question, output, replay, selector, discovery, graph_cache):
+def capture(source, original, question, output, replay, selector, discovery, graph_cache, graph_request=None):
     key = question["case_id"]
     name = f"{key}.json.gz"
     baseline = read_record(output / "baseline" / name)
@@ -51,6 +51,8 @@ def capture(source, original, question, output, replay, selector, discovery, gra
 
     def ask(_, stage, request):
         stages.append(stage)
+        if graph_request is not None and stage.startswith(GRAPH_STAGE):
+            request = graph_request(request)
         full_request = request | {"model": ALIAS}
         if not stage.startswith(GRAPH_STAGE):
             saved_stage, prior = next(legacy)
@@ -145,7 +147,7 @@ def report(output, timing_source):
     })
 
 
-def evaluate(output, replay, runtime_root, revision):
+def evaluate(output, replay, runtime_root, revision, *, graph_request=None, weights=None, template_args=None):
     revision = subprocess.check_output(
         ["git", "rev-parse", "--verify", f"{revision}^{{commit}}"], cwd=ROOT, text=True,
     ).strip()
@@ -160,6 +162,8 @@ def evaluate(output, replay, runtime_root, revision):
     _, hashes = frozen_config(FREEZE_REVISION)
     check_hash(SETTINGS_PATH, SETTINGS_SHA)
     settings = read_record(SETTINGS_PATH)["settings"]
+    if weights is not None:
+        settings = settings | {"weights": weights}
     history = EVIDENCE / "baseline.zip"
     check_hash(history, BASELINE_ARCHIVE_SHA)
     if replay:
@@ -187,14 +191,18 @@ def evaluate(output, replay, runtime_root, revision):
                 (baseline / Path(name).name).write_bytes(archive.read(name))
     candidate = output / "candidate"
     candidate.mkdir()
-    server = nullcontext() if replay else local_server(candidate, settings, ALIAS, runtime_root=runtime_root)
+    if weights is not None:
+        save(candidate / "model-settings.json", settings | {"template_args": list(template_args or ())})
+    server = nullcontext() if replay else local_server(
+        candidate, settings, ALIAS, runtime_root=runtime_root, template_args=template_args,
+    )
     with ZipFile(output / "custody/runner/inputs.zip") as runner, server as selector:
         for source, original, questions in file_inputs(runner):
             require(sha256(original).hexdigest() == source["file_sha256"]["original.htm"], "Original filing differs.")
             discovery = NoteDiscoveryCache()
             graph_cache = {}
             for question in questions:
-                capture(source, original, question, output, replay, selector, discovery, graph_cache)
+                capture(source, original, question, output, replay, selector, discovery, graph_cache, graph_request)
     score(output, replay, revisions={"baseline": BASELINE, "candidate": revision})
     report(output, replay or output)
     if replay:
