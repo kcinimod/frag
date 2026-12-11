@@ -17,6 +17,7 @@ from frag.growth import annual_revenue_facts, assess_growth, calculate_growth, d
 from frag.local_model import MODEL_ALIAS, MODEL_SETTINGS, InvalidModelResponse, ModelUnavailable
 from frag.revenue import PARSER_VERSION as LEGACY_STATEMENT_PARSER
 from frag.store import SourceError
+from frag.trace import QuestionTrace, result_details
 
 Planner = Callable[[dict[str, Any]], str]
 RECORD_VERSION = 1
@@ -464,22 +465,96 @@ def _question_gap(
     return None
 
 
+def _fact_details(fact: dict[str, Any]) -> dict[str, Any]:
+    fields = ("fact_id", "source_id", "status", "raw_amount", "normalized_amount", "currency", "scale", "scope",
+              "basis", "unresolved_requirements")
+    locator = fact["locators"].get("value")
+    return {
+        **{key: fact[key] for key in fields if key in fact},
+        "reporting_period": {key: fact["reporting_period"].get(key) for key in ("kind", "fiscal_year", "start", "end")},
+        "value_locator": ({key: value for key, value in locator.items()
+                           if key in ("table", "row", "cell", "element", "start", "end")} if locator else None),
+        "applicable_notes": [{key: note[key] for key in ("id", "title", "interpretation") if key in note}
+                             for note in fact.get("applicable_notes", [])],
+    }
+
+
+def _proposed_plan_details(proposal: str, facts: list[dict[str, Any]]) -> dict[str, Any]:
+    plan = _parse_plan(proposal)
+    if not isinstance(plan, dict):
+        return {"proposal_status": "not_a_plan_object"}
+    permitted_operations = {"lookup", "growth", *(operation for operation, _ in GROWTH_STEPS)}
+    permitted_refs = {"subtract", "divide", *(fact["fact_id"] for fact in facts)}
+
+    def show(value: object, expected: set[str]) -> object:
+        return value if isinstance(value, str) and value in expected else "Unrecognized value"
+
+    details: dict[str, Any] = {}
+    if "operation" in plan:
+        details["operation"] = show(plan["operation"], permitted_operations)
+    if "fact_id" in plan:
+        details["fact_id"] = show(plan["fact_id"], permitted_refs)
+    if isinstance(steps := plan.get("steps"), list):
+        details["steps"] = [{
+            "operation": show(step.get("operation"), permitted_operations),
+            "inputs": [show(value, permitted_refs) for value in step["inputs"]]
+            if isinstance(step.get("inputs"), list) else None,
+        } if isinstance(step, dict) else {"invalid_step": True} for step in steps]
+    return {"proposal": details, **({"omitted_fields": True} if plan != details else {})}
+
+
 def ask_revenue(
     source: dict[str, Any], question: str, planner: Planner, *, record: dict[str, Any] | None = None,
+    trace: QuestionTrace | None = None,
 ) -> dict[str, Any]:
     start = perf_counter()
+    resolution_stage = trace.start("resolve_request", {"question": question}) if trace else ""
     request = resolve_request(question)
     if request is None:
+        if trace is not None:
+            trace.finish(resolution_stage, {"status": "clarify", "message": CLARIFICATION})
+            for kind in ("retrieve_evidence", "check_evidence", "propose_plan", "validate_execute"):
+                trace.skip(kind, "The question requires clarification.")
         if record is not None:
             raise SourceError("Validation runs require a supported annual revenue lookup or growth question.")
         return {"status": "clarify", "message": CLARIFICATION}
+    if trace is not None:
+        trace.finish(resolution_stage, {"request": request})
 
+    retrieval_stage = trace.start("retrieve_evidence", {"request": request}) if trace else ""
     facts = _eligible_facts(source)
     evidence, payload = _planner_input(source, facts, request)
+    selected: list[dict[str, Any]] = []
+    selected_ids: list[str] = []
+    check_stage = ""
+    if trace is not None:
+        roles = ({request["fiscal_year"]: "requested"} if request["operation"] == "lookup"
+                 else {request["prior_year"]: "prior", request["current_year"]: "current"})
+        selected = [{"role": roles[year], **_fact_details(fact)} for fact in annual_revenue_facts(source)
+                    if (year := fact["reporting_period"]["fiscal_year"]) in roles]
+        selected_ids = [item["fact_id"] for item in selected]
+        trace.finish(retrieval_stage, {
+            "matching_observations": selected, "verification_origin": "preserved evidence",
+            "planner_context": evidence,
+        }, evidence_refs=selected_ids)
+        check_stage = trace.start("check_evidence", {"request": request, "operands": selected},
+                                  evidence_refs=selected_ids)
     proposal = None
     model_ms = None
     execution_start: float | None = perf_counter()
     outcome = _question_gap(source, facts, request)
+    if trace is not None:
+        if outcome is None:
+            checked = {"status": "ready", "check": "comparison compatibility" if request["operation"] == "growth"
+                       else "unique verified revenue with a citable amount"}
+            references = selected_ids
+        else:
+            checked, references = result_details(outcome)
+        trace.finish(check_stage, {"verification_origin": "checks performed during this run", **checked},
+                     evidence_refs=references)
+        if outcome is not None:
+            trace.skip("propose_plan", "The available evidence does not support the requested answer.")
+            trace.skip("validate_execute", "The evidence check stopped the question before planning.")
     if outcome is None:
         version = _record_version(source, request)
     elif any(citation["id"] == FISCAL_CALENDAR_CITATION for citation in outcome["citations"]):
@@ -489,6 +564,8 @@ def ask_revenue(
     if outcome is None:
         execution_start = None
         model_start = perf_counter()
+        planner_stage = trace.start("propose_plan", {"model": payload["model"], "request": payload},
+                                    evidence_refs=(item["fact_id"] for item in evidence)) if trace else ""
         try:
             proposal = planner(payload)
         except ModelUnavailable:
@@ -499,7 +576,25 @@ def ask_revenue(
             outcome = {"status": "invalid_plan", "message": MODEL_FAILURE_MESSAGES["invalid_plan"]}
         else:
             execution_start = perf_counter()
+            execution_stage = ""
+            if trace is not None:
+                proposed = _proposed_plan_details(proposal, facts)
+                trace.finish(planner_stage, proposed)
+                execution_stage = trace.start("validate_execute", {
+                    "request": request, "operands": selected, **proposed,
+                }, evidence_refs=selected_ids)
             outcome = _execute(source, facts, request, proposal)
+            if trace is not None:
+                executed, references = result_details(outcome)
+                calculation = [{key: step[key] for key in ("operation", "inputs", "result", "fact_id",
+                                                           "normalized_amount", "currency") if key in step}
+                               for step in outcome.get("trace", [])]
+                trace.finish(execution_stage, {**executed, "calculation": calculation}, evidence_refs=references,
+                             failed=outcome["status"] == "invalid_plan")
+        if trace is not None and execution_start is None:
+            failure, _ = result_details(outcome)
+            trace.finish(planner_stage, failure, failed=True)
+            trace.skip("validate_execute", "The local planner did not return a usable plan.")
         model_ms = round(((execution_start or perf_counter()) - model_start) * 1000, 3)
     end = perf_counter()
     result = {**_identity(source), **outcome}

@@ -2,9 +2,13 @@
 
 import os
 import sqlite3
+from collections.abc import Callable, Iterator
 from dataclasses import asdict
 from pathlib import Path
-from typing import Literal, cast
+from queue import SimpleQueue
+from threading import Thread
+from time import perf_counter
+from typing import Any, Literal, cast
 
 from flask import Flask, Response, jsonify, request
 from werkzeug.exceptions import RequestEntityTooLarge
@@ -23,13 +27,89 @@ from frag.store import (
     SourceStore,
     StoreMissing,
 )
+from frag.trace import VERSION, QuestionTrace, result_details
 
 
-def create_app(store: SourceStore, assets: Path, *, planner: Planner = propose_lookup) -> Flask:
+TraceMode = Literal["stream", "completed"]
+
+
+def _trace_mode(value: object) -> TraceMode | None:
+    if value is None:
+        return None
+    if value in ("stream", "completed"):
+        return value
+    raise SourceError("Choose a streamed or completed question trace.")
+
+
+def _question_response(
+    app: Flask, run: Callable[[QuestionTrace | None], dict[str, Any]], trace_mode: TraceMode | None, *,
+    clock: Callable[[], float], question: str, scope: str, mode: str, source_id: str | None = None,
+) -> Response:
+    def execute(trace: QuestionTrace) -> tuple[dict[str, Any], int]:
+        try:
+            result = run(trace)
+            stage = trace.start("return_outcome", {"status": result["status"]})
+            details, references = result_details(result)
+            trace.finish(stage, details, evidence_refs=references)
+        except (StoreMissing, SourceNotFound):
+            message, status = "The preserved source is unavailable.", 404
+        except SourceConflict:
+            message, status = "The preserved evidence has a source conflict.", 409
+        except SourceError:
+            message, status = "FRAG could not read the preserved evidence for this question.", 400
+        except Exception:
+            app.logger.exception("Question execution failed")
+            message, status = "FRAG could not complete the question.", 500
+        else:
+            trace.end(outcome=result)
+            return result, 200
+        trace.end(error=message)
+        return {"error": message}, status
+
+    def recorder(emit: Callable[[dict[str, Any]], None]) -> QuestionTrace:
+        return QuestionTrace(emit, clock, question=question, scope=scope, mode=mode, source_id=source_id)
+
+    if trace_mode == "stream":
+        events: SimpleQueue[dict[str, Any] | None] = SimpleQueue()
+        trace = recorder(events.put)
+
+        def produce() -> None:
+            try:
+                execute(trace)
+            finally:
+                events.put(None)
+
+        def stream() -> Iterator[str]:
+            # The producer can wait on the local model while WSGI flushes earlier records.
+            Thread(target=produce, name="frag-question", daemon=True).start()
+            while (event := events.get()) is not None:
+                yield app.json.dumps(event, separators=(",", ":"), sort_keys=False) + "\n"
+                if event["type"] == "terminal":
+                    return
+
+        return Response(stream(), mimetype="application/x-ndjson", headers={
+            "Cache-Control": "no-store", "X-Accel-Buffering": "no", "X-Content-Type-Options": "nosniff",
+        })
+    if trace_mode == "completed":
+        completed: list[dict[str, Any]] = []
+        result, status = execute(recorder(completed.append))
+        response = jsonify({**result, "explorer_trace": {"version": VERSION, "events": completed}})
+        response.status_code = status
+    else:
+        response = jsonify(run(None))
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+def create_app(
+    store: SourceStore, assets: Path, *, planner: Planner = propose_lookup,
+    trace_clock: Callable[[], float] = perf_counter,
+) -> Flask:
     app = Flask(__name__, static_folder=str(assets.resolve()), static_url_path="")
     app.config.update(TRUSTED_HOSTS=["localhost", "127.0.0.1"], MAX_CONTENT_LENGTH=32 * 1024 * 1024)
 
     @app.get("/")
+    @app.get("/traces")
     def index() -> Response:
         return app.send_static_file("index.html")
 
@@ -51,10 +131,25 @@ def create_app(store: SourceStore, assets: Path, *, planner: Planner = propose_l
         data = request.get_json(silent=True)
         if not isinstance(data, dict) or not isinstance(data.get("question"), str):
             raise SourceError("Enter a question about the preserved collection.")
-        response = jsonify(ask_collection(CollectionIndex.build(store), data["question"],
-                                          mode=data.get("mode", "one-pass")))
-        response.headers["Cache-Control"] = "no-store"
-        return response
+        question, mode = data["question"], data.get("mode", "one-pass")
+        trace_mode = _trace_mode(data.get("trace"))
+        if trace_mode and mode not in ("one-pass", "bounded"):
+            raise SourceError("Choose one-pass or bounded collection retrieval.")
+
+        def run(trace: QuestionTrace | None) -> dict[str, Any]:
+            if trace is None:
+                return ask_collection(CollectionIndex.build(store), question, mode=mode)
+            stage = trace.start("load_scope", {"scope": "collection"})
+            index = CollectionIndex.build(store)
+            trace.finish(stage, {
+                "snapshot_id": index.manifest["snapshot_id"], "index_version": index.manifest["index_version"],
+                "source_count": len(index.manifest["sources"]), "fact_count": len(index.facts),
+                "parent_count": len(index.manifest["parents"]), "company_count": len(index.companies),
+            })
+            return ask_collection(index, question, mode=mode, trace=trace)
+
+        return _question_response(app, run, trace_mode, clock=trace_clock, question=question,
+                                  scope="collection", mode=mode)
 
     @app.get("/api/collection/citations/<source_id>/<fact_id>/<fingerprint>")
     @app.get("/api/collection/citations/<source_id>/<fact_id>/<fingerprint>/<citation_id>/<citation_hash>")
@@ -103,9 +198,22 @@ def create_app(store: SourceStore, assets: Path, *, planner: Planner = propose_l
         data = request.get_json(silent=True)
         if not isinstance(data, dict) or not isinstance(data.get("question"), str):
             raise SourceError("Enter a question about the selected filing.")
-        response = jsonify(ask_revenue(store.inspect(source_id), data["question"], planner))
-        response.headers["Cache-Control"] = "no-store"
-        return response
+        question = data["question"]
+        trace_mode = _trace_mode(data.get("trace"))
+
+        def run(trace: QuestionTrace | None) -> dict[str, Any]:
+            if trace is None:
+                return ask_revenue(store.inspect(source_id), question, planner)
+            stage = trace.start("load_scope", {"source_id": source_id})
+            source = store.inspect(source_id)
+            identity_fields = ("source_id", "source_hash", "company", "accession", "form", "filing_date",
+                               "parser_version", "evidence_version", "real_source_acceptance")
+            trace.finish(stage, {**{field: source.get(field) for field in identity_fields},
+                                 "provenance": source["provenance"]["kind"], "fact_count": len(source["facts"])})
+            return ask_revenue(source, question, planner, trace=trace)
+
+        return _question_response(app, run, trace_mode, clock=trace_clock, question=question,
+                                  scope="filing", mode="filing", source_id=source_id)
 
     @app.get("/api/sources/<source_id>/lookup/citations/<int:year>/<citation_id>")
     def lookup_excerpt(source_id: str, year: int, citation_id: str) -> Response:
