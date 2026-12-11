@@ -1,4 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { TraceExplorer } from './TraceExplorer';
+import { traceHref, useTraceRuns, type TraceRun, type TraceRuns } from './traceRuns';
+import { useEffect, useState, type FormEvent, type MouseEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 
@@ -270,26 +272,43 @@ function LookupCitations({ citations }: { citations: CitationLink[] }) {
   );
 }
 
-function RevenueChat({ source }: { source: Source }) {
-  const [question, setQuestion] = useState('');
-  const [result, setResult] = useState<RevenueAnswer>();
-  const [error, setError] = useState('');
+type InspectorTrace = {
+  trace: TraceRuns;
+  restore?: TraceRun;
+  openTrace: (id: string) => void;
+};
+
+function ViewTrace({ id, openTrace }: { id?: string; openTrace: (id: string) => void }) {
+  return id ? <p className="view-trace"><a href={traceHref(id)}
+    onClick={event => followLink(event, () => openTrace(id))}>View trace</a></p> : null;
+}
+
+function followLink(event: MouseEvent<HTMLAnchorElement>, navigate: () => void) {
+  if (event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+  event.preventDefault();
+  navigate();
+}
+
+function RevenueChat({ source, trace, restore, openTrace }: { source: Source } & InspectorTrace) {
+  const [question, setQuestion] = useState(restore?.question ?? '');
+  const [result, setResult] = useState(restore?.outcome as RevenueAnswer | undefined);
+  const [error, setError] = useState(restore?.error ?? '');
+  const [traceId, setTraceId] = useState(restore?.id);
   const [pending, setPending] = useState(false);
   const year = (source.facts.find(fact => !fact.comparative) ?? source.facts[0])?.reporting_period.fiscal_year ?? 2023;
-  const sourcePath = `/api/sources/${encodeURIComponent(source.source_id)}`;
-  const path = `${sourcePath}/lookup`;
-
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPending(true);
     setResult(undefined);
     setError('');
+    setTraceId(undefined);
     try {
-      setResult(await api<RevenueAnswer>(path, {
-        method: 'POST',
-        headers: { 'X-Frag-Ask': '1', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question }),
-      }));
+      const outcome = await trace.complete<RevenueAnswer>({
+        scope: 'filing', mode: 'filing', source_id: source.source_id, question,
+      });
+      setResult(outcome.answer);
+      setError(outcome.error);
+      setTraceId(outcome.id);
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : 'Revenue question failed.');
     } finally {
@@ -306,6 +325,7 @@ function RevenueChat({ source }: { source: Source }) {
           Question about annual revenue or growth
           <input value={question} onChange={event => {
             setQuestion(event.target.value);
+            setTraceId(undefined);
             setResult(undefined);
             setError('');
           }} placeholder={`What was revenue in FY${year}?`} autoComplete="off"
@@ -316,28 +336,39 @@ function RevenueChat({ source }: { source: Source }) {
       <div className="lookup-result" aria-live="polite">
         {pending && <p>Checking the selected filing…</p>}
         {error && <p className="error">{error}</p>}
-        {result?.status === 'answered' && (
-          <>
-            <p><strong>FY{result.fiscal_year} reported consolidated revenue</strong></p>
-            <p className="growth-value">{revenueAmount(result.fact)}</p>
-          </>
-        )}
-        {result && 'operation' in result && <GrowthAnswer result={result} path={`${sourcePath}/growth`} />}
-        {result && 'message' in result && <p>{result.message}</p>}
-        {result && 'fiscal_year_inference' in result && result.fiscal_year_inference && (
-          <p>{result.fiscal_year_inference}</p>
-        )}
-        {result && 'revenue_reconciliation' in result && result.revenue_reconciliation && (
-          <p>{result.revenue_reconciliation}</p>
-        )}
-        {(result?.status === 'answered' || result?.status === 'evidence_unavailable') && (
-          <LookupCitations citations={result.citations.map(citation => ({
-            title: citation.title,
-            href: `${path}/citations/${result.fiscal_year}/${encodeURIComponent(citation.id)}`,
-          }))} />
-        )}
+        {result && <FilingOutcome result={result} sourceId={source.source_id} />}
+        <ViewTrace id={traceId} openTrace={openTrace} />
       </div>
     </section>
+  );
+}
+
+function FilingOutcome({ result, sourceId }: { result: RevenueAnswer; sourceId: string }) {
+  const sourcePath = `/api/sources/${encodeURIComponent(sourceId)}`;
+  const path = `${sourcePath}/lookup`;
+  return (
+    <>
+      {result?.status === 'answered' && (
+        <>
+          <p><strong>FY{result.fiscal_year} reported consolidated revenue</strong></p>
+          <p className="growth-value">{revenueAmount(result.fact)}</p>
+        </>
+      )}
+      {result && 'operation' in result && <GrowthAnswer result={result} path={`${sourcePath}/growth`} />}
+      {result && 'message' in result && <p>{result.message}</p>}
+      {result && 'fiscal_year_inference' in result && result.fiscal_year_inference && (
+        <p>{result.fiscal_year_inference}</p>
+      )}
+      {result && 'revenue_reconciliation' in result && result.revenue_reconciliation && (
+        <p>{result.revenue_reconciliation}</p>
+      )}
+      {(result?.status === 'answered' || result?.status === 'evidence_unavailable') && (
+        <LookupCitations citations={result.citations.map(citation => ({
+          title: citation.title,
+          href: `${path}/citations/${result.fiscal_year}/${encodeURIComponent(citation.id)}`,
+        }))} />
+      )}
+    </>
   );
 }
 
@@ -353,25 +384,26 @@ type CollectionResult =
       comparisons?: { source_id: string; scope_caveats: string[] }[];
       issues?: { detail: string; requirements?: string[] }[]; citations?: CitationLink[] };
 
-function CollectionLookup() {
-  const [result, setResult] = useState<CollectionResult>();
-  const [error, setError] = useState('');
+function CollectionLookup({ trace, restore, openTrace }: InspectorTrace) {
+  const [result, setResult] = useState(restore?.outcome as CollectionResult | undefined);
+  const [error, setError] = useState(restore?.error ?? '');
+  const [traceId, setTraceId] = useState(restore?.id);
   const [pending, setPending] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
-    const question = fields.get('question');
-    const mode = fields.get('mode');
+    const question = String(fields.get('question'));
+    const mode = fields.get('mode') === 'bounded' ? 'bounded' : 'one-pass';
     setPending(true);
     setResult(undefined);
     setError('');
+    setTraceId(undefined);
     try {
-      setResult(await api<CollectionResult>('/api/collection/lookup', {
-        method: 'POST',
-        headers: { 'X-Frag-Ask': '1', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question, mode }),
-      }));
+      const outcome = await trace.complete<CollectionResult>({ question, mode, scope: 'collection' });
+      setResult(outcome.answer);
+      setError(outcome.error);
+      setTraceId(outcome.id);
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : 'Collection search failed.');
     } finally {
@@ -382,15 +414,15 @@ function CollectionLookup() {
   return (
     <section className="panel collection" aria-labelledby="collection-title">
       <h2 id="collection-title">Ask the collection</h2>
-      <form onSubmit={submit} onChange={() => { setResult(undefined); setError(''); }}>
+      <form onSubmit={submit} onChange={() => { setResult(undefined); setError(''); setTraceId(undefined); }}>
         <label>
           Question about annual company revenue or growth
-          <input name="question" placeholder="What was Microsoft's revenue in FY2023?"
+          <input name="question" defaultValue={restore?.question} placeholder="What was Microsoft's revenue in FY2023?"
             autoComplete="off" required maxLength={300} disabled={pending} />
         </label>
         <label>
           Retrieval mode
-          <select name="mode" disabled={pending}>
+          <select name="mode" defaultValue={restore?.mode ?? 'one-pass'} disabled={pending}>
             <option value="one-pass">One pass</option>
             <option value="bounded">Bounded recovery</option>
           </select>
@@ -400,59 +432,68 @@ function CollectionLookup() {
       <div className="lookup-result" aria-live="polite">
         {pending && <p>Searching preserved filings…</p>}
         {error && <p className="error">{error}</p>}
-        {result?.status === 'answered' && (
-          <>
-            <p><strong>{result.request.company} FY{result.request.fiscal_year} reported consolidated revenue</strong></p>
-            <p className="growth-value">{revenueAmount(result.fact)}</p>
-            <LookupCitations citations={result.citations} />
-            {!!result.unresolved_requirements?.length && (
-              <p>Unavailable disclosures · {result.unresolved_requirements.join(', ')}.</p>
-            )}
-          </>
-        )}
-        {(result?.status === 'calculated' || result?.status === 'undefined_zero_baseline') && (
-          <>
-            <p><strong>{result.request.company} reported consolidated revenue growth</strong></p>
-            <GrowthAnswer result={result} />
-          </>
-        )}
-        {result && 'message' in result && <p>{result.message}</p>}
-        {result?.status === 'evidence_unavailable' && (
-          <>
-            {result.budget_limit && <p>Recovery reached its {result.budget_limit === 'calls' ? 'call' : 'time'} limit.</p>}
-            {result.issues?.map((issue, index) => (
-              <p key={index}>{issue.detail}{issue.requirements?.length
-                ? ` Missing evidence · ${issue.requirements.join(', ')}.` : ''}</p>
-            ))}
-            {!!result.observations?.length && (
-              <ul>{result.observations.map(({ fact, citation }) => (
-                <li key={fact.fact_id}>
-                  {revenueAmount(fact)} · {fact.basis}{' '}
-                  <a href={citation.href} target="_blank" rel="noopener noreferrer">{citation.title}</a>
-                </li>
-              ))}</ul>
-            )}
-            {result.comparisons?.flatMap(comparison => comparison.scope_caveats.map(caveat => (
-              <p key={`${comparison.source_id}:${caveat}`}>{caveat}</p>
-            )))}
-            {result.citations?.map(citation => (
-              <a key={citation.href} href={citation.href} target="_blank" rel="noopener noreferrer">{citation.title}</a>
-            ))}
-          </>
-        )}
-        {result?.status === 'conflicting_evidence' && (
-          <ul>{result.alternatives.map(({ fact, citation }) => (
-            <li key={fact.fact_id}>{revenueAmount(fact)} ·{' '}
-              <a href={citation.href} target="_blank" rel="noopener noreferrer">{citation.title}</a>
-            </li>
-          ))}</ul>
-        )}
+        {result && <CollectionOutcome result={result} />}
+        <ViewTrace id={traceId} openTrace={openTrace} />
       </div>
     </section>
   );
 }
 
-function SourceDetail({ source }: { source: Source }) {
+function CollectionOutcome({ result }: { result: CollectionResult }) {
+  return (
+    <>
+      {result?.status === 'answered' && (
+        <>
+          <p><strong>{result.request.company} FY{result.request.fiscal_year} reported consolidated revenue</strong></p>
+          <p className="growth-value">{revenueAmount(result.fact)}</p>
+          <LookupCitations citations={result.citations} />
+          {!!result.unresolved_requirements?.length && (
+            <p>Unavailable disclosures · {result.unresolved_requirements.join(', ')}.</p>
+          )}
+        </>
+      )}
+      {(result?.status === 'calculated' || result?.status === 'undefined_zero_baseline') && (
+        <>
+          <p><strong>{result.request.company} reported consolidated revenue growth</strong></p>
+          <GrowthAnswer result={result} />
+        </>
+      )}
+      {result && 'message' in result && <p>{result.message}</p>}
+      {result?.status === 'evidence_unavailable' && (
+        <>
+          {result.budget_limit && <p>Recovery reached its {result.budget_limit === 'calls' ? 'call' : 'time'} limit.</p>}
+          {result.issues?.map((issue, index) => (
+            <p key={index}>{issue.detail}{issue.requirements?.length
+              ? ` Missing evidence · ${issue.requirements.join(', ')}.` : ''}</p>
+          ))}
+          {!!result.observations?.length && (
+            <ul>{result.observations.map(({ fact, citation }) => (
+              <li key={fact.fact_id}>
+                {revenueAmount(fact)} · {fact.basis}{' '}
+                <a href={citation.href} target="_blank" rel="noopener noreferrer">{citation.title}</a>
+              </li>
+            ))}</ul>
+          )}
+          {result.comparisons?.flatMap(comparison => comparison.scope_caveats.map(caveat => (
+            <p key={`${comparison.source_id}:${caveat}`}>{caveat}</p>
+          )))}
+          {result.citations?.map(citation => (
+            <a key={citation.href} href={citation.href} target="_blank" rel="noopener noreferrer">{citation.title}</a>
+          ))}
+        </>
+      )}
+      {result?.status === 'conflicting_evidence' && (
+        <ul>{result.alternatives.map(({ fact, citation }) => (
+          <li key={fact.fact_id}>{revenueAmount(fact)} ·{' '}
+            <a href={citation.href} target="_blank" rel="noopener noreferrer">{citation.title}</a>
+          </li>
+        ))}</ul>
+      )}
+    </>
+  );
+}
+
+function SourceDetail({ source, trace, restore, openTrace }: { source: Source } & InspectorTrace) {
   const diagnostics = source.diagnostics ?? [];
   const comparisonIds = source.comparison?.fact_ids;
   const comparisonYears = source.facts
@@ -508,7 +549,7 @@ function SourceDetail({ source }: { source: Source }) {
         </section>
       )}
       <GrowthCalculator key={source.source_id} source={source} />
-      <RevenueChat key={`lookup-${source.source_id}`} source={source} />
+      <RevenueChat key={restore?.id ?? source.source_id} source={source} trace={trace} restore={restore} openTrace={openTrace} />
     </section>
   );
 }
@@ -585,6 +626,11 @@ function RevenueDetail({ fact }: { fact: RevenueFact }) {
 }
 
 function App() {
+  const trace = useTraceRuns();
+  const [route, setRoute] = useState(() => new URL(window.location.href));
+  const [lastExplorerHref, setLastExplorerHref] = useState(() =>
+    location.pathname === '/traces' ? location.pathname + location.search : '/traces');
+  const [restoreId, setRestoreId] = useState<string | undefined>(() => history.state?.traceOrigin);
   const [sources, setSources] = useState<Source[]>([]);
   const [selectedId, setSelectedId] = useState(() => new URLSearchParams(window.location.search).get('source'));
   const [filings, setFilings] = useState<FilingMatch[] | null>(null);
@@ -604,12 +650,61 @@ function App() {
   const hasCachedFiling = sources.some(source =>
     source.provenance.kind === 'sec_download' && source.accession === '0000950170-23-035122',
   );
+  const explorer = route.pathname === '/traces';
+  const runId = route.searchParams.get('run');
+  const run = trace.runs.find(item => item.id === runId);
+  const restoration = trace.runs.find(item => item.id === restoreId && item.origin === 'inspector');
+  const inspectorOrigin = explorer && run?.origin === 'inspector' ? run : undefined;
+  const inspectorSource = inspectorOrigin?.scope === 'filing' ? inspectorOrigin.source_id : selectedId;
+  const inspectorHref = inspectorSource ? `/?source=${encodeURIComponent(inspectorSource)}` : '/';
+  const liveRun = trace.runs.find(item => item.origin === 'explorer' && item.status === 'running');
+  const explorerHref = liveRun ? traceHref(liveRun.id) : lastExplorerHref;
+
+  useEffect(() => {
+    document.title = explorer ? 'FRAG · Trace Explorer' : 'FRAG · Source inspector';
+  }, [explorer]);
+
+  function navigate(href: string, replace = false, from?: string) {
+    if (replace) history.replaceState({ traceOrigin: from }, '', href);
+    else if (href !== location.pathname + location.search || from !== history.state?.traceOrigin) {
+      history.pushState({ traceOrigin: from }, '', href);
+    }
+    const next = new URL(window.location.href);
+    setRoute(next);
+    setRestoreId(from);
+    if (next.pathname === '/') setSelectedId(next.searchParams.get('source'));
+    else setLastExplorerHref(next.pathname + next.search);
+  }
+
+  function openTrace(id: string) {
+    history.replaceState({ traceOrigin: id }, '', location.href);
+    navigate(traceHref(id));
+  }
+
+  function openLiveTrace(id: string) {
+    if (location.pathname !== '/traces') setLastExplorerHref(traceHref(id));
+    else if (!new URLSearchParams(location.search).has('run')) navigate(traceHref(id), true);
+  }
+
+  useEffect(() => {
+    function restoreRoute() {
+      const next = new URL(window.location.href);
+      setRoute(next);
+      setRestoreId(history.state?.traceOrigin);
+      if (next.pathname === '/') setSelectedId(next.searchParams.get('source'));
+      else setLastExplorerHref(next.pathname + next.search);
+    }
+    window.addEventListener('popstate', restoreRoute);
+    return () => window.removeEventListener('popstate', restoreRoute);
+  }, []);
 
   function selectSource(source: Source) {
     setSelectedId(source.source_id);
     const url = new URL(window.location.href);
     url.searchParams.set('source', source.source_id);
     window.history.replaceState(null, '', url);
+    setRestoreId(undefined);
+    setRoute(url);
   }
 
   function openSource(source: Source) {
@@ -693,8 +788,27 @@ function App() {
 
   return (
     <main>
-      <header className="masthead"><span>FRAG</span><h1>Source inspector</h1></header>
-      <CollectionLookup />
+      <header className="masthead">
+        <span>FRAG</span>
+        <nav aria-label="Workspace">
+          <a href={inspectorHref} aria-current={!explorer ? 'page' : undefined}
+            onClick={event => followLink(event, () => navigate(inspectorHref, false, inspectorOrigin?.id))}>Source inspector</a>
+          <a href={explorerHref} aria-current={explorer ? 'page' : undefined}
+            onClick={event => followLink(event, () => navigate(explorerHref))}>Trace Explorer</a>
+        </nav>
+        <h1>{explorer ? 'Trace Explorer' : 'Source inspector'}</h1>
+      </header>
+      <TraceExplorer visible={explorer} trace={trace} runId={runId}
+        selectedId={selectedId ?? (run?.scope === 'filing' ? run.source_id : null)} navigate={navigate}
+        openLiveTrace={openLiveTrace}
+        sources={sources.filter(source => source.provenance.kind !== 'synthetic')
+          .map(source => ({ id: source.source_id, title: savedSourceTitle(source) }))}
+        inspectorHref={inspectorHref} renderAnswer={item => item.scope === 'filing'
+          ? <FilingOutcome result={item.outcome as RevenueAnswer} sourceId={item.source_id} />
+          : <CollectionOutcome result={item.outcome as CollectionResult} />} />
+      <div hidden={explorer}>
+      <CollectionLookup key={restoration?.scope === 'collection' ? restoration.id : 'collection'} trace={trace}
+        restore={restoration?.scope === 'collection' ? restoration : undefined} openTrace={openTrace} />
       <div className="workspace">
         <aside>
           <section className="panel download" aria-labelledby="download-title">
@@ -800,9 +914,11 @@ function App() {
             </ul>}
           </section>
         </aside>
-        {selected ? <SourceDetail source={selected} /> : (
+        {selected ? <SourceDetail source={selected} trace={trace} openTrace={openTrace}
+          restore={restoration?.scope === 'filing' && restoration.source_id === selectedId ? restoration : undefined} /> : (
           <section className="panel detail empty"><h2>Inspect a source</h2><p>Download a filing, upload HTML, or select a saved source.</p></section>
         )}
+      </div>
       </div>
     </main>
   );

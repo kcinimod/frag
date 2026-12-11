@@ -1,5 +1,14 @@
 # Project status
 
+## Trace Explorer (#171–#174)
+
+The FRAG masthead opens Trace Explorer for live filing and collection questions.
+The timing waterfall uses measured server spans and shows the planner request,
+ranked collection evidence, or bounded recovery attempts as applicable. Each
+Source inspector question links to the trace from its original request. The
+browser retains up to ten traces per tab and keeps received stages available
+after an interruption. [Local browser replay](../README.md#frag)
+
 ## Annual revenue breakdown rounding (#164)
 
 The model-led filing lookup can verify a complete breakdown within its

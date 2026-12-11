@@ -59,6 +59,64 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .lookup-citations ul { margin: .35rem 0 0; padding-inline-start: 1.25rem; }
 .lookup-citations li + li { margin-top: .25rem; }
 .empty p { margin-top: .45rem; }
+.masthead nav { float: right; display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
+.masthead nav a { color: #245951; text-underline-offset: .25em; font-size: .9rem; }
+.masthead nav a[aria-current=page] { font-weight: 750; text-decoration-thickness: .15em; }
+.trace-explorer:not([hidden]) { display: grid; gap: 1rem; }
+.trace-ask-form { grid-template-columns: minmax(8rem, 1fr) minmax(9rem, 1.4fr) minmax(12rem, 2fr) auto; align-items: end; }
+.trace-ask-form + p, .trace-run-meta, .view-trace { margin-top: .5rem; }
+.trace-run h2, .trace-history a, .trace-value { overflow-wrap: anywhere; }
+.trace-status { font-size: .875rem; font-weight: 700; text-align: right; }
+.trace-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 1.25rem; margin-top: 1.25rem; }
+.trace-waterfall { display: grid; gap: .35rem; align-content: start; }
+.trace-axis {
+  display: flex; justify-content: space-between; margin-left: 1.85rem; padding: 0 .7rem;
+  color: #48615e; font-size: .75rem; font-variant-numeric: tabular-nums;
+}
+.trace-row { display: grid; grid-template-columns: 1.6rem minmax(0, 1fr); align-items: start; gap: .25rem; }
+.trace-expand { grid-column: 1; grid-row: 1; padding: .15rem 0; min-height: 2.1rem; }
+.trace-stage {
+  grid-column: 2; grid-row: 1; text-align: left; min-width: 0;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; gap: .25rem .5rem;
+}
+.trace-stage[aria-pressed=true], .trace-evidence button[aria-pressed=true] { background: #e0f2ee; border-color: #135b53; }
+.trace-stage-name { padding-left: calc(var(--depth) * .8rem); overflow-wrap: anywhere; }
+.trace-stage-name small { color: #135b53; display: block; }
+.trace-stage-status { color: #48615e; font-size: .75rem; }
+.trace-duration { font-size: .75rem; font-variant-numeric: tabular-nums; }
+.trace-track {
+  position: relative; display: block; grid-column: 1 / -1; height: .45rem; border-radius: .2rem; overflow: hidden;
+  background: repeating-linear-gradient(90deg, #e5efec 0, #e5efec calc(25% - 1px), #b9cbc7 calc(25% - 1px), #b9cbc7 25%);
+}
+.trace-bar { position: absolute; top: 0; height: 100%; min-width: 1px; background: #22756a; }
+.trace-stage-running .trace-bar { background: repeating-linear-gradient(120deg, #2e7169 0 5px, #7caf9f 5px 9px); }
+.trace-stage-failed .trace-bar { background: #a83a31; }
+.trace-inspector { min-width: 0; border: 1px solid #b9cbc7; border-radius: .55rem; padding: .85rem; align-self: start; }
+.trace-step-buttons { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .5rem; }
+.trace-payload, .trace-evidence { border-top: 1px solid #d3dfdb; margin-top: .75rem; padding-top: .65rem; }
+.trace-fields { margin: .45rem 0; grid-template-columns: minmax(4rem, 1fr) minmax(0, 1.7fr); gap: .3rem .6rem; font-size: .875rem; }
+.trace-fields dt { overflow-wrap: anywhere; }
+.trace-fields .trace-fields { display: block; }
+.trace-fields .trace-fields dt { font-weight: 600; }
+.trace-fields .trace-fields dd + dt { margin-top: .25rem; }
+.trace-items, .trace-evidence ul, .trace-history ul { margin: .4rem 0 0; padding-left: 1.15rem; }
+.trace-items > li + li { border-top: 1px solid #d3dfdb; }
+.trace-evidence button { text-align: left; max-width: 100%; overflow-wrap: anywhere; margin-top: .25rem; }
+.trace-payload pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.trace-value { white-space: pre-wrap; }
+.trace-answer h2 { margin-bottom: .5rem; }
+.trace-history li + li { margin-top: .5rem; }
+.trace-history li span { display: block; font-size: .8rem; }
+.trace-history a[aria-current=page] { font-weight: 750; }
 @media (max-width: 45rem) {
-  .workspace, .collection form { grid-template-columns: minmax(0, 1fr); }
+  .workspace, .collection form, .trace-grid { grid-template-columns: minmax(0, 1fr); }
+  .trace-ask-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .trace-ask-form label:has(input), .trace-ask-form button { grid-column: 1 / -1; }
+}
+@media (max-width: 28rem) {
+  .masthead nav { float: none; margin-bottom: .5rem; }
+  .trace-ask-form { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trace-explorer *, .trace-explorer *::after { animation: none; transition: none; }
 }
