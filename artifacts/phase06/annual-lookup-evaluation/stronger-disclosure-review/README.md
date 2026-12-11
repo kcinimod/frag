@@ -48,6 +48,12 @@ reason limit. The Align Technology explanation earned credit because its
 cited text supported the stated policy and decision despite the clipped
 ending. See the retained reason, judgment, and score for each reply.
 
+The evidence judgments were recorded from the review packet before the
+scorer displayed per-arm decisions. The packet omits model names and
+server metadata. Its review IDs are deterministic, and reply formatting
+can also reveal an arm to a reviewer who has access to the code or ledger.
+The archive has no independent timestamp for locking the judgments.
+
 ## Capture and replay
 
 The [fixed-context capture](fixed-context-capture.zip) contains the exact
@@ -56,15 +62,16 @@ template preflight, request and startup timings, server logs, blinded
 review input, and scored records. Its SHA-256 is
 `5207d99e34a2e35e9aa8dee9257b12403654877d71f5ddb4564d2f475d372b49`.
 
-The following commands ran from the #169 worktree in Windows PowerShell.
-They use the existing #168 Python environment with the locked
-`disclosure-review` extra. The replay reopens the original filing excerpts,
+Run these verified commands from the repository root in Windows PowerShell.
+The replay reopens the original filing excerpts,
 checks all ten saved requests and replies against the fixed inputs, and
 reproduces the scored case records and gate decision byte for byte with
 sockets blocked.
 
 ```powershell
-$python = (Resolve-Path '../issue-168/.venv/Scripts/python.exe').Path
+uv sync --locked --extra disclosure-review
+if ($LASTEXITCODE -ne 0) { throw 'Locked dependency setup failed.' }
+$python = (Resolve-Path '.venv/Scripts/python.exe').Path
 $env:PYTHONPATH = 'src'
 $record = 'artifacts/phase06/annual-lookup-evaluation/stronger-disclosure-review'
 New-Item -ItemType Directory -Path build -Force | Out-Null
@@ -85,8 +92,17 @@ layout used for this run, that checkout is two levels up. Each preflight
 server exits before the next server starts. The capture runner writes an
 unscored blind review file for the fresh replies.
 
+The baseline command used the retained b6500 binary and baseline weight
+path with `--offline --host 127.0.0.1 --port 18210 --alias frag-layout-guidance`,
+`--ctx-size 8192 --threads 4 --threads-batch 4 --parallel 1 --n-gpu-layers 99
+--device Vulkan1`. Fresh captures record both command lines.
+
 ```powershell
-$runtimeRoot = (Resolve-Path '../..').Path
+$runtimeRoot = if (Test-Path 'build/llama-b6500-vulkan/llama-server.exe') {
+    (Resolve-Path '.').Path
+} else {
+    (Resolve-Path '../..').Path
+}
 $frozen = Join-Path build ('issue169-requests-' + [guid]::NewGuid() + '.json')
 $fresh = Join-Path build ('issue169-fixed-live-' + [guid]::NewGuid())
 & $python -B scripts/compare_disclosure_challenger.py prepare $frozen

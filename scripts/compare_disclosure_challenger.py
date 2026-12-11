@@ -3,11 +3,9 @@
 import argparse
 import gzip
 from hashlib import sha256
-from html.parser import HTMLParser
 from io import BytesIO
 import json
 from pathlib import Path
-import re
 import sys
 from zipfile import ZipFile
 
@@ -17,6 +15,7 @@ from compare_bounded_disclosure_review import (
     require, runtime_hashes, save,
 )
 from frag.bounded_disclosure_review import _reply_format
+from frag.citations import citation_lines
 
 CAPTURE_SHA = "78eca2815f602ebe030b2bfd0f8265a111c1c0bd9ac03466266e1a91b0b65675"
 CUSTODY_SHA = "dd61aa528076f9aa6d8d2abb2bd7c2a23a87cad8957be7eada9d19388ec9f796"
@@ -59,24 +58,11 @@ EXPECTED = {
 TARGETS = {"AVT-2025", "CDW-2024"}
 
 
-class Excerpt(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.parts: list[str] = []
-
-    def handle_data(self, data: str) -> None:
-        self.parts.append(data)
-
-
-def original_text(lines: list[str], locator: str) -> str:
-    line, column = map(int, locator.split(":"))
-    markup = lines[line - 1][column - 1:]
-    tag = re.match(r"<([\w:]+)", markup)
-    require(tag is not None, f"Expected an original element at {locator}.")
-    end = markup.index(f"</{tag[1]}>")
-    excerpt = Excerpt()
-    excerpt.feed(markup[:end])
-    return "".join(excerpt.parts)
+def original_text(lines: list[str], digest: str, key: str, opened: dict) -> str:
+    line, column = map(int, key.split(":"))
+    locator = opened.get(key, {"line": line, "character": column})
+    citation = {"title": "Fixed-context disclosure", "locator": locator, "original_element": "start" not in locator}
+    return citation_lines(lines, digest, citation).split("\n", 3)[3]
 
 
 def normalized(text: str) -> str:
@@ -109,13 +95,19 @@ def fixed_requests() -> dict:
             if case_id == "AVT-2025":
                 evidence["opened"] = {"71:2414": {"text": "16. Segment information"}}
             source, filing = originals[case_id]
-            lines = filing.decode("utf-8").splitlines()
+            digest = source["file_sha256"]["original.htm"]
+            lines = filing.decode("utf-8-sig").split("\n")
             excerpts = evidence["nomination"] | evidence["opened"]
+            opened = {
+                key: locator
+                for review in record["case"]["notes_interpretation"]["bounded_reviews"]
+                for step in review["steps"] for key, locator in step.get("returned", {}).items()
+            }
             for locator, excerpt in excerpts.items():
-                require(normalized(original_text(lines, locator)) == normalized(excerpt["text"]),
+                require(normalized(original_text(lines, digest, locator, opened)) == normalized(excerpt["text"]),
                         f"{case_id} original excerpt differs at {locator}.")
             requests[case_id] = {
-                "accession": source["accession"], "original_sha256": source["file_sha256"]["original.htm"],
+                "accession": source["accession"], "original_sha256": digest,
                 "request": {
                     "model": ALIAS, "temperature": 0, "seed": 42, "cache_prompt": False, "max_tokens": 360,
                     "response_format": _reply_format({}, list(excerpts), True),
@@ -179,11 +171,15 @@ def blinded(capture: Path, inputs: dict) -> dict:
         for arm in ("baseline", "challenger"):
             call = read_json(capture / arm / f"{case_id}.json")
             reply = call["reply"]
-            key = sha256(f"#169 blind review {case_id} {arm}".encode()).hexdigest()[:12]
+            key = review_id(case_id, arm)
             rows[key] = {"case": case_id, "reply": {
                 field: reply[field] for field in ("content", "finish_reason", "error") if field in reply
             }}
     return rows
+
+
+def review_id(case_id: str, arm: str) -> str:
+    return sha256(f"#169 blind review {case_id} {arm}".encode()).hexdigest()[:12]
 
 
 def contract(case: dict, reply: dict) -> tuple[dict, str]:
@@ -205,7 +201,7 @@ def contract(case: dict, reply: dict) -> tuple[dict, str]:
     locators = evidence["nomination"].keys() | evidence["opened"].keys()
     reason, sources = claim["reason"], claim["sources"]
     if (claim["status"] not in ("supported", "inapplicable", "unresolved", "conflicting")
-            or not isinstance(reason, str) or not reason.strip() or len(reason) > 240
+            or not isinstance(reason, str) or not 0 < len(reason.strip()) <= 240
             or not isinstance(sources, list)
             or any(not isinstance(source, str) or source not in locators for source in sources)):
         return {}, "Decision has an invalid status, reason, or source."
@@ -225,7 +221,7 @@ def score_fixed(capture: Path, judgments: Path, output: Path) -> None:
         rows[case_id] = {}
         case = inputs["cases"][case_id]
         for arm in ("baseline", "challenger"):
-            key = sha256(f"#169 blind review {case_id} {arm}".encode()).hexdigest()[:12]
+            key = review_id(case_id, arm)
             directory = capture / arm
             record = read_json(directory / f"{case_id}.json")
             calls = ModelCalls(ALIAS, None, [record])

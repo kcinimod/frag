@@ -79,7 +79,7 @@ class BaselineRequestFailed(ValueError):
 @contextmanager
 def local_server(
     directory: Path, settings: dict, alias: str, *, runtime_root: Path = ROOT,
-    template_args: tuple[str, ...] = (),
+    template_args: tuple[str, ...] | None = None,
 ):
     from extraction_pilot_model import local_sockets
     from revenue_selection_model import LocalSelector
@@ -91,9 +91,9 @@ def local_server(
         str(runtime), "--offline", "--host", "127.0.0.1", "--port", str(port), "--alias", alias,
         "--model", str(weights), "--ctx-size", str(settings["context_tokens"]), "--threads", "4",
         "--threads-batch", "4", "--parallel", "1", "--n-gpu-layers", str(settings["gpu_layers"]),
-        "--device", settings["device"], *template_args,
+        "--device", settings["device"], *(template_args or ()),
     ]
-    if template_args:
+    if template_args is not None:
         save(directory / "server-command.json", {"command": command})
     sys.addaudithook(local_sockets)
     started = perf_counter()
