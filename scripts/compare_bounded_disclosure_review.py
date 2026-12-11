@@ -7,17 +7,19 @@ from hashlib import sha256
 import json
 from pathlib import Path
 from statistics import median, quantiles
+import subprocess
 import sys
 from time import perf_counter
 from zipfile import ZipFile
 
 from compare_annual_gap_recovery import PLANNER_ALIAS, candidate_lookup
-from compare_fiscal_period_cohort import FREEZE_REVISION, PHASE, score
+from compare_fiscal_period_cohort import FREEZE_REVISION, PHASE, ROOT, score
 
 sys.path.insert(0, str(PHASE))
 
 from annual_lookup_measurement import ALIAS, PUBLIC, frozen_config, require
 from compare_targeted_notes import content
+from frag import annual_note_claims, bounded_disclosure_review
 from frag.annual_note_claims import NoteDiscoveryCache
 from live_revenue_lookup import SETTINGS_PATH, SETTINGS_SHA, reopen_citation
 from revenue_extraction_fresh_replay import block_sockets
@@ -144,6 +146,17 @@ def report(output, timing_source):
 
 
 def evaluate(output, replay, runtime_root, revision):
+    revision = subprocess.check_output(
+        ["git", "rev-parse", "--verify", f"{revision}^{{commit}}"], cwd=ROOT, text=True,
+    ).strip()
+    subprocess.run(["git", "merge-base", "--is-ancestor", BASELINE, revision], cwd=ROOT, check=True)
+    subprocess.run(
+        ["git", "diff", "--exit-code", revision, "--", "src", "scripts", "pyproject.toml", "uv.lock"],
+        cwd=ROOT, check=True,
+    )
+    for module in (annual_note_claims, bounded_disclosure_review, sys.modules["lookup_model_periods"]):
+        require(Path(module.__file__).resolve().is_relative_to(ROOT),
+                f"{module.__name__} was imported outside the pinned worktree.")
     _, hashes = frozen_config(FREEZE_REVISION)
     check_hash(SETTINGS_PATH, SETTINGS_SHA)
     settings = read_record(SETTINGS_PATH)["settings"]

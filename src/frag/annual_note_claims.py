@@ -1410,6 +1410,7 @@ def _review_observation(fact: Record) -> Record:
 
 def _review_batch(
     inventory: "FilingInventory", calls: ClaimCalls, stage: str, fact: Record, sources: dict[str, NoteSource],
+    review: "BoundedDisclosureReview | None" = None,
 ) -> tuple[list[Record], list[str]]:
     evidence = {
         "observation": _review_observation(fact),
@@ -1450,11 +1451,16 @@ def _review_batch(
                 status, reason = "unresolved", str(exc)
         elif total is not None or header is not None:
             status, reason = "unresolved", "The disclosure claim returned unexpected table references."
+        cited = {key: sources[key] for key in claim["sources"]}
+        if (review and status == "unresolved" and claim["topic"] != "revenue_breakdown"
+                and total is None and header is None and not all(source.from_statement for source in cited.values())):
+            status, reason, context = review.assess(NoteCandidate(claim["topic"], cited), reason)
+            cited.update(context)
         if status in ("conflicting", "unresolved"):
             gaps.append(reason)
         decisions.append(claim | {
             "status": status, "reason": reason, "observation": evidence["observation"],
-            "locators": [sources[key].locator for key in claim["sources"]],
+            "sources": list(cited), "locators": [source.locator for source in cited.values()],
         })
     if sources.keys() - {key for decision in decisions for key in decision["sources"]}:
         gaps.append("The model left nominated original disclosures without an applicability decision.")
@@ -1529,7 +1535,7 @@ def interpret_notes(
 ) -> tuple[Record, Record]:
     """Discover and evaluate original notes, then apply the verified-fact gate."""
     facts = evidence["facts"]
-    if (allow_rounded_breakdown or bounded_disclosure_review) and discovery_cache is None:
+    if allow_rounded_breakdown and discovery_cache is None:
         discovery_cache = NoteDiscoveryCache()
     calls = ClaimCalls(model)
     statement = facts[0]["locators"]["value"]["table"]
@@ -1565,15 +1571,13 @@ def interpret_notes(
             continue
         corroboration: list[Record] = []
         rounded = None
-        if discovery is not None:
-            review = None
-            if bounded_disclosure_review and set(fact["unresolved_requirements"]) <= {"applicable_notes"}:
-                from frag.bounded_disclosure_review import BoundedDisclosureReview
+        review = None
+        if bounded_disclosure_review and set(fact["unresolved_requirements"]) <= {"applicable_notes"}:
+            from frag.bounded_disclosure_review import BoundedDisclosureReview
 
-                review = BoundedDisclosureReview(inventory, calls, _review_observation(fact))
+            review = BoundedDisclosureReview(inventory, calls, _review_observation(fact))
+        if discovery is not None:
             decisions, gaps, reconciled = _targeted_review(inventory, calls, fact, discovery, review)
-            if review is not None:
-                bounded_reviews.extend(review.records)
             if allow_rounded_breakdown and not reconciled:
                 rounded = _rounded_breakdown(inventory, calls, fact, discovery, decisions)
                 if rounded is not None:
@@ -1585,9 +1589,11 @@ def interpret_notes(
             decisions, gaps = [], []
             for number, batch in enumerate(review_batches, 1):
                 stage = f"notes-review-{year}-{number}"
-                batch_decisions, batch_gaps = _review_batch(inventory, calls, stage, fact, batch)
+                batch_decisions, batch_gaps = _review_batch(inventory, calls, stage, fact, batch, review)
                 decisions.extend(batch_decisions)
                 gaps.extend(batch_gaps)
+        if review is not None:
+            bounded_reviews.extend(review.records)
         supported = {decision["topic"] for decision in decisions if decision["status"] == "supported"
                      and (decision["topic"] != "revenue_breakdown" or decision["total"] is not None)}
         missing = [f"Provide original {topic.replace('_', ' ')} evidence for the annual consolidated observation."
