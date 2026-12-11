@@ -552,13 +552,14 @@ def _component_reconciliation(
     lower = sum((max(Decimal(0), amount - precision / 2)
                  for amount, precision in zip(components.values(), precisions, strict=True)), Decimal(0))
     upper = breakdown_sum + sum(precisions, Decimal(0)) / 2
-    if not published_precision or not _rounding_ranges_overlap(
+    if not (published_precision or statement_precision) or not _rounding_ranges_overlap(
         (lower, upper), _rounding_range(note_total, total_precision), _rounding_range(statement_amount, statement_precision),
     ):
         return None
     return {
         "breakdown_sum": format(breakdown_sum.normalize(), "f"), "difference": format(difference.normalize(), "f"),
         "published_precision": format(published_precision, "f"),
+        "statement_precision": format(statement_precision, "f"),
         "mixed_precision": len({total_precision, *precisions}) > 1,
         "component_axis": axis,
     }
@@ -584,10 +585,14 @@ def _rounded_breakdown(
     for candidate in candidates:
         if candidate.total in rejected_totals:
             continue
+        if any(re.search(r"\b(?:pro forma|hypothetical|constant currency|non[- ]GAAP|forecast)\b", source.text, re.I)
+               for source in candidate.sources.values()):
+            continue
         consolidated_geography = (
             any(source.text.casefold() == "sales, by geographic area:" for source in candidate.sources.values())
-            and any(source.cell is None and source.text.casefold().startswith("notes to consolidated financial statements")
-                    for source in candidate.sources.values())
+            and any(source.cell is None and re.fullmatch(
+                r"notes to consolidated financial statements(?:\s*[-–—]\s*\(continued\))?", source.text, re.I,
+            ) for source in candidate.sources.values())
         )
         amounts = _component_reconciliation(inventory, fact, candidate, allow_rounding=True)
         if amounts is None:

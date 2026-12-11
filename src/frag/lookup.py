@@ -165,7 +165,10 @@ def _rounding_notice(fact: dict[str, Any]) -> dict[str, str]:
     total, precision, difference = (
         f"{prefix}{Decimal(rounded[key]):,}" for key in ("breakdown_sum", "published_precision", "difference")
     )
-    if rounded["mixed_precision"]:
+    if Decimal(rounded["published_precision"]) == 0:
+        statement_precision = f'{prefix}{Decimal(rounded["statement_precision"]):,}'
+        breakdown = f"The exact breakdown totals {total}. The statement is published at {statement_precision} precision. "
+    elif rounded["mixed_precision"]:
         precision_description = f"The figures use different published precisions, with {precision} the coarsest. "
         breakdown = f"The published breakdown totals {total}. {precision_description}"
     else:

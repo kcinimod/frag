@@ -30,6 +30,7 @@ def replay_breakdown(
     monkeypatch: pytest.MonkeyPatch, case_id: str, control: str = "original", *, allow_rounded_breakdown: bool = False,
     reviewed_avnet_performance_note: bool = False, avnet_rounding_change: tuple[str, str] | None = None,
     avnet_scope_reply: str | None = None, avnet_statement_at_rounding_boundary: bool = False,
+    avnet_alternate_basis: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     monkeypatch.syspath_prepend(str(PHASE.parents[1] / "scripts"))
     runner = importlib.import_module("lookup_model_periods")
@@ -42,6 +43,8 @@ def replay_breakdown(
         archive = alter_original_heading(
             archive, 686, "NOTES TO CONSOLIDATED FINANCIAL STATEMENTS", "NOTES TO THE CONSOLIDATED FINANCIAL REPORT", line=72,
         )
+    if avnet_alternate_basis:
+        archive = alter_original_heading(archive, 686, "(Continued)", "(Pro forma)", line=72)
 
     # Labeled synthetic controls keep the physical cell, the period, and the
     # statement amount fixed. The original components sum to USD 21,839 million.
@@ -83,7 +86,8 @@ def replay_breakdown(
                 return json.dumps({"claims": [
                     {"candidate": key, "status": avnet_scope_reply, "reason": "Focused scope control."},
                 ]})
-            if avnet_rounding_change is not None or avnet_scope_reply is not None or avnet_statement_at_rounding_boundary:
+            if (avnet_rounding_change is not None or avnet_scope_reply is not None
+                    or avnet_statement_at_rounding_boundary or avnet_alternate_basis):
                 ledger = (saved["notes_interpretation"] if stage.startswith("notes-")
                           else saved["period_interpretation"] if stage.startswith(("period-", "money-"))
                           else saved["search"])
@@ -180,6 +184,16 @@ def test_rounding_option_preserves_exact_reconciliation(monkeypatch: pytest.Monk
     result, _ = replay_breakdown(monkeypatch, CASE_ID, "exact", allow_rounded_breakdown=True)
     answer = result["lookup"]["answer"]
     assert answer["status"] == "answered"
+    assert "revenue_reconciliation" not in answer
+
+
+def test_rounding_rejects_a_pro_forma_breakdown(monkeypatch: pytest.MonkeyPatch) -> None:
+    result, _ = replay_breakdown(
+        monkeypatch, "AVT-2023", allow_rounded_breakdown=True, reviewed_avnet_performance_note=True,
+        avnet_alternate_basis=True,
+    )
+    answer = result["lookup"]["answer"]
+    assert answer["status"] == "evidence_unavailable"
     assert "revenue_reconciliation" not in answer
 
 
