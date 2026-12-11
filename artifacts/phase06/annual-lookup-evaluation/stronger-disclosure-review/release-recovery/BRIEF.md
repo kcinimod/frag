@@ -29,3 +29,10 @@ answers and grounded abstentions, and require zero incorrect or
 unsupported answers or abstentions. Retain limits, provenance,
 counts, timing, frozen scores, and exact socket-blocked replay.
 The two changes are tested together for cohort regression coverage.
+
+The first implementation passed the frozen scorer, but independent
+review found that attaching the heading to a future-obligations paragraph
+changed its classification from inapplicable to supported. Retest with
+heading enrichment limited to candidates that contain an explicit
+recognition trigger inside a numbered note. Preserve the earlier
+captures to document why the stricter scope check was introduced.

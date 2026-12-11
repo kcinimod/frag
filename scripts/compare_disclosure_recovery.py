@@ -2,6 +2,7 @@
 
 import argparse
 from bisect import bisect_right
+from contextlib import nullcontext
 from dataclasses import replace
 import gzip
 from hashlib import sha256
@@ -29,6 +30,7 @@ from frag.annual_note_claims import (
 )
 from frag.bounded_disclosure_review import _original_markup
 from frag.filing_claims import unique_json_keys
+from frag.local_model import InvalidModelResponse
 from frag.revenue_selection import filing_inventory
 from refine_disclosure_batches import decisions
 from score_annual_lookup_measurement import score_case
@@ -38,6 +40,11 @@ PRIOR_SHA = "34378f1537e02b94c238d4969c2b024f884679671488ec99298b8045b1ec0777"
 FOCUS = {"ALGN-2022", "ALGN-2023", "ALGN-2024", "WING-2022", "WING-2024"}
 MARKED_HEADING = re.compile(r"<h[1-6](?:\s|>)|<(?:b|strong)(?:\s|>)|font-weight\s*:\s*(?:bold|[7-9]00)", re.I)
 RECOGNITION_SECTION = re.compile(r"(?:timing of )?revenues? recognition", re.I)
+CURRENT_RECOGNITION = re.compile(
+    r"\b(?:we|the company)\s+recognizes?\s+revenue\b"
+    r"|\brevenues?\s+(?:is|are)\s+(?:(?:then|generally)\s+)?recognized\s+(?:at|upon|when|as|over|ratably|on)\b",
+    re.I,
+)
 
 
 class HeadingDiscoveries(dict):
@@ -56,11 +63,13 @@ class HeadingDiscoveries(dict):
                 and (NOTE_HEADING.match(source.text)
                      or MARKED_HEADING.search(_original_markup(inventory, source))))
         }
-        positions = [_position(locator) for locator in headings]
-        refs = list(headings)
+        refs = sorted(headings, key=_position)
+        positions = [_position(locator) for locator in refs]
         containers = dict(discovery.policy_containers)
-        for candidate in _policy_candidates(discovery.passages, containers, discovery.note_boundaries):
-            if candidate.topic != "revenue_recognition":
+        for candidate in _policy_candidates(discovery.passages, discovery.policy_containers, discovery.note_boundaries):
+            if candidate.topic != "revenue_recognition" or not any(
+                CURRENT_RECOGNITION.search(item.text) for item in candidate.sources.values()
+            ):
                 continue
             body = [_position(locator) for locator in candidate.sources]
             first, last = min(body), max(body)
@@ -68,9 +77,9 @@ class HeadingDiscoveries(dict):
             if index < 0 or bisect_right(positions, last) - 1 != index:
                 continue
             heading = refs[index]
+            note = bisect_right(discovery.note_boundaries, positions[index])
             if (heading in candidate.sources or not RECOGNITION_SECTION.fullmatch(headings[heading].text)
-                    or bisect_right(discovery.note_boundaries, positions[index])
-                    != bisect_right(discovery.note_boundaries, first)):
+                    or note == 0 or note != bisect_right(discovery.note_boundaries, first)):
                 continue
             first_passage = next((locator for locator in candidate.sources if locator in discovery.passages), None)
             if first_passage is not None:
@@ -142,8 +151,6 @@ def run_case(source, original, question, discovery, retained, saved, server, gra
             repair = repair_request(request)
             reply = receive(f"{stage}-retry", repair)
             if not valid_batch(repair, reply):
-                from frag.local_model import InvalidModelResponse
-
                 raise InvalidModelResponse("The single disclosure batch retry did not pass validation.")
         return content(reply)
 
@@ -155,8 +162,6 @@ def run_case(source, original, question, discovery, retained, saved, server, gra
 
 
 def run(output: Path, revision: str, *, focus: bool, replay: Path | None, runtime_root: Path | None) -> None:
-    from contextlib import nullcontext
-
     subprocess.run(["git", "diff", "--exit-code", LOOKUP_REVISION, "--", "src", "pyproject.toml", "uv.lock",
                     "artifacts/phase06/score_annual_lookup_measurement.py"], cwd=ROOT, check=True)
     subprocess.run(["git", "diff", "--exit-code", revision, "--", "scripts"], cwd=ROOT, check=True)
