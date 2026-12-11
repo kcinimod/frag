@@ -1454,12 +1454,14 @@ def test_unfamiliar_original_title_and_row_are_linked(monkeypatch: pytest.Monkey
     "adjacent", "adjacent_description", "wrong_column", "wrong_scale", "wrong_currency",
     "invalid_reference", "wrong_quote", "year_as_unit", "notes_missing", "notes_supported", "notes_conflict",
     "notes_wrong_period", "notes_wrong_scope", "notes_wrong_amount", "notes_invalid_source", "notes_scan_failure",
-    "notes_stale_header", "notes_total_only", "notes_review_batches", "notes_statement_reference",
+    "notes_stale_header", "notes_total_only", "notes_review_batches", "notes_statement_reference", "notes_graph_omitted",
     "targeted_notes_clean", "targeted_notes_missing", "targeted_notes_conflict", "targeted_notes_wrong_period",
     "targeted_notes_wrong_scope", "targeted_notes_statement_reference", "targeted_notes_referenced_conflict",
     "targeted_notes_mixed_policy", "targeted_notes_after_total", "targeted_notes_partial_with_total",
 ])
 def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.MonkeyPatch, control: str) -> None:
+    if control == "notes_graph_omitted":
+        pytest.importorskip("langgraph")
     targeted = control.startswith("targeted_")
     if targeted:
         control = control.removeprefix("targeted_")
@@ -1486,6 +1488,8 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
         recognition = "We record consideration as we deliver the promised services to customers."
         lead_in = "The following company-wide figures show how customer receipts add up."
         qualification = "We cannot reconcile the revised 2025 receipts to the published figure."
+        if control == "notes_graph_omitted":
+            qualification = "We also report a different management measure."
         referenced_conflict = "The reported figures exclude stores otherwise included by the consolidated statement."
         statement_reference = "Total net revenue (presentation qualified by Note 23)"
         nested_policy = "The acquisition proceeds are included from the date we obtained control."
@@ -1549,6 +1553,8 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
                 f"<div>{lead_in}</div><table><tr><td>Fiscal year</td><td>{header}</td></tr>"
                 f"{intervening}{breakdown}</table>"
                 + (f"<div>{qualification}</div>" if control == "notes_conflict" else "")
+                + (f"<div>{qualification}</div><div>{nested_policy}</div>"
+                   if control == "notes_graph_omitted" else "")
                 + ("<div>Note 23. Presentation</div><div>Supplemental information.</div>"
                    f"<div>{referenced_conflict}</div><div>Note 24. Other</div>"
                    if control == "notes_referenced_conflict" else "")
@@ -1648,6 +1654,17 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
     ]
 
     def reply(ticker: str, stage: str, payload: dict[str, Any]) -> str:
+        if stage.startswith("notes-review-graph-"):
+            evidence = json.loads(payload["messages"][1]["content"])
+            nomination, = evidence["nomination"]
+            if not evidence["opened"]:
+                adjacent, = (key for key, kind in evidence["available"].items() if kind == "adjacent_paragraph")
+                return json.dumps({"claims": [{"action": "open", "kind": "adjacent_paragraph", "locator": adjacent}]})
+            adjacent, = evidence["opened"]
+            assert evidence["opened"][adjacent]["text"] == nested_policy
+            return json.dumps({"claims": [{"action": "decide", "status": "inapplicable",
+                                          "reason": "The management measure is outside the reported observation.",
+                                          "sources": [nomination, adjacent]}]})
         if stage.startswith("notes-discover-"):
             if control == "notes_scan_failure" and stage == "notes-discover-1":
                 return '{"claims":["unknown-source"]}'
@@ -1718,6 +1735,8 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
             if control == "notes_conflict":
                 claims.append(claim("revenue_qualification", "conflicting", [refs[qualification]],
                                     reason="The revised receipts cannot be reconciled."))
+            if control == "notes_graph_omitted":
+                claims.append(claim("revenue_qualification", "unresolved", [refs[qualification]]))
             if statement_ref:
                 claims.append(claim("revenue_qualification", "unresolved", [statement_ref],
                                     reason="Note 23 lacks original support."))
@@ -1800,6 +1819,7 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
 
     if control.startswith("notes_"):
         case = runner.run(output.getvalue(), reply, model_statements=True, model_money=True, model_notes=True,
+                          bounded_disclosure_review=control == "notes_graph_omitted",
                           note_discovery_cache=NoteDiscoveryCache() if targeted else None)["ADSK"]
         answer = case["lookup"]["answer"]
         expected_gaps = {
@@ -1813,6 +1833,7 @@ def test_verified_model_statement_lookup_returns_citations(monkeypatch: pytest.M
             "notes_stale_header": "An intervening annual header",
             "notes_total_only": "without any original breakdown amounts",
             "notes_statement_reference": "Note 23 lacks original support.",
+            "notes_graph_omitted": "without an applicability decision",
         }
         if targeted:
             expected_gaps.update(

@@ -805,6 +805,20 @@ if ($LASTEXITCODE -ne 0) { throw 'Applicable-note replay failed' }
 
 ## Phase 6 fiscal-calendar naming replay
 
+### Bounded review of original revenue disclosures
+
+The annual lookup pilot enables `--bounded-disclosure-review` with
+`--model-statements --model-money --model-notes`. Install the optional
+dependency from the repository root in PowerShell.
+
+```powershell
+uv sync --locked --extra disclosure-review
+.venv/Scripts/python.exe -B -m pytest -q -p no:cacheprovider tests/test_bounded_disclosure_review.py
+```
+
+The [pilot record](artifacts/phase06/annual-lookup-evaluation/bounded-disclosure-review/README.md)
+contains the 40-case results and the sockets-blocked replay commands.
+
 ### Annual revenue breakdown rounding
 
 Pass `--allow-rounded-breakdown` with `--model-statements --model-money

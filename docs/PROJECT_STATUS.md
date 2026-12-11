@@ -1,5 +1,14 @@
 # Project status
 
+## Bounded disclosure review pilot (#168)
+
+The opt-in LangGraph reviewer opens original context during filing-scoped
+annual revenue lookup. On the frozen 40-question cohort, it preserved
+all 17 verified numeric answers and four grounded abstentions. All
+1,675 answer citations reopened and error counts stayed at zero. The
+graph opened context in 15 gap cases, and all 19 evidence gaps remained.
+The pilot missed the required gain gate. [Evaluation record and replay](../artifacts/phase06/annual-lookup-evaluation/bounded-disclosure-review/README.md)
+
 ## Annual revenue breakdown rounding (#164)
 
 The model-led filing lookup can verify a complete breakdown within its

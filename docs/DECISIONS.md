@@ -1,5 +1,16 @@
 # Decision log
 
+## Use bounded context review for unresolved disclosures (#168)
+
+Keep the model-led disclosure review pilot opt-in. A known unresolved
+narrative nomination can ask the local model to select original context.
+Python offers eligible locators from the selected filing and checks each
+request and citation. Review allows two opens per nomination and six
+model calls per observation. Accept a changed applicability decision
+only when it cites the nomination and newly opened evidence. Keep
+conflicts and exhausted reviews as evidence gaps. Reuse the existing
+filing lookup and verification gates for answer release.
+
 ## Accept and disclose annual revenue reconciliation at published precision (#164)
 
 Retain the exact reconciliation first. In the opt-in model-led lookup, a
