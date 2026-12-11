@@ -32,6 +32,23 @@ BATCHES = {
 }
 
 
+def review_instruction(request: dict, kind: str, instructions: Path) -> dict:
+    system, evidence = request["messages"]
+    text_path = instructions / f"{kind}.txt"
+    replacement = instructions / "narrative-replacement.txt"
+    candidates = json.loads(evidence["content"])["candidates"]
+    topics = {candidate["topic"] for candidate in candidates.values()}
+    policy = instructions / "policy.txt"
+    if topics <= {"consolidation", "revenue_recognition"} and policy.is_file():
+        text_path = policy
+    if kind == "narrative" and replacement.is_file():
+        updated = replacement.read_text(encoding="utf-8").strip()
+    else:
+        text = text_path.read_text(encoding="utf-8").strip()
+        updated = text if kind == "rounding" else system["content"] + "\n\n" + text
+    return request | {"messages": [system | {"content": updated}, evidence]}
+
+
 def requests(instructions: Path) -> dict:
     check_hash(EVIDENCE, EVIDENCE_SHA)
     rows = {}
@@ -40,23 +57,10 @@ def requests(instructions: Path) -> dict:
             record = json.loads(gzip.decompress(archive.read(f"candidate/{case}.json.gz")))
             stage = f"notes-review-{suffix}"
             old = record["calls"][record["stages"].index(stage)]["request"]
-            system, evidence = old["messages"]
             kind = "rounding" if key == "bd-rounded" else "narrative"
-            text_path = instructions / f"{kind}.txt"
-            replacement = instructions / "narrative-replacement.txt"
-            candidates = json.loads(evidence["content"])["candidates"]
-            topics = {candidate["topic"] for candidate in candidates.values()}
-            policy = instructions / "policy.txt"
-            if topics <= {"consolidation", "revenue_recognition"} and policy.is_file():
-                text_path = policy
-            if kind == "narrative" and replacement.is_file():
-                updated = replacement.read_text(encoding="utf-8").strip()
-            else:
-                text = text_path.read_text(encoding="utf-8").strip()
-                updated = text if kind == "rounding" else system["content"] + "\n\n" + text
             rows[key] = {
                 "case": case, "stage": stage, "baseline": old,
-                "refined": old | {"messages": [system | {"content": updated}, evidence]},
+                "refined": review_instruction(old, kind, instructions),
             }
     return rows
 

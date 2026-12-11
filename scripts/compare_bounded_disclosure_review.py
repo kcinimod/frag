@@ -40,21 +40,31 @@ OPTIONS = {
 }
 
 
-def capture(source, original, question, output, replay, selector, discovery, graph_cache, graph_request=None):
+def capture(
+    source, original, question, output, replay, selector, discovery, graph_cache,
+    graph_request=None, batch_request=None,
+):
     key = question["case_id"]
     name = f"{key}.json.gz"
     baseline = read_record(output / "baseline" / name)
-    legacy = iter(zip(baseline["stages"], baseline["calls"], strict=True))
+    legacy = (
+        (stage, call) for stage, call in zip(baseline["stages"], baseline["calls"], strict=True)
+        if batch_request is None or batch_request(stage, call["request"]) is None
+    )
     retained = read_record(replay / "candidate" / name) if replay else None
     calls = ModelCalls(ALIAS, selector, retained["calls"] if retained else [])
     stages = []
 
     def ask(_, stage, request):
         stages.append(stage)
-        if graph_request is not None and stage.startswith(GRAPH_STAGE):
+        graph_stage = stage.startswith(GRAPH_STAGE)
+        batch = batch_request(stage, request) if batch_request is not None and not graph_stage else None
+        if graph_request is not None and graph_stage:
             request = graph_request(request)
+        if batch is not None:
+            request = batch
         full_request = request | {"model": ALIAS}
-        if not stage.startswith(GRAPH_STAGE):
+        if not graph_stage and batch is None:
             saved_stage, prior = next(legacy)
             require(saved_stage == stage and prior["request"] == full_request,
                     f"{key} changed a fixed request at {stage}.")
@@ -74,7 +84,7 @@ def capture(source, original, question, output, replay, selector, discovery, gra
             reply = call["reply"]
         else:
             reply = calls(request)
-        if stage.startswith(GRAPH_STAGE) and reply.get("finish_reason") == "stop":
+        if (graph_stage or batch is not None) and reply.get("finish_reason") == "stop":
             graph_cache.setdefault(cache_key, calls.calls[-1])
         return content(reply)
 
@@ -91,7 +101,7 @@ def capture(source, original, question, output, replay, selector, discovery, gra
         save(path.with_name(f"{key}-timings.json"), {"wall_seconds": elapsed, "requests": calls.timings})
 
 
-def report(output, timing_source):
+def report(output, timing_source, *, live_batches=False):
     measured = read_record(output / "score.json.gz")
     baseline, candidate = (measured["cases"][arm] for arm in ("baseline", "candidate"))
     require(baseline == read_record(output / "baseline-score.json.gz")["cases"]["candidate"],
@@ -124,6 +134,14 @@ def report(output, timing_source):
                     "reused_graph_calls": sum(bool(call.get("reused")) for call in graph_calls),
                     "fixed_calls": len(record["calls"]) - len(graph_calls),
                 }
+                if live_batches:
+                    batch_calls = [call for call, stage in zip(record["calls"], record["stages"], strict=True)
+                                   if not stage.startswith(GRAPH_STAGE) and "retained_case" not in call]
+                    rows[key].update(
+                        fixed_calls=rows[key]["fixed_calls"] - len(batch_calls),
+                        live_batch_calls=sum(not call.get("reused") for call in batch_calls),
+                        reused_batch_calls=sum(bool(call.get("reused")) for call in batch_calls),
+                    )
     timings = {}
     for arm in ("baseline", "candidate"):
         directory = output / arm if arm == "baseline" else timing_source / arm
@@ -132,6 +150,8 @@ def report(output, timing_source):
                         "p95": quantiles(seconds, n=20, method="inclusive")[-1],
                         "startup": read_json(directory / "startup.json")}
     outcomes = Counter(row["candidate"] for row in rows.values())
+    count_fields = ("reviews", "opens", "reopened_context_locators", "live_graph_calls", "reused_graph_calls",
+                    "fixed_calls") + (("live_batch_calls", "reused_batch_calls") if live_batches else ())
     save(output / "comparison.json", {
         "cases": rows, "timings_seconds": timings, "candidate_outcomes": dict(outcomes),
         "preserved_answers_and_abstentions": all(
@@ -141,13 +161,15 @@ def report(output, timing_source):
         "zero_error_gates_met": measured["zero_error_gates_met"] and not outcomes["unsupported_abstention"],
         "scorer_supported_resolutions": [key for key, row in rows.items() if row["baseline"] == "evidence_gap"
                                          and row["candidate"] in {"supported_answer", "grounded_abstention"}],
-        "counts": {field: sum(row[field] for row in rows.values()) for field in (
-            "reviews", "opens", "reopened_context_locators", "live_graph_calls", "reused_graph_calls", "fixed_calls",
-        )} | {"cases_opening_context": sum(bool(row["opens"]) for row in rows.values())},
+        "counts": {field: sum(row[field] for row in rows.values()) for field in count_fields}
+        | {"cases_opening_context": sum(bool(row["opens"]) for row in rows.values())},
     })
 
 
-def evaluate(output, replay, runtime_root, revision, *, graph_request=None, weights=None, template_args=None):
+def evaluate(
+    output, replay, runtime_root, revision, *, graph_request=None, batch_request=None,
+    weights=None, template_args=None,
+):
     revision = subprocess.check_output(
         ["git", "rev-parse", "--verify", f"{revision}^{{commit}}"], cwd=ROOT, text=True,
     ).strip()
@@ -169,8 +191,8 @@ def evaluate(output, replay, runtime_root, revision, *, graph_request=None, weig
     if replay:
         sys.addaudithook(block_sockets)
     else:
-        weights = settings["weights"]
-        check_hash(runtime_root / ".frag-model/challengers" / weights["filename"], weights["sha256"])
+        model_weights = settings["weights"]
+        check_hash(runtime_root / ".frag-model/challengers" / model_weights["filename"], model_weights["sha256"])
         runtime = runtime_root / "build/llama-b6500-vulkan/llama-server.exe"
         require(runtime_hashes(runtime) == settings["runtime_file_sha256"], "The frozen llama.cpp runtime differs.")
     output.mkdir(parents=True)
@@ -202,9 +224,12 @@ def evaluate(output, replay, runtime_root, revision, *, graph_request=None, weig
             discovery = NoteDiscoveryCache()
             graph_cache = {}
             for question in questions:
-                capture(source, original, question, output, replay, selector, discovery, graph_cache, graph_request)
+                capture(
+                    source, original, question, output, replay, selector, discovery, graph_cache,
+                    graph_request=graph_request, batch_request=batch_request,
+                )
     score(output, replay, revisions={"baseline": BASELINE, "candidate": revision})
-    report(output, replay or output)
+    report(output, replay or output, live_batches=batch_request is not None)
     if replay:
         require((output / "comparison.json").read_bytes() == (replay / "comparison.json").read_bytes(),
                 "The replayed comparison differs.")
