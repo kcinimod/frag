@@ -27,6 +27,14 @@ to applicable recognition candidates and one validated retry for
 malformed batches. It restored both Wingstop answers and cleared three
 additional original gaps at Align Technology.
 
+The [final cohort run](../artifacts/phase06/annual-lookup-evaluation/stronger-disclosure-review/remaining-gap-recovery/README.md)
+closed all 19 gaps from the original run. The verifier accepts original
+plain decimal Inline XBRL amounts when no transform is declared, using
+the same context, scale, and visible-value checks. The experiment
+retains explicit original policy evidence and classifies acquisition
+and discontinued-operations disclosures against the requested interval.
+The 40 opened questions measure the behavior on this cohort.
+
 ## Use bounded context review for unresolved disclosures (#168)
 
 Keep the model-led disclosure review pilot opt-in. A known unresolved

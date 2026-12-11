@@ -31,6 +31,13 @@ The follow-up restored all five affected cases. The full cohort scored
 unsupported releases. Ten of the 19 original evidence gaps now pass
 the frozen scorer. [Release recovery and original evidence audit](../artifacts/phase06/annual-lookup-evaluation/stronger-disclosure-review/release-recovery/README.md)
 
+The final 40-question run closed all 19 original evidence gaps. It
+returned 36 supported numeric answers and four grounded abstentions.
+All 1,812 emitted citations reopened. The last nine closures cover
+AbbVie and Xylem geographic reconciliations and Jacobs's comparative
+presentation of discontinued operations.
+[Final capture and replay](../artifacts/phase06/annual-lookup-evaluation/stronger-disclosure-review/remaining-gap-recovery/README.md)
+
 ## Bounded disclosure review pilot (#168)
 
 The opt-in LangGraph reviewer opens original context during filing-scoped

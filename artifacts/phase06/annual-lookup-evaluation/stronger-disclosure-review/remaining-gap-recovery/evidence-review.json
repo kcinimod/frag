@@ -1,0 +1,1046 @@
+{
+  "ABBV-2022": {
+    "accession": "0001551152-25-000020",
+    "currency": "USD",
+    "decisive_disclosures": [
+      {
+        "reason": "Revenue recognized upon shipment, supported for 2022.",
+        "sources": [
+          "8:1867462",
+          "8:1867590",
+          "8:1867777",
+          "8:1872202"
+        ],
+        "status": "supported",
+        "topic": "revenue_recognition"
+      },
+      {
+        "reason": "Revenue from ImmunoGen is reported for 2024, outside the 2022 observation period.",
+        "sources": [
+          "8:2066439"
+        ],
+        "status": "inapplicable",
+        "topic": "revenue_qualification"
+      },
+      {
+        "reason": "Geographic revenue breakdown identified in text and table.",
+        "sources": [
+          "8:1867462",
+          "8:1872202",
+          "8:3500125",
+          "8:3503158",
+          "8:3504083",
+          "8:3504809",
+          "8:3505022",
+          "8:3507374",
+          "8:3507961",
+          "8:3509398",
+          "8:3509946",
+          "8:3511381",
+          "8:3511898",
+          "8:3513334",
+          "8:3513882",
+          "8:3515255",
+          "8:3515772",
+          "8:3517146",
+          "8:3517663",
+          "8:3519036",
+          "8:3519553",
+          "8:3520935",
+          "8:3521452",
+          "8:3522825",
+          "8:3523342",
+          "8:3524716",
+          "8:3525233",
+          "8:3526610",
+          "8:3527127",
+          "8:3528576",
+          "8:3529124",
+          "8:3531808"
+        ],
+        "status": "supported",
+        "topic": "revenue_breakdown"
+      },
+      {
+        "reason": "Acquired company's revenue included in consolidated results from acquisition date",
+        "sources": [
+          "8:1874964"
+        ],
+        "status": "supported",
+        "topic": "revenue_qualification"
+      }
+    ],
+    "displayed_amount": "58,054",
+    "geographic_reconciliation": {
+      "annual_header": {
+        "character": 3504809,
+        "line": 8
+      },
+      "components": [
+        {
+          "displayed_amount": "45,713",
+          "inline_transform": "ixt:num-dot-decimal",
+          "label": "United States",
+          "locator": {
+            "character": 3507374,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "1,340",
+          "inline_transform": "ixt:num-dot-decimal",
+          "label": "Germany",
+          "locator": {
+            "character": 3509398,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "956",
+          "inline_transform": null,
+          "label": "Japan",
+          "locator": {
+            "character": 3511381,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "1,159",
+          "inline_transform": "ixt:num-dot-decimal",
+          "label": "Canada",
+          "locator": {
+            "character": 3513334,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "912",
+          "inline_transform": null,
+          "label": "China",
+          "locator": {
+            "character": 3515255,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "787",
+          "inline_transform": null,
+          "label": "France",
+          "locator": {
+            "character": 3517146,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "506",
+          "inline_transform": null,
+          "label": "Spain",
+          "locator": {
+            "character": 3519036,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "462",
+          "inline_transform": null,
+          "label": "United Kingdom",
+          "locator": {
+            "character": 3520935,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "444",
+          "inline_transform": null,
+          "label": "Italy",
+          "locator": {
+            "character": 3522825,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "430",
+          "inline_transform": null,
+          "label": "Brazil",
+          "locator": {
+            "character": 3524716,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "508",
+          "inline_transform": null,
+          "label": "Australia",
+          "locator": {
+            "character": 3526610,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "4,837",
+          "inline_transform": "ixt:num-dot-decimal",
+          "label": "All other countries",
+          "locator": {
+            "character": 3528576,
+            "line": 8
+          }
+        }
+      ],
+      "displayed_total": "58,054",
+      "scale": 1000000,
+      "sum": "58054",
+      "total_locator": {
+        "character": 3531808,
+        "line": 8
+      }
+    },
+    "normalized_amount": "58054000000",
+    "period": {
+      "end": "2022-12-31",
+      "fiscal_year": 2022,
+      "kind": "annual",
+      "start": "2022-01-01"
+    },
+    "source_sha256": "f265393d0958ddc30790a2a4a8e8eded27e8ddd51fd44f91ea7ca5f30a346bf2",
+    "statement_scale": 1000000,
+    "statement_value": {
+      "cell": 11,
+      "character": 1522530,
+      "column": 17,
+      "line": 8,
+      "row": 3,
+      "table": 94
+    }
+  },
+  "ABBV-2023": {
+    "accession": "0001551152-25-000020",
+    "currency": "USD",
+    "decisive_disclosures": [
+      {
+        "reason": "States revenue recognized upon shipment, supported for 2023.",
+        "sources": [
+          "8:1867462",
+          "8:1867590",
+          "8:1867777",
+          "8:1872202"
+        ],
+        "status": "supported",
+        "topic": "revenue_recognition"
+      },
+      {
+        "reason": "Revenue from ImmunoGen is reported for 2024, not 2023.",
+        "sources": [
+          "8:2066439"
+        ],
+        "status": "inapplicable",
+        "topic": "revenue_qualification"
+      },
+      {
+        "reason": "Geographic revenue breakdown identified.",
+        "sources": [
+          "8:1867462",
+          "8:1872202",
+          "8:3500125",
+          "8:3503158",
+          "8:3504083",
+          "8:3504566",
+          "8:3505022",
+          "8:3506455",
+          "8:3507961",
+          "8:3508795",
+          "8:3509946",
+          "8:3510778",
+          "8:3511898",
+          "8:3512731",
+          "8:3513882",
+          "8:3514683",
+          "8:3515772",
+          "8:3516574",
+          "8:3517663",
+          "8:3518464",
+          "8:3519553",
+          "8:3520363",
+          "8:3521452",
+          "8:3522253",
+          "8:3523342",
+          "8:3524144",
+          "8:3525233",
+          "8:3526038",
+          "8:3527127",
+          "8:3527973",
+          "8:3529124",
+          "8:3530758"
+        ],
+        "status": "supported",
+        "topic": "revenue_breakdown"
+      },
+      {
+        "reason": "Acquired company's revenue included in consolidated results from acquisition date",
+        "sources": [
+          "8:1874964"
+        ],
+        "status": "supported",
+        "topic": "revenue_qualification"
+      }
+    ],
+    "displayed_amount": "54,318",
+    "geographic_reconciliation": {
+      "annual_header": {
+        "character": 3504566,
+        "line": 8
+      },
+      "components": [
+        {
+          "displayed_amount": "41,883",
+          "inline_transform": "ixt:num-dot-decimal",
+          "label": "United States",
+          "locator": {
+            "character": 3506455,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "1,266",
+          "inline_transform": "ixt:num-dot-decimal",
+          "label": "Germany",
+          "locator": {
+            "character": 3508795,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "1,008",
+          "inline_transform": "ixt:num-dot-decimal",
+          "label": "Japan",
+          "locator": {
+            "character": 3510778,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "1,076",
+          "inline_transform": "ixt:num-dot-decimal",
+          "label": "Canada",
+          "locator": {
+            "character": 3512731,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "950",
+          "inline_transform": null,
+          "label": "China",
+          "locator": {
+            "character": 3514683,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "780",
+          "inline_transform": null,
+          "label": "France",
+          "locator": {
+            "character": 3516574,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "501",
+          "inline_transform": null,
+          "label": "Spain",
+          "locator": {
+            "character": 3518464,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "417",
+          "inline_transform": null,
+          "label": "United Kingdom",
+          "locator": {
+            "character": 3520363,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "484",
+          "inline_transform": null,
+          "label": "Italy",
+          "locator": {
+            "character": 3522253,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "439",
+          "inline_transform": null,
+          "label": "Brazil",
+          "locator": {
+            "character": 3524144,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "472",
+          "inline_transform": null,
+          "label": "Australia",
+          "locator": {
+            "character": 3526038,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "5,042",
+          "inline_transform": "ixt:num-dot-decimal",
+          "label": "All other countries",
+          "locator": {
+            "character": 3527973,
+            "line": 8
+          }
+        }
+      ],
+      "displayed_total": "54,318",
+      "scale": 1000000,
+      "sum": "54318",
+      "total_locator": {
+        "character": 3530758,
+        "line": 8
+      }
+    },
+    "normalized_amount": "54318000000",
+    "period": {
+      "end": "2023-12-31",
+      "fiscal_year": 2023,
+      "kind": "annual",
+      "start": "2023-01-01"
+    },
+    "source_sha256": "f265393d0958ddc30790a2a4a8e8eded27e8ddd51fd44f91ea7ca5f30a346bf2",
+    "statement_scale": 1000000,
+    "statement_value": {
+      "cell": 7,
+      "character": 1521657,
+      "column": 11,
+      "line": 8,
+      "row": 3,
+      "table": 94
+    }
+  },
+  "ABBV-2024": {
+    "accession": "0001551152-25-000020",
+    "currency": "USD",
+    "decisive_disclosures": [
+      {
+        "reason": "States revenue recognized upon shipment, supported for 2024.",
+        "sources": [
+          "8:1867462",
+          "8:1867590",
+          "8:1867777",
+          "8:1872202"
+        ],
+        "status": "supported",
+        "topic": "revenue_recognition"
+      },
+      {
+        "reason": "ImmunoGen's revenue is included in consolidated results from acquisition date.",
+        "sources": [
+          "8:2066439"
+        ],
+        "status": "supported",
+        "topic": "revenue_qualification"
+      },
+      {
+        "reason": "Geographic revenue breakdown identified.",
+        "sources": [
+          "8:1867462",
+          "8:1872202",
+          "8:3500125",
+          "8:3503158",
+          "8:3504083",
+          "8:3504323",
+          "8:3505022",
+          "8:3505536",
+          "8:3507961",
+          "8:3508192",
+          "8:3509946",
+          "8:3510175",
+          "8:3511898",
+          "8:3512128",
+          "8:3513882",
+          "8:3514111",
+          "8:3515772",
+          "8:3516002",
+          "8:3517663",
+          "8:3517892",
+          "8:3519553",
+          "8:3519791",
+          "8:3521452",
+          "8:3521681",
+          "8:3523342",
+          "8:3523572",
+          "8:3525233",
+          "8:3525466",
+          "8:3527127",
+          "8:3527370",
+          "8:3529124",
+          "8:3529709"
+        ],
+        "status": "supported",
+        "topic": "revenue_breakdown"
+      },
+      {
+        "reason": "Acquired company's revenue included in consolidated results from acquisition date",
+        "sources": [
+          "8:1874964"
+        ],
+        "status": "supported",
+        "topic": "revenue_qualification"
+      }
+    ],
+    "displayed_amount": "56,334",
+    "geographic_reconciliation": {
+      "annual_header": {
+        "character": 3504323,
+        "line": 8
+      },
+      "components": [
+        {
+          "displayed_amount": "43,029",
+          "inline_transform": "ixt:num-dot-decimal",
+          "label": "United States",
+          "locator": {
+            "character": 3505536,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "1,465",
+          "inline_transform": "ixt:num-dot-decimal",
+          "label": "Germany",
+          "locator": {
+            "character": 3508192,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "1,122",
+          "inline_transform": "ixt:num-dot-decimal",
+          "label": "Japan",
+          "locator": {
+            "character": 3510175,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "1,088",
+          "inline_transform": "ixt:num-dot-decimal",
+          "label": "Canada",
+          "locator": {
+            "character": 3512128,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "917",
+          "inline_transform": null,
+          "label": "China",
+          "locator": {
+            "character": 3514111,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "776",
+          "inline_transform": null,
+          "label": "France",
+          "locator": {
+            "character": 3516002,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "528",
+          "inline_transform": null,
+          "label": "Spain",
+          "locator": {
+            "character": 3517892,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "522",
+          "inline_transform": null,
+          "label": "United Kingdom",
+          "locator": {
+            "character": 3519791,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "511",
+          "inline_transform": null,
+          "label": "Italy",
+          "locator": {
+            "character": 3521681,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "464",
+          "inline_transform": null,
+          "label": "Brazil",
+          "locator": {
+            "character": 3523572,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "463",
+          "inline_transform": null,
+          "label": "Australia",
+          "locator": {
+            "character": 3525466,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "5,449",
+          "inline_transform": "ixt:num-dot-decimal",
+          "label": "All other countries",
+          "locator": {
+            "character": 3527370,
+            "line": 8
+          }
+        }
+      ],
+      "displayed_total": "56,334",
+      "scale": 1000000,
+      "sum": "56334",
+      "total_locator": {
+        "character": 3529709,
+        "line": 8
+      }
+    },
+    "normalized_amount": "56334000000",
+    "period": {
+      "end": "2024-12-31",
+      "fiscal_year": 2024,
+      "kind": "annual",
+      "start": "2024-01-01"
+    },
+    "source_sha256": "f265393d0958ddc30790a2a4a8e8eded27e8ddd51fd44f91ea7ca5f30a346bf2",
+    "statement_scale": 1000000,
+    "statement_value": {
+      "cell": 3,
+      "character": 1520785,
+      "column": 5,
+      "line": 8,
+      "row": 3,
+      "table": 94
+    }
+  },
+  "J-2023": {
+    "accession": "0001628280-25-053316",
+    "currency": "USD",
+    "decisive_disclosures": [
+      {
+        "reason": "Disposal Group excluded from consolidated revenue as discontinued operations",
+        "sources": [
+          "8:1820681",
+          "8:1824186"
+        ],
+        "status": "supported",
+        "topic": "revenue_qualification"
+      }
+    ],
+    "displayed_amount": "10,851,420",
+    "normalized_amount": "10851420000",
+    "period": {
+      "end": "2023-09-29",
+      "fiscal_year": 2023,
+      "kind": "annual",
+      "start": "2022-10-01"
+    },
+    "source_sha256": "cbb21faf54f364811fab9177040ccea907fbf69b82168ef685832539e64d401e",
+    "statement_scale": 1000,
+    "statement_value": {
+      "cell": 11,
+      "character": 1435493,
+      "column": 17,
+      "line": 8,
+      "row": 3,
+      "table": 40
+    }
+  },
+  "J-2024": {
+    "accession": "0001628280-25-053316",
+    "currency": "USD",
+    "decisive_disclosures": [
+      {
+        "reason": "Disposal Group excluded from consolidated revenue as discontinued operations",
+        "sources": [
+          "8:1820681",
+          "8:1824186"
+        ],
+        "status": "supported",
+        "topic": "revenue_qualification"
+      }
+    ],
+    "displayed_amount": "11,500,941",
+    "normalized_amount": "11500941000",
+    "period": {
+      "end": "2024-09-27",
+      "fiscal_year": 2024,
+      "kind": "annual",
+      "start": "2023-09-30"
+    },
+    "source_sha256": "cbb21faf54f364811fab9177040ccea907fbf69b82168ef685832539e64d401e",
+    "statement_scale": 1000,
+    "statement_value": {
+      "cell": 7,
+      "character": 1434588,
+      "column": 11,
+      "line": 8,
+      "row": 3,
+      "table": 40
+    }
+  },
+  "J-2025": {
+    "accession": "0001628280-25-053316",
+    "currency": "USD",
+    "decisive_disclosures": [
+      {
+        "reason": "Disposal Group excluded from consolidated revenue as discontinued operations",
+        "sources": [
+          "8:1820681",
+          "8:1824186"
+        ],
+        "status": "supported",
+        "topic": "revenue_qualification"
+      }
+    ],
+    "displayed_amount": "12,029,783",
+    "normalized_amount": "12029783000",
+    "period": {
+      "end": "2025-09-26",
+      "fiscal_year": 2025,
+      "kind": "annual",
+      "start": "2024-09-28"
+    },
+    "source_sha256": "cbb21faf54f364811fab9177040ccea907fbf69b82168ef685832539e64d401e",
+    "statement_scale": 1000,
+    "statement_value": {
+      "cell": 3,
+      "character": 1433683,
+      "column": 5,
+      "line": 8,
+      "row": 3,
+      "table": 40
+    }
+  },
+  "XYL-2022": {
+    "accession": "0001524472-25-000013",
+    "currency": "USD",
+    "decisive_disclosures": [
+      {
+        "reason": "Discusses revenue recognition timing for product sales and services, applicable to consolidated scope.",
+        "sources": [
+          "8:2007812"
+        ],
+        "status": "supported",
+        "topic": "revenue_recognition"
+      },
+      {
+        "reason": "Acquisition closed 2023-05-24, period ends 2022-12-31. Inapplicable unless evidence about requested interval is provided.",
+        "sources": [
+          "8:2000331",
+          "8:2000536",
+          "8:2119707"
+        ],
+        "status": "inapplicable",
+        "topic": "revenue_qualification"
+      },
+      {
+        "reason": "Defines consolidated entities based on control or primary beneficiary status. Scope is consolidated.",
+        "sources": [
+          "8:2004687",
+          "8:2004895"
+        ],
+        "status": "supported",
+        "topic": "consolidation"
+      }
+    ],
+    "displayed_amount": "5,522",
+    "geographic_reconciliation": {
+      "annual_header": {
+        "character": 3696168,
+        "line": 8
+      },
+      "components": [
+        {
+          "displayed_amount": "2,573",
+          "inline_transform": "ixt:num-dot-decimal",
+          "label": "United States",
+          "locator": {
+            "character": 3698695,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "1,411",
+          "inline_transform": "ixt:num-dot-decimal",
+          "label": "Western Europe",
+          "locator": {
+            "character": 3700535,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "1,074",
+          "inline_transform": "ixt:num-dot-decimal",
+          "label": "Emerging Markets",
+          "locator": {
+            "character": 3702464,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "464",
+          "inline_transform": null,
+          "label": "Other",
+          "locator": {
+            "character": 3704195,
+            "line": 8
+          }
+        }
+      ],
+      "displayed_total": "5,522",
+      "scale": 1000000,
+      "sum": "5522",
+      "total_locator": {
+        "character": 3707124,
+        "line": 8
+      }
+    },
+    "normalized_amount": "5522000000",
+    "period": {
+      "end": "2022-12-31",
+      "fiscal_year": 2022,
+      "kind": "annual",
+      "start": "2022-01-01"
+    },
+    "source_sha256": "e8c2e984780a0d5ffeb25f9a274b51ecba26785f97d6516af28459a596d8dfee",
+    "statement_scale": 1000000,
+    "statement_value": {
+      "cell": 8,
+      "character": 1677846,
+      "column": 16,
+      "line": 8,
+      "row": 5,
+      "table": 37
+    }
+  },
+  "XYL-2023": {
+    "accession": "0001524472-25-000013",
+    "currency": "USD",
+    "decisive_disclosures": [
+      {
+        "reason": "Discusses revenue recognition timing for product sales and services, applicable to consolidated scope.",
+        "sources": [
+          "8:2007812"
+        ],
+        "status": "supported",
+        "topic": "revenue_recognition"
+      },
+      {
+        "reason": "Acquisition of Evoqua included in consolidated revenue from May 24, 2023, per acquisition date.",
+        "sources": [
+          "8:2000331",
+          "8:2000536",
+          "8:2119707"
+        ],
+        "status": "supported",
+        "topic": "revenue_qualification"
+      },
+      {
+        "reason": "Defines consolidated entities based on control or primary beneficiary status. Scope is consolidated.",
+        "sources": [
+          "8:2004687",
+          "8:2004895"
+        ],
+        "status": "supported",
+        "topic": "consolidation"
+      }
+    ],
+    "displayed_amount": "7,364",
+    "geographic_reconciliation": {
+      "annual_header": {
+        "character": 3695869,
+        "line": 8
+      },
+      "components": [
+        {
+          "displayed_amount": "3,956",
+          "inline_transform": "ixt:num-dot-decimal",
+          "label": "United States",
+          "locator": {
+            "character": 3697853,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "1,655",
+          "inline_transform": "ixt:num-dot-decimal",
+          "label": "Western Europe",
+          "locator": {
+            "character": 3700052,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "1,182",
+          "inline_transform": "ixt:num-dot-decimal",
+          "label": "Emerging Markets",
+          "locator": {
+            "character": 3701906,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "571",
+          "inline_transform": null,
+          "label": "Other",
+          "locator": {
+            "character": 3703743,
+            "line": 8
+          }
+        }
+      ],
+      "displayed_total": "7,364",
+      "scale": 1000000,
+      "sum": "7364",
+      "total_locator": {
+        "character": 3706184,
+        "line": 8
+      }
+    },
+    "normalized_amount": "7364000000",
+    "period": {
+      "end": "2023-12-31",
+      "fiscal_year": 2023,
+      "kind": "annual",
+      "start": "2023-01-01"
+    },
+    "source_sha256": "e8c2e984780a0d5ffeb25f9a274b51ecba26785f97d6516af28459a596d8dfee",
+    "statement_scale": 1000000,
+    "statement_value": {
+      "cell": 5,
+      "character": 1677202,
+      "column": 10,
+      "line": 8,
+      "row": 5,
+      "table": 37
+    }
+  },
+  "XYL-2024": {
+    "accession": "0001524472-25-000013",
+    "currency": "USD",
+    "decisive_disclosures": [
+      {
+        "reason": "Discusses revenue recognition timing for product sales and services, applicable to consolidated scope.",
+        "sources": [
+          "8:2007812"
+        ],
+        "status": "supported",
+        "topic": "revenue_recognition"
+      },
+      {
+        "reason": "Acquisition of Evoqua included in consolidated revenue from 2023-05-24, post-acquisition inclusion",
+        "sources": [
+          "8:2000331",
+          "8:2000536",
+          "8:2119707"
+        ],
+        "status": "supported",
+        "topic": "revenue_qualification"
+      },
+      {
+        "reason": "Defines consolidated entities based on control or primary beneficiary status. Scope is consolidated.",
+        "sources": [
+          "8:2004687",
+          "8:2004895"
+        ],
+        "status": "supported",
+        "topic": "consolidation"
+      }
+    ],
+    "displayed_amount": "8,562",
+    "geographic_reconciliation": {
+      "annual_header": {
+        "character": 3695570,
+        "line": 8
+      },
+      "components": [
+        {
+          "displayed_amount": "4,862",
+          "inline_transform": "ixt:num-dot-decimal",
+          "label": "United States",
+          "locator": {
+            "character": 3696897,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "1,745",
+          "inline_transform": "ixt:num-dot-decimal",
+          "label": "Western Europe",
+          "locator": {
+            "character": 3699455,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "1,274",
+          "inline_transform": "ixt:num-dot-decimal",
+          "label": "Emerging Markets",
+          "locator": {
+            "character": 3701234,
+            "line": 8
+          }
+        },
+        {
+          "displayed_amount": "681",
+          "inline_transform": null,
+          "label": "Other",
+          "locator": {
+            "character": 3703177,
+            "line": 8
+          }
+        }
+      ],
+      "displayed_total": "8,562",
+      "scale": 1000000,
+      "sum": "8562",
+      "total_locator": {
+        "character": 3705131,
+        "line": 8
+      }
+    },
+    "normalized_amount": "8562000000",
+    "period": {
+      "end": "2024-12-31",
+      "fiscal_year": 2024,
+      "kind": "annual",
+      "start": "2024-01-01"
+    },
+    "source_sha256": "e8c2e984780a0d5ffeb25f9a274b51ecba26785f97d6516af28459a596d8dfee",
+    "statement_scale": 1000000,
+    "statement_value": {
+      "cell": 2,
+      "character": 1676445,
+      "column": 4,
+      "line": 8,
+      "row": 5,
+      "table": 37
+    }
+  }
+}
