@@ -1,0 +1,121 @@
+{
+  "issue": 180,
+  "status": "accepted",
+  "approval": {
+    "date_sgt": "2026-12-12",
+    "baseline": "#168 pinned source and 4B verifier",
+    "candidate": "#169 pinned source and 8B verifier",
+    "upstream": "Shared Qwen3-4B CPU with pinned targeted disclosure discovery per arm",
+    "evidence_gates": "Approved #179 gates including independently supported numeric gain",
+    "latency": "Report p50 and inclusive p95, with startup separate and no pass/fail latency threshold"
+  },
+  "arms": {
+    "baseline": "0624ba66f947e3074ec90114285e52167be9bb77",
+    "candidate": "358604ab63e42f6d7bcf3b486c9d0a626b7b2721"
+  },
+  "environment": [
+    "3.12.14",
+    "1.3.2"
+  ],
+  "archives": {
+    "runner/inputs.zip": "d571a6ad67652f8e503231514614b02f0dd71908e86dab07647f1185bf6d7ab4",
+    "scorer/expected.zip": "87c6a4e5e604baa6b598ee4ae88cc3184fa35061c124e0f3d91b6f2e7e16a218"
+  },
+  "custody_receipt_sha256": "5d67162239d7b383eefc8d8286483a2990689d66a395ac7b7d3df98505e2a53d",
+  "selection_revision": "2bdcc903a810e878a91e29ea9b0c28e3a66e11b0",
+  "case_order": "Ordered runner manifest, baseline then candidate",
+  "runtime": {
+    "fingerprint": "b6500-a7a98e0f",
+    "binary_sha256": {
+      "ggml-base.dll": "0264afa371c8098add67f4227a804b3d2e026b11496d0c259dc2509113afb427",
+      "ggml-cpu-alderlake.dll": "e23e8b688051ec5b8bc95779801f2537f12c3f43b3ca2b3fa8b066f7a1e9e5ff",
+      "ggml-cpu-haswell.dll": "67785d8c3028e24b97696900de5ec47a7ecaed9969fbc2596b05a407bab1bb02",
+      "ggml-cpu-icelake.dll": "0c829f886f12ab1623d71bdd7213fa4ef07f65ec2f191de81a4b0f0a580ef711",
+      "ggml-cpu-sandybridge.dll": "d19f88678585b5d85aed68f62ecd5f879ef936aef89e755397d750a7cbb553d9",
+      "ggml-cpu-sapphirerapids.dll": "8019e8576cb2dc66eaaebfafaa2ee3ecca11bad0fe4f1a8d801121418f478c32",
+      "ggml-cpu-skylakex.dll": "e697936d0ece658ca67165d04a229bde21f1bfffbf6f5904ffcc6c71cd434036",
+      "ggml-cpu-sse42.dll": "984d0713046fe5bb88d6dcc49f9ccb620695f50f76f1f02fecf5ef09d6ea92ad",
+      "ggml-cpu-x64.dll": "d1cf3e3c0a111e8ff151bdf3856c0d206f6545fe02ad9cd0ef694062c5524afd",
+      "ggml-rpc.dll": "778973539d7b92bfdff34489bb9b0e2e920a4686c235a0ccaa5e6d0622e1d634",
+      "ggml-vulkan.dll": "6bc9d8ab3e6b9c6366b993db59834e18254cda9ed1b99fa9e002747ba899cf82",
+      "ggml.dll": "a20e4824a96e2ecb9c8689c4b454dba26ac195f0a47981399b453dc3eba43775",
+      "libcurl-x64.dll": "5bd5fda8cf2bef630dd4eed5e60b65af2aed9c76c1818c36133701c09cf6d0ac",
+      "libomp140.x86_64.dll": "9ab1cb787e52b2a36133899c01c1db1f876067d1471cd224ead85f40a8152b99",
+      "llama-server.exe": "62e6a5fec588ff3ea6d26a507db4373e56c850db19b39239bd30f5e7d87751cd",
+      "llama.dll": "0357a6eb8397617ab5d0a6a4a0d7c211f11617669d8173f161f53d09438f2cee",
+      "mtmd.dll": "e70e444966d9c0e37a4da7d5c6210283ddb0b57dd66be87b3f7b5ad59f7fd370"
+    },
+    "context_tokens": 8192,
+    "threads": 4,
+    "threads_batch": 4,
+    "parallel": 1,
+    "startup_timeout_seconds_per_process": 60,
+    "request_timeout_seconds": 90,
+    "upstream": {
+      "weights": {
+        "filename": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+        "model": "Qwen3-4B-Instruct-2507",
+        "quantization": "Q4_K_M",
+        "sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597"
+      },
+      "device": "none",
+      "gpu_layers": 0,
+      "template_args": []
+    },
+    "baseline_verifier": {
+      "weights": {
+        "filename": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+        "model": "Qwen3-4B-Instruct-2507",
+        "quantization": "Q4_K_M",
+        "sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597"
+      },
+      "device": "Vulkan1",
+      "gpu_layers": 99,
+      "template_args": []
+    },
+    "candidate_verifier": {
+      "weights": {
+        "model": "Qwen3-8B",
+        "quantization": "Q4_K_M",
+        "revision": "6a56986",
+        "filename": "Qwen3-8B-Q4_K_M.gguf",
+        "sha256": "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785"
+      },
+      "device": "Vulkan1",
+      "gpu_layers": 99,
+      "template_args": [
+        "--jinja",
+        "--chat-template-kwargs",
+        "{\"enable_thinking\":false}"
+      ]
+    }
+  },
+  "decoding": {
+    "temperature": 0,
+    "seed": 42,
+    "cache_prompt": false,
+    "stage_budgets": "Pinned lookup source; graph 360 response tokens, two opens and six calls per observation",
+    "candidate_invalid_batch_retries": 1
+  },
+  "reply_cache": "Empty per arm; completed valid-claim upstream bytes only within filing and model; no verifier reply reuse",
+  "files": {
+    "artifacts/phase06/8b-verifier-holdout/BRIEF.md": "ff9b283f67a8c5c9dff675db07cf70db479851a6db7e7d779cbd7eed019c9e3a",
+    "artifacts/phase06/8b-verifier-holdout/CUSTODY.md": "f62805d5af307efcb484130f52c8e475d8cb1f889a4770f3859be5702a9a010e",
+    "artifacts/phase06/8b-verifier-holdout/custody-receipt.json": "5fb10a883bd29724fe387f0a2631ab04dd5dd54b21dbb0a1468aa62f8d068173",
+    "artifacts/phase06/8b-verifier-holdout/selection-receipt.json": "203dad7954763bf98e3d514f7a42192c328a7cb8f7aef0a431de69d8424b126c",
+    "artifacts/phase06/FRESH_LIVE_LOOKUP_PROTOCOL.md": "2556235633525b7bc0026478a68ec69bbba0f64f85db954d37585f27761d7318",
+    "artifacts/phase06/annual_verifier_holdout.py": "3cbd42c69458f4262f895137337951b471cedb783faa2a2256cf8e60fab29cec",
+    "artifacts/phase06/extraction_pilot_model.py": "b87d17b1594153ae58b7f447956a00185a2d6698cfe099cebf9c3a04ee73cde9",
+    "artifacts/phase06/fresh_live_lookup_evaluation.py": "eb67a2e65ae760b5d004fe631a74d50728cfc570b87fc7df257a199517238a6b",
+    "artifacts/phase06/live_revenue_lookup.py": "4e8cac7f1c2068646e2e1e3b2bae1863eb46e1836a34f2d69bcb255e645c9bd6",
+    "artifacts/phase06/qwen3-4b-comparison/q4-k-m-run.json.gz": "d305034eb6a5823c95d629b3f0c219232b1274d4c42d3dc71d02a43bc1de319a",
+    "artifacts/phase06/revenue_selection_acceptance.py": "ff0d08c31932b124237b6b125604e0887d9eb138907b7e1cece29b4771397212",
+    "artifacts/phase06/revenue_selection_model.py": "cf360ccad5aea0d75183375c4c83f933409b5d95e0ce3a257624bdea4b3a8b49",
+    "artifacts/phase06/score_annual_lookup_measurement.py": "a56f9edf8fb51eabb0aeb97a3edc412ee635266dc04887075133a76d2d9265fa",
+    "artifacts/phase06/score_annual_verifier_holdout.py": "c65e78db89279f29dadf0802234e7cc83bca5e213039f2925e5710f2465e8192",
+    "scripts/compare_disclosure_challenger.py": "5822ba7f73625be106c9bfe330e991d43cf5a7e612b39ed044cf2f502f0c9902",
+    "scripts/preflight_8b_verifier_runtime.py": "4090c4dc942321ba53d4efc1cfefcc0bb827be751500b83be5c272aa756763d5",
+    "scripts/run_annual_verifier_holdout.py": "5fc971adbe4922040dc9f08b4dc8fc5de3eb61739541bb91141df740585804ad",
+    "uv.lock": "30b063b1bed5c5b280c6203423d7e5ccb5917e6f18b2e21a3dc37158f1ba00b1"
+  }
+}
