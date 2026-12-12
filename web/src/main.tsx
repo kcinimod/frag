@@ -787,7 +787,7 @@ function App() {
   }
 
   return (
-    <main>
+    <main className={explorer ? 'trace-page' : undefined}>
       <header className="masthead">
         <span>FRAG</span>
         <nav aria-label="Workspace">

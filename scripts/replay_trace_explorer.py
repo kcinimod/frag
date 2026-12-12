@@ -102,6 +102,19 @@ def main() -> None:
                 release_split.set()
                 live_planner = page.get_by_role("button", name="Propose plan Running")
                 expect(live_planner).to_be_visible()
+                flow = page.get_by_role("region", name="Execution flow")
+                expect(flow).to_be_visible(timeout=1500)
+                assert live_planner.evaluate("node => node.getBoundingClientRect().top") > flow.get_by_role(
+                    "button", name="Resolve request Finished",
+                ).evaluate("node => node.getBoundingClientRect().bottom")
+                active_arrow = flow.locator(".trace-connector[data-active=true]")
+                expect(active_arrow).to_have_count(1)
+                expect(active_arrow.locator(".trace-connector-fill")).to_have_css("animation-name", "trace-progress")
+                expect(live_planner).to_contain_text("ms est.")
+                page.emulate_media(reduced_motion="reduce")
+                expect(active_arrow.locator(".trace-connector-fill")).to_have_css("animation-name", "none")
+                expect(active_arrow.locator(".trace-connector-fill")).to_be_visible()
+                page.emulate_media(reduced_motion="no-preference")
                 expect(page.get_by_role("button", name="Clear traces")).to_be_disabled()
                 live_url = page.url
                 resolve = page.get_by_role("button", name="Resolve request Finished")
@@ -125,6 +138,8 @@ def main() -> None:
                 answer = page.get_by_role("region", name="Answer")
                 expect(answer.get_by_text("FY2023 reported consolidated revenue", exact=True)).to_be_visible()
                 expect(page.get_by_role("button", name="Propose plan Finished")).not_to_contain_text("est.")
+                expect(active_arrow).to_have_count(0)
+                expect(page.get_by_role("region", name="Trace run")).to_contain_text("total server time")
                 with page.expect_popup() as excerpt_info:
                     answer.get_by_role("link").first.click()
                 excerpt = excerpt_info.value
@@ -141,6 +156,9 @@ def main() -> None:
                 page.emulate_media(reduced_motion="reduce")
                 resolve.tap()
                 expect(page.get_by_role("heading", name="Resolve request")).to_be_visible()
+                assert stage_details.evaluate("node => node.getBoundingClientRect().top") >= flow.evaluate(
+                    "node => node.getBoundingClientRect().bottom",
+                )
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
                 navigation.get_by_role("link", name="Source inspector").click()
@@ -152,9 +170,13 @@ def main() -> None:
                 filing.get_by_role("link", name="View trace").click()
                 filing_url = page.url
                 expect(page.get_by_role("button", name="Propose plan Skipped")).to_be_visible()
+                skip_arrow = flow.locator(".trace-connector[data-status=skipped]").first
+                expect(skip_arrow.locator(".trace-connector-fill")).to_have_css("border-inline-start-style", "dashed")
                 assert len(question_posts) == 2
                 page.reload()
+                expect(skip_arrow).to_be_visible()
                 expect(page.get_by_role("region", name="Answer")).to_be_visible()
+                assert page.url == filing_url and len(question_posts) == 2
                 navigation.get_by_role("link", name="Source inspector").click()
                 expect(filing_question).to_have_value("What was revenue?")
                 expect(filing.get_by_role("link", name="View trace")).to_be_visible()
@@ -174,6 +196,8 @@ def main() -> None:
                 filing.get_by_role("button", name="Ask").click()
                 filing.get_by_role("link", name="View trace").click()
                 expect(page.get_by_role("button", name="Propose plan Failed")).to_be_visible()
+                expect(flow.locator(".trace-connector[data-status=failed]")).to_be_visible()
+                expect(active_arrow).to_have_count(0)
                 expect(answer).to_contain_text("FRAG could not complete the question.")
                 expect(page.get_by_text("private planner diagnostic", exact=False)).to_have_count(0)
                 fail_planner.clear()
@@ -196,7 +220,10 @@ def main() -> None:
                 page.get_by_role("button", name="Collapse Recover context").click()
                 expect(page.get_by_role("button", name="Search for evidence Finished")).to_have_count(0)
                 page.get_by_role("button", name="Expand Recover context").click()
-                page.get_by_role("button", name="Search for evidence Finished").click()
+                recovery = flow.get_by_role("button", name="Recover context Finished")
+                attempts = recovery.locator("xpath=ancestor::li[1]").locator(":scope > ol")
+                expect(attempts.locator(":scope > li > .trace-connector").first).to_be_visible()
+                attempts.get_by_role("button", name="Search for evidence Finished").click()
                 expect(page.get_by_role("heading", name="Search for evidence")).to_be_visible()
 
                 drop_next_stream.set()
@@ -204,9 +231,12 @@ def main() -> None:
                 explorer_ask.click()
                 expect(page.get_by_text("Connection ended before", exact=False)).to_be_visible()
                 expect(page.get_by_role("button", name="Load evidence scope Interrupted")).to_be_visible()
+                expect(flow.locator(".trace-connector[data-status=interrupted]")).to_be_visible()
+                expect(active_arrow).to_have_count(0)
                 interrupted_url = page.url
                 page.reload()
                 expect(page.get_by_text("Connection ended before", exact=False)).to_be_visible()
+                expect(flow.locator(".trace-connector[data-status=interrupted]")).to_be_visible()
                 assert page.url == interrupted_url and len(question_posts) == 7
 
                 release.clear()

@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { traceHref, type TraceQuestion, type TraceRun, type TraceRuns, type TraceStage } from './traceRuns';
 
 const stageTitles: Record<string, string> = {
@@ -16,7 +16,9 @@ const stageTitles: Record<string, string> = {
   recovery_calculate: 'Calculate growth',
 };
 
-const stageStatuses = { running: 'Running', finished: 'Finished', failed: 'Failed', skipped: 'Skipped' };
+const stageStatuses = {
+  running: 'Running', finished: 'Finished', failed: 'Failed', skipped: 'Skipped', interrupted: 'Interrupted',
+};
 const runStatuses = { running: 'Running', completed: 'Completed', failed: 'Failed', interrupted: 'Interrupted' };
 const titleFor = (stage: TraceStage) => stageTitles[stage.kind] ?? fieldLabel(stage.kind);
 const modeLabel = (mode: TraceQuestion['mode']) => ({ filing: 'Selected filing',
@@ -73,17 +75,7 @@ function StagePayload({ label, payload }: { label: string; payload?: Record<stri
   </section>;
 }
 
-function displayedStages(stages: TraceStage[], expanded: string[]) {
-  function descendants(parent?: string, depth = 0): { stage: TraceStage; depth: number }[] {
-    return stages.filter(stage => stage.parent_id === parent).flatMap(stage => [
-      { stage, depth },
-      ...(expanded.includes(stage.id) ? descendants(stage.id, depth + 1) : []),
-    ]);
-  }
-  return descendants();
-}
-
-function Waterfall({ run, answer }: { run: TraceRun; answer: ReactNode }) {
+function TraceFlow({ run, answer }: { run: TraceRun; answer: ReactNode }) {
   const [inspected, setInspected] = useState<string>();
   const [evidence, setEvidence] = useState<string>();
   const [collapsed, setCollapsed] = useState<string[]>([]);
@@ -115,11 +107,67 @@ function Waterfall({ run, answer }: { run: TraceRun; answer: ReactNode }) {
     return () => window.clearInterval(timer);
   }, [anchor]);
 
-  const latestMeasurement = Math.max(0, ...run.stages.map(stage => (stage.start_ms ?? 0) + (stage.duration_ms ?? 0)));
-  const axis = run.totalMs ?? Math.max(latestMeasurement, estimate ?? 0);
-  const rows = displayedStages(run.stages, run.stages.filter(stage => !collapsed.includes(stage.id)).map(stage => stage.id));
-  const selectedIndex = rows.findIndex(({ stage }) => stage.id === selected?.id);
   const isRunning = run.status === 'running';
+  const latestMeasurement = Math.max(0, ...run.stages.map(stage => (stage.start_ms ?? 0) + (stage.duration_ms ?? 0)));
+  const estimatedServerTime = Math.max(latestMeasurement, estimate ?? 0);
+  const currentParents = new Set<string>();
+  let activeId = current?.id;
+  for (let parent = current?.parent_id; parent; parent = run.stages.find(stage => stage.id === parent)?.parent_id) {
+    currentParents.add(parent);
+    if (collapsed.includes(parent)) activeId = parent;
+  }
+  const stagesByParent = new Map<string | undefined, TraceStage[]>();
+  for (const stage of run.stages) {
+    const siblings = stagesByParent.get(stage.parent_id);
+    if (siblings) siblings.push(stage);
+    else stagesByParent.set(stage.parent_id, [stage]);
+  }
+  const visibleStages: TraceStage[] = [];
+
+  function renderStages(parent?: string) {
+    const stages = stagesByParent.get(parent) ?? [];
+    if (!stages.length) return null;
+    return <ol className="trace-stage-list" role="list">{stages.map((stage, index) => {
+      visibleStages.push(stage);
+      const hasChildren = stagesByParent.has(stage.id);
+      const expanded = !collapsed.includes(stage.id);
+      const running = isRunning && stage.status === 'running';
+      const status = !isRunning && stage.status === 'running' ? 'interrupted' : stage.status;
+      const label = stageStatuses[status];
+      const duration = stage.duration_ms ?? (running && stage.start_ms !== undefined
+        ? Math.max(0, estimatedServerTime - stage.start_ms) : undefined);
+      const highlighted = !!evidence && !!stage.evidence_refs?.includes(evidence);
+
+      return <li key={stage.id}>
+        {(parent !== undefined || index > 0 || status !== 'finished') && (
+          <span className="trace-connector" data-status={status} data-active={running && stage.id === activeId}
+            aria-hidden="true">
+            <span className="trace-connector-fill" />
+          </span>
+        )}
+        <div className="trace-node" data-status={status}>
+          <button type="button" className="trace-stage"
+            aria-label={`${titleFor(stage)} ${label}`} aria-pressed={selected?.id === stage.id}
+            aria-description={duration === undefined ? undefined : `${timeLabel(duration)}${running ? ' estimated' : ' measured'}`}
+            onClick={() => setInspected(stage.id)}>
+            <span className="trace-stage-name">{titleFor(stage)}{highlighted && <small>Evidence linked</small>}</span>
+            <span className="trace-stage-status">{label}</span>
+            {duration !== undefined && <span className="trace-duration">{timeLabel(duration)}{running && ' est.'}</span>}
+          </button>
+          {hasChildren && <button className="trace-expand" type="button" aria-expanded={expanded}
+            aria-label={`${expanded ? 'Collapse' : 'Expand'} ${titleFor(stage)}`}
+            onClick={() => {
+              if (expanded) setInspected(stage.id);
+              setCollapsed(expanded ? [...collapsed, stage.id] : collapsed.filter(id => id !== stage.id));
+            }}>{expanded ? '−' : '+'}</button>}
+        </div>
+        {hasChildren && expanded && renderStages(stage.id)}
+      </li>;
+    })}</ol>;
+  }
+
+  const flow = renderStages();
+  const selectedIndex = visibleStages.findIndex(stage => stage.id === selected?.id);
 
   return <>
     <section className="panel trace-run" aria-label="Trace run">
@@ -136,42 +184,14 @@ function Waterfall({ run, answer }: { run: TraceRun; answer: ReactNode }) {
       {run.status === 'interrupted' && <p role="status">Connection ended before the final outcome. Received stages are available below.</p>}
       {run.error && <p className="error" role="alert">{run.error}</p>}
       <div className="trace-grid">
-        <section className="trace-waterfall" aria-labelledby="waterfall-title">
-          <div className="section-head"><h3 id="waterfall-title">Timing waterfall</h3>
-            {isRunning && inspected && <button type="button" onClick={() => setInspected(undefined)}>Follow live</button>}
+        <section className="trace-flow" aria-labelledby="trace-flow-title">
+          <div className="section-head"><h3 id="trace-flow-title">Execution flow</h3>
+            {isRunning && inspected && <button type="button" onClick={() => {
+              setInspected(undefined);
+              setCollapsed(collapsed.filter(id => !currentParents.has(id)));
+            }}>Follow live</button>}
           </div>
-          <div className="trace-axis"><span>0 ms</span><span>{timeLabel(axis)}{isRunning && ' est.'}</span></div>
-          {rows.map(({ stage, depth }) => {
-            const children = run.stages.some(item => item.parent_id === stage.id);
-            const expanded = !collapsed.includes(stage.id);
-            const running = isRunning && stage.status === 'running';
-            const interrupted = !isRunning && stage.status === 'running';
-            const label = interrupted ? 'Interrupted' : stageStatuses[stage.status];
-            const start = stage.start_ms;
-            const duration = stage.duration_ms ?? (running && start !== undefined ? Math.max(0, axis - start) : undefined);
-            const highlighted = !!evidence && !!stage.evidence_refs?.includes(evidence);
-            return <div key={stage.id} className="trace-row" style={{ '--depth': depth } as CSSProperties}>
-              {children && <button className="trace-expand" type="button" aria-expanded={expanded}
-                aria-label={`${expanded ? 'Collapse' : 'Expand'} ${titleFor(stage)}`}
-                onClick={() => {
-                  if (expanded) setInspected(stage.id);
-                  setCollapsed(expanded ? [...collapsed, stage.id] : collapsed.filter(id => id !== stage.id));
-                }}>{expanded ? '−' : '+'}</button>}
-              <button type="button" className={`trace-stage trace-stage-${stage.status}`}
-                aria-label={`${titleFor(stage)} ${label}`} aria-pressed={selected?.id === stage.id}
-                aria-description={duration === undefined ? undefined : `${timeLabel(duration)}${running ? ' estimated' : ' measured'}`}
-                onClick={() => setInspected(stage.id)}>
-                <span className="trace-stage-name">{titleFor(stage)}{highlighted && <small>Evidence linked</small>}</span>
-                <span className="trace-stage-status">{label}</span>
-                <span className="trace-duration">{duration === undefined ? '—' : `${timeLabel(duration)}${running ? ' est.' : ''}`}</span>
-                <span className="trace-track" aria-hidden="true">
-                  {start !== undefined && duration !== undefined && <span className="trace-bar" style={{
-                    left: `${axis ? 100 * start / axis : 0}%`, width: `${axis ? 100 * duration / axis : 0}%`,
-                  }} />}
-                </span>
-              </button>
-            </div>;
-          })}
+          {flow}
         </section>
         <section className="trace-inspector" aria-label="Stage details">
           {selected ? <>
@@ -180,9 +200,10 @@ function Waterfall({ run, answer }: { run: TraceRun; answer: ReactNode }) {
               <p className="muted">{selected.start_ms !== undefined && `Starts at ${timeLabel(selected.start_ms)}`}
                 {selected.duration_ms !== undefined && ` · ${timeLabel(selected.duration_ms)} measured`}</p>
               <div className="trace-step-buttons">
-                <button type="button" disabled={selectedIndex <= 0} onClick={() => setInspected(rows[selectedIndex - 1]?.stage.id)}>Previous stage</button>
-                <button type="button" disabled={selectedIndex < 0 || selectedIndex + 1 >= rows.length}
-                  onClick={() => setInspected(rows[selectedIndex + 1]?.stage.id)}>Next stage</button>
+                <button type="button" disabled={selectedIndex <= 0}
+                  onClick={() => setInspected(visibleStages[selectedIndex - 1]?.id)}>Previous stage</button>
+                <button type="button" disabled={selectedIndex < 0 || selectedIndex + 1 >= visibleStages.length}
+                  onClick={() => setInspected(visibleStages[selectedIndex + 1]?.id)}>Next stage</button>
               </div>
             </div>
             {!!selected.evidence_refs?.length && <details className="trace-evidence" open>
@@ -259,7 +280,7 @@ export function TraceExplorer({ visible, trace, runId, sources, selectedId, navi
       {starting && <p role="status">Starting…</p>}
       {trace.streamError && <p className="error" role="alert">{trace.streamError}</p>}
     </section>
-    {run ? <Waterfall key={run.id} run={run} answer={renderAnswer(run)} /> : runId && (
+    {run ? <TraceFlow key={run.id} run={run} answer={renderAnswer(run)} /> : runId && (
       <section className="panel" role="status"><h2>Trace unavailable</h2><p>Choose a retained run from Recent traces.</p></section>
     )}
     <section className="panel trace-history" aria-labelledby="trace-history">
