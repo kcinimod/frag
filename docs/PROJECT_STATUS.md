@@ -1,5 +1,14 @@
 # Project status
 
+## Fresh 8B verifier comparison (#180 and #181)
+
+The selection order is pinned by digest. The archive validator, original
+filing lookup replay, and paired scorer are qualified on opened and labeled
+synthetic inputs. Both approved CPU/GPU server pairs passed the startup
+check. The held-out live comparison depends on independent cohort review
+and the accepted freeze.
+[Brief and qualification](../artifacts/phase06/8b-verifier-holdout/BRIEF.md)
+
 ## Stronger local disclosure review (#169)
 
 The five-case fixed-context comparison missed its gate. Qwen3-8B Q4_K_M

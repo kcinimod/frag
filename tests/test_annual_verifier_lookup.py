@@ -1,12 +1,14 @@
 """Qualify the pinned candidate at the filing lookup boundary on opened data."""
 
 import gzip
+from hashlib import sha256
 from importlib import import_module
 from io import BytesIO
 import json
 from pathlib import Path
 import subprocess
 import sys
+from typing import Any
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -63,6 +65,43 @@ def replay_candidate(fixture: Path) -> None:
         None, graph_system, qualify=final.qualification_instruction,
     )
     (fixture / "result.json").write_text(json.dumps(result), encoding="utf-8")
+    exercise_capture_adapter(fixture, source, original, question, result)
+
+
+def exercise_capture_adapter(
+    fixture: Path, source: dict[str, Any], original: bytes, question: dict[str, Any], retained: dict[str, Any],
+) -> None:
+    driver = import_module("run_annual_verifier_holdout")
+    selectors = import_module("revenue_selection_model")
+    responses = {
+        json.dumps(entry["request"], sort_keys=True): entry["reply"] for entry in retained["calls"]
+    }
+
+    def observed_reply(_selector: object, path: str, request: dict[str, Any]) -> dict[str, Any]:
+        assert path == "/v1/chat/completions"
+        lookup = request | {"model": "frag-layout-guidance"}
+        reply = responses[json.dumps(lookup, sort_keys=True)]
+        if "response" not in reply:
+            raise selectors.ModelUnavailable(reply["error"])
+        return dict(reply["response"], model=request["model"])
+
+    selectors.LocalSelector.request = observed_reply
+    single = fixture / "single-case.zip"
+    with ZipFile(single, "w") as archive:
+        archive.writestr("manifest.json", json.dumps({"sources": [source], "questions": [question]}))
+        archive.writestr(source["path"], original)
+    digest = sha256(single.read_bytes()).hexdigest()
+    capture = fixture / "capture"
+    replay = fixture / "replay"
+    capture.mkdir()
+    replay.mkdir()
+    driver.capture_arm("candidate", single, digest, capture, None)
+    driver.capture_arm("candidate", single, digest, replay, capture)
+    name = f"{question['case_id']}.json.gz"
+    assert (capture / name).read_bytes() == (replay / name).read_bytes()
+    record = json.loads(gzip.decompress((capture / name).read_bytes()))
+    assert record["case"] == retained["case"]
+    assert {call["role"] for call in record["calls"]} == {"upstream", "verifier"}
 
 
 if __name__ == "__main__":

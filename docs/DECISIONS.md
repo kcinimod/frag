@@ -1,5 +1,14 @@
 # Decision log
 
+## Device allocation for the fresh 8B comparison (#180)
+
+The retained 4B and 8B server logs show about 9,742 MiB of combined Vulkan
+buffers against 8,151 MiB of GPU memory. The approved setup runs the shared
+4B upstream stages on CPU in both arms and each arm's verifier on Vulkan1.
+Both pairs passed the local startup check. Report lookup latency and startup
+separately. The decision uses the approved evidence gates.
+[Startup evidence](../artifacts/phase06/8b-verifier-holdout/RUNTIME_PREFLIGHT.md)
+
 ## Stop the stronger disclosure reviewer comparison at fixed context (#169)
 
 The approved fixed-context gate required a gain on Avnet or CDW and

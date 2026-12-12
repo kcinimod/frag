@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 from time import perf_counter
+from typing import Any
 
 from compare_disclosure_challenger import CHALLENGER, TEMPLATE_ARGS
 from extraction_pilot_model import local_sockets
@@ -15,6 +16,10 @@ from fresh_live_lookup_evaluation import check_hash, read_record
 from live_revenue_lookup import SETTINGS_PATH, SETTINGS_SHA
 from revenue_selection_acceptance import runtime_hashes
 from revenue_selection_model import LocalSelector
+
+
+UPSTREAM_PORT = 18241
+VERIFIER_PORT = 18242
 
 
 @contextmanager
@@ -48,7 +53,8 @@ def ready_server(
                     process.wait()
 
 
-def preflight(root: Path, output: Path) -> None:
+@contextmanager
+def runtime_pair(root: Path, output: Path, arm: str) -> Iterator[dict[str, Any]]:
     check_hash(SETTINGS_PATH, SETTINGS_SHA)
     settings = read_record(SETTINGS_PATH)["settings"]
     runtime = root / "build/llama-b6500-vulkan/llama-server.exe"
@@ -60,24 +66,26 @@ def preflight(root: Path, output: Path) -> None:
     challenger = model_dir / CHALLENGER["filename"]
     check_hash(baseline, settings["weights"]["sha256"])
     check_hash(challenger, CHALLENGER["sha256"])
+    context_tokens = settings["context_tokens"]
+    verifier, template = (baseline, ()) if arm == "baseline" else (challenger, TEMPLATE_ARGS)
+    with ready_server(
+        runtime, baseline, output, f"{arm}-upstream-4b", UPSTREAM_PORT, context_tokens, "none", 0,
+    ) as upstream:
+        with ready_server(
+            runtime, verifier, output, f"{arm}-verifier", VERIFIER_PORT, context_tokens,
+            settings["device"], settings["gpu_layers"], template,
+        ) as review:
+            yield {"upstream": upstream, "verifier": review}
+
+
+def preflight(root: Path, output: Path) -> None:
     output.mkdir(parents=True)
     sys.addaudithook(local_sockets)
-
     result = {}
-    context_tokens = settings["context_tokens"]
-    for arm, verifier, template in (
-        ("baseline", baseline, ()),
-        ("candidate", challenger, TEMPLATE_ARGS),
-    ):
-        with ready_server(
-            runtime, baseline, output, f"{arm}-upstream-4b", 18241, context_tokens, "none", 0,
-        ) as upstream:
-            with ready_server(
-                runtime, verifier, output, f"{arm}-verifier", 18242, context_tokens,
-                settings["device"], settings["gpu_layers"], template,
-            ) as review:
-                result[arm] = {"upstream": upstream, "verifier": review}
-                print(f"{arm}: upstream and verifier are ready", flush=True)
+    for arm in ("baseline", "candidate"):
+        with runtime_pair(root, output, arm) as startup:
+            result[arm] = startup
+            print(f"{arm}: upstream and verifier are ready", flush=True)
     (output / "startup.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
 
 

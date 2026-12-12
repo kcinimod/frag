@@ -20,4 +20,4 @@ The check verifies the pinned settings archive, runtime binaries and both weight
 | 4B baseline | 4.93 s | 4.41 s | Both ready |
 | 8B candidate | 3.10 s | 8.84 s | Both ready |
 
-These are readiness measurements from the startup check. The experiment brief and live lookup latency gate are pending approval.
+These are readiness measurements from the startup check. The approved experiment reports live lookup latency separately from startup, without a latency threshold.
