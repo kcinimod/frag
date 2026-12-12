@@ -4,8 +4,10 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+import pytest
 from test_collection_workflow import ANCHOR, GROWTH_QUESTION, ROOT
 
+from frag import trace
 from frag.revenue import extract_revenue
 from frag.store import SourceMetadata, SourceStore
 from frag.web import create_app
@@ -53,6 +55,35 @@ def test_bounded_collection_trace_preserves_evidence_when_search_makes_no_progre
     assert recovery["output"]["calls_used"] == 1
     assert recovery["start_ms"] < search["start_ms"]
     assert search["start_ms"] + search["duration_ms"] < recovery["start_ms"] + recovery["duration_ms"]
+    skipped = next(event["stage"] for event in events if event["type"] == "stage-skip")
+    assert skipped["kind"] == "recovery_calculate" and skipped["parent_id"] == recovery["id"]
+    returned = next(event["stage"] for event in events if event["type"] == "stage-finish"
+                    and event["stage"]["kind"] == "return_outcome")
+    observation = answer["observations"][0]
+    assert observation["fact"]["fact_id"] in returned["evidence_refs"]
+    assert observation["citation"]["href"] in [link["href"] for link in returned["output"]["citations"]]
+
+
+def test_trace_projection_does_not_consume_the_recovery_time_budget(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = SourceStore(tmp_path / "store")
+    store.ingest_bytes(gzip.decompress(ANCHOR.read_bytes()), provenance="local_original")
+    now = 0
+    details = trace._details
+
+    def project(fields: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
+        nonlocal now
+        now += 60_000_000_000
+        return details(fields, **kwargs)
+
+    monkeypatch.setattr("frag.collection.perf_counter_ns", lambda: now)
+    monkeypatch.setattr(trace, "perf_counter_ns", lambda: now)
+    monkeypatch.setattr(trace, "_details", project)
+    answer, events = _ask_bounded(store, tmp_path, "How did Microsoft revenue change from FY2021 to FY2023?")
+    assert answer["stop_reason"] == "no_progress"
+    _, children = _recovery_stages(events)
+    assert [stage["kind"] for stage in children] == ["recovery_search"]
 
 
 def test_bounded_collection_trace_links_recovered_fiscal_year_to_calculation(tmp_path: Path) -> None:

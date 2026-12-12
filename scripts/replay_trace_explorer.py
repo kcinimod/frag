@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
 from typing import Any
+from unittest.mock import patch
 
 from flask import Response
 from playwright.sync_api import expect, sync_playwright
@@ -129,6 +130,13 @@ def main() -> None:
                 excerpt = excerpt_info.value
                 expect(excerpt.locator("body")).to_contain_text("211,915")
                 excerpt.close()
+                page.get_by_role("button", name="Retrieve evidence Finished").click()
+                stage_details = page.get_by_role("region", name="Stage details")
+                with page.expect_popup() as stage_info:
+                    stage_details.get_by_role("link").first.click()
+                stage_excerpt = stage_info.value
+                expect(stage_excerpt.locator("body")).to_contain_text("211,915")
+                stage_excerpt.close()
                 page.set_viewport_size({"width": 375, "height": 800})
                 page.emulate_media(reduced_motion="reduce")
                 resolve.tap()
@@ -178,7 +186,6 @@ def main() -> None:
                 page.get_by_role("button", name="Retrieve evidence Finished").click()
                 expect(page.get_by_text("Ranked candidates", exact=True)).to_be_visible()
                 expect(page.get_by_role("button", name="Propose plan", exact=False)).to_have_count(0)
-                stage_details = page.get_by_role("region", name="Stage details")
                 stage_details.locator(".trace-evidence").get_by_role("button").first.click()
                 expect(page.get_by_role("button", name="Check evidence Finished")).to_contain_text("Evidence linked")
 
@@ -211,6 +218,17 @@ def main() -> None:
                 expect(page.get_by_role("button", name="Propose plan Interrupted")).to_be_visible()
                 release.set()
 
+                # Lower the trace copy limit to exercise truncation with the retained filing.
+                with patch("frag.trace.MAX_OUTCOME_BYTES", 2048):
+                    scope.select_option("filing")
+                    explorer_question.fill(QUESTION)
+                    explorer_ask.click()
+                    omissions = answer.get_by_text("Some answer details exceed the trace limit.")
+                    expect(omissions).to_be_visible()
+                page.reload()
+                expect(omissions).to_be_visible()
+                expect(answer.get_by_role("link").first).to_be_visible()
+
                 for index in range(10):
                     explorer_question.fill(f"What was revenue? <example {index}>")
                     explorer_ask.click()
@@ -226,7 +244,7 @@ def main() -> None:
                 expect(recent.get_by_text("No recent traces.")).to_be_visible()
                 page.reload()
                 expect(recent.get_by_text("No recent traces.")).to_be_visible()
-                assert len(question_posts) == 18
+                assert len(question_posts) == 19
                 browser.close()
         finally:
             release.set()

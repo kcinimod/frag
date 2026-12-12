@@ -20,7 +20,7 @@ export type TraceStage = {
 type TraceEvent = { version: 1; run_id: string; sequence: number } & (
   ({ type: 'run-start'; question_truncated?: boolean } & TraceQuestion) |
   { type: 'stage-start' | 'stage-finish' | 'stage-skip'; stage: TraceStage } |
-  { type: 'terminal'; total_ms: number; outcome?: unknown; error?: string; omitted_stages?: number }
+  { type: 'terminal'; total_ms: number; outcome?: unknown; error?: string; omitted_stages?: number; outcome_truncated?: boolean }
 );
 
 export type TraceRun = TraceQuestion & {
@@ -33,6 +33,7 @@ export type TraceRun = TraceQuestion & {
   currentStageId?: string;
   totalMs?: number;
   outcome?: unknown;
+  outcomeTruncated?: boolean;
   error?: string;
   detailsOmitted?: boolean;
   omittedStages?: number;
@@ -72,7 +73,6 @@ function saveRuns(runs: TraceRun[]) {
       })));
     }
     if (serialized.length <= maximumStoredCharacters) sessionStorage.setItem(storageKey, serialized);
-    else sessionStorage.removeItem(storageKey);
   } catch {
     // The current tab can continue with its in-memory runs if storage is unavailable.
   }
@@ -112,7 +112,8 @@ function applyEvent(run: TraceRun | undefined, event: TraceEvent, origin: TraceR
   const next = { ...run, sequence: event.sequence };
   if (event.type === 'terminal') {
     return {
-      ...next, totalMs: event.total_ms, outcome: event.outcome, error: event.error, omittedStages: event.omitted_stages,
+      ...next, totalMs: event.total_ms, outcome: event.outcome, outcomeTruncated: event.outcome_truncated,
+      error: event.error, omittedStages: event.omitted_stages,
       status: event.error ? 'failed' : 'completed',
     };
   }
@@ -209,7 +210,7 @@ export function useTraceRuns() {
         if (run?.status === 'running') run = { ...run, status: 'interrupted' };
       }
       if (run) {
-        run = response.ok ? { ...run, outcome: answer, status: 'completed' }
+        run = response.ok ? { ...run, outcome: run.outcome ?? answer, status: 'completed' }
           : { ...run, error: answer.error, status: 'failed' };
         retain(run);
       }

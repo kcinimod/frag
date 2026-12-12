@@ -73,6 +73,8 @@ def test_stream_reports_blocked_planner_and_preserves_answer(tmp_path: Path) -> 
         ("check_evidence", 10, 3), ("propose_plan", 14, 36),
         ("validate_execute", 51, 3), ("return_outcome", 55, 1),
     ]
+    match = finishes[2]["output"]["matching_observations"][0]
+    assert client.get(match["citation"]["href"]).text.endswith("211,915\n")
     assert finishes[4]["output"]["proposal"] == {"operation": "lookup", "fact_id": fact_id}
     ordinary = client.post(route, headers=HEADERS, json={"question": QUESTION}).get_json()
     assert terminal["outcome"] == ordinary
@@ -112,11 +114,33 @@ def test_completed_filing_trace_explains_outcome_and_skipped_work(
     assert stages["propose_plan"]["status"] == planner_status
     validation = stages["validate_execute"]
     assert validation["status"] == ("failed" if status == "invalid_plan" else "skipped")
+    if status == "invalid_plan":
+        assert stages["propose_plan"]["output"]["proposal"]["fact_id"] == "unknown"
     if validation["status"] == "skipped":
         assert "duration_ms" not in validation
         assert validation["output"]["reason"]
     assert str(tmp_path) not in response.get_data(as_text=True)
     assert "private" not in response.get_data(as_text=True)
+
+
+def test_completed_trace_bounds_its_copy_of_the_answer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    store = SourceStore(tmp_path / "store")
+    source = store.ingest_bytes(gzip.decompress(ARCHIVE.read_bytes()), provenance="local_original")
+    fact = next(fact for fact in source["facts"] if fact["reporting_period"]["fiscal_year"] == 2023)
+    client = create_app(store, tmp_path, planner=lambda _: json.dumps({
+        "operation": "lookup", "fact_id": fact["fact_id"],
+    })).test_client()
+    route = f'/api/sources/{source["source_id"]}/lookup'
+    monkeypatch.setattr("frag.trace.MAX_OUTCOME_BYTES", 2048)
+
+    ordinary = client.post(route, headers=HEADERS, json={"question": QUESTION}).get_json()
+    captured = client.post(route, headers=HEADERS, json={"question": QUESTION, "trace": "completed"}).get_json()
+    terminal = captured.pop("explorer_trace")["events"][-1]
+    assert captured == ordinary
+    assert terminal["outcome_truncated"]
+    assert len(json.dumps(terminal["outcome"])) <= 2048
+    assert terminal["outcome"]["fact"]["normalized_amount"] == "211915000000"
+    assert terminal["outcome"]["citations"][0]["id"] == "revenue"
 
 
 def test_unexpected_planner_error_is_captured_without_internal_details(tmp_path: Path) -> None:

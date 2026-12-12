@@ -215,6 +215,28 @@ def test_collection_live_trace_ranks_verified_and_excluded_observations(tmp_path
     assert "note-8" in stages["check_evidence"]["output"]["note_ids"]
 
 
+def test_collection_trace_omits_private_source_url(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+    from frag.store import SourceMetadata, SourceStore
+    from frag.verification import REFERENCE
+    from frag.web import create_app
+
+    store = SourceStore(tmp_path / "store")
+    url = "https://synthetic:private@example.invalid/report?token=private"
+    monkeypatch.setitem(REFERENCE["identity"], "reviewed_copy_url", url)
+    store.ingest_bytes(gzip.decompress(ANCHOR.read_bytes()), provenance="local_original",
+                       metadata=SourceMetadata(source_url=url))
+    client = create_app(store, tmp_path).test_client()
+    response = client.post("/api/collection/lookup", headers={"X-Frag-Ask": "1"}, json={
+        "question": "What was Microsoft's revenue in FY2023?", "trace": "completed",
+    })
+    assert response.status_code == 200
+    body = response.get_json()
+    assert body["source"]["source_url"] == url
+    trace = body["explorer_trace"]
+    assert "token=private" not in json.dumps(trace)
+    assert trace["events"][-1]["outcome"]["source"]["source_url"] is None
+
+
 def test_collection_live_trace_preserves_calculation_and_partial_observations(tmp_path: Path) -> None:
     from frag.store import SourceMetadata, SourceStore
     from frag.web import create_app

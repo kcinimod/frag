@@ -447,12 +447,13 @@ class _GrowthActions:
     ) -> str | None:
         if self.trace is None:
             return None
-        arguments = asdict(action)
-        return self.trace.start(
-            "recovery_" + operation,
-            {"operation": operation, "arguments": arguments, "reason": reason},
-            parent_id=self.trace_parent_id, evidence_refs=_recovery_refs(arguments),
-        )
+        with self.trace.instrumentation():
+            arguments = asdict(action)
+            return self.trace.start(
+                "recovery_" + operation,
+                {"operation": operation, "arguments": arguments, "reason": reason},
+                parent_id=self.trace_parent_id, evidence_refs=_recovery_refs(arguments),
+            )
 
     def _finish(
         self, operation: str,
@@ -466,17 +467,18 @@ class _GrowthActions:
             "result": result, "accepted": accepted,
         })
         if self.trace is not None and span is not None:
-            details = result.copy()
-            for key in ("fact_ids", "context_ids"):
-                ids = details.get(key, ())
-                if len(ids) > MAX_ITEMS:
-                    details[key] = ids[:MAX_ITEMS]
-                    details[f"{key}_omitted"] = len(ids) - MAX_ITEMS
-                    details["truncated"] = True
-            output = {"accepted": accepted, "result": details}
-            if not accepted:
-                output["budget_limit"] = self.limit
-            self.trace.finish(span, output, evidence_refs=_recovery_refs(arguments) + _recovery_refs(details))
+            with self.trace.instrumentation():
+                details = result.copy()
+                for key in ("fact_ids", "context_ids"):
+                    ids = details.get(key, ())
+                    if len(ids) > MAX_ITEMS:
+                        details[key] = ids[:MAX_ITEMS]
+                        details[f"{key}_omitted"] = len(ids) - MAX_ITEMS
+                        details["truncated"] = True
+                output = {"accepted": accepted, "result": details}
+                if not accepted:
+                    output["budget_limit"] = self.limit
+                self.trace.finish(span, output, evidence_refs=_recovery_refs(arguments) + _recovery_refs(details))
         return accepted
 
     def search(self, action: SearchAction, selected: list[IndexedFact]) -> list[IndexedFact]:
@@ -812,14 +814,15 @@ def _answer_bounded_growth(
 ) -> tuple[dict[str, Any], list[str], list[dict[str, Any]]]:
     trace = actions.trace
     if trace is not None:
-        actions.trace_parent_id = trace.start(
-            "recover_context", {
-                "snapshot_id": index.manifest["snapshot_id"], "budget": asdict(actions.budget),
-                "prior_year": request["prior_year"], "current_year": request["current_year"],
-                "initial_evidence_ids": [entry.fact["fact_id"] for entry in initial],
-            },
-            parent_id=parent_id, evidence_refs=[entry.fact["fact_id"] for entry in initial],
-        )
+        with trace.instrumentation():
+            actions.trace_parent_id = trace.start(
+                "recover_context", {
+                    "snapshot_id": index.manifest["snapshot_id"], "budget": asdict(actions.budget),
+                    "prior_year": request["prior_year"], "current_year": request["current_year"],
+                    "initial_evidence_ids": [entry.fact["fact_id"] for entry in initial],
+                },
+                parent_id=parent_id, evidence_refs=[entry.fact["fact_id"] for entry in initial],
+            )
     answer, ids, context = _answer_growth(index, request, initial, context_limit, actions,
                                          initial_context_limit=initial_context_limit, citations=citations,
                                          retain_partial_context=retain_partial_context)
@@ -853,6 +856,10 @@ def _answer_bounded_growth(
     elif answer["stop_reason"] != "sufficient_evidence":
         answer["stop_reason"] = "no_progress"
     if trace is not None and actions.trace_parent_id is not None:
+        if not any(action["operation"] == "calculate" for action in actions.actions):
+            reason = (f"Recovery reached the {actions.limit} limit." if actions.limit
+                      else "Recovery did not establish a compatible pair with the required filing context.")
+            trace.skip("recovery_calculate", reason, parent_id=actions.trace_parent_id)
         trace.finish(
             actions.trace_parent_id,
             {"stop_reason": answer["stop_reason"], "budget_limit": actions.limit, "calls_used": len(actions.actions)},
@@ -869,8 +876,14 @@ def ask_collection(
     budget: RecoveryBudget | None = None, trace: QuestionTrace | None = None,
 ) -> dict[str, Any]:
     started = perf_counter_ns()
+    initial_overhead = trace.overhead_ns if trace is not None else 0
+
+    def elapsed() -> int:
+        overhead = trace.overhead_ns - initial_overhead if trace is not None else 0
+        return perf_counter_ns() - started - overhead
+
     return _ask_collection(index, question, record, context_limit, initial_fact_limit, mode,
-                           budget or RecoveryBudget(), lambda: perf_counter_ns() - started,
+                           budget or RecoveryBudget(), elapsed,
                            initial_context_limit=initial_context_limit, trace=trace)
 
 
@@ -892,7 +905,8 @@ def _ask_collection(
     if mode not in ("one-pass", "bounded"):
         raise SourceError("Choose one-pass or bounded collection retrieval.")
     if trace is not None:
-        resolve_stage = trace.start("resolve_request", {"question": question, "scope": "collection"})
+        with trace.instrumentation():
+            resolve_stage = trace.start("resolve_request", {"question": question, "scope": "collection"})
     request, clarification = _resolve(index, question)
     if index.manifest["index_version"] == "collection-index-v1":
         if request and request["operation"] == "growth":
@@ -901,8 +915,9 @@ def _ask_collection(
         elif clarification.startswith(LOOKUP_CLARIFICATION):
             clarification = LOOKUP_CLARIFICATION
     if trace is not None:
-        trace.finish(resolve_stage, {"request": request, "message": clarification} if request is None
-                     else {"request": request})
+        with trace.instrumentation():
+            trace.finish(resolve_stage, {"request": request, "message": clarification} if request is None
+                         else {"request": request})
     result: dict[str, Any] = {"snapshot_id": index.manifest["snapshot_id"], "request": request}
     ranked = []
     selected: list[str] = []
@@ -918,7 +933,8 @@ def _ask_collection(
             trace.skip("validate_execute", clarification)
     else:
         if trace is not None:
-            retrieval_stage = trace.start("retrieve_evidence", {"request": request, "context_limit": context_limit})
+            with trace.instrumentation():
+                retrieval_stage = trace.start("retrieve_evidence", {"request": request, "context_limit": context_limit})
         growth = request["operation"] == "growth"
         years = (request["prior_year"], request["current_year"]) if growth else (request["fiscal_year"],)
         words = _words(question)
@@ -951,11 +967,12 @@ def _ask_collection(
         if growth:
             initial = eligible[:min(initial_fact_limit or context_limit, initial_context_limit or context_limit)]
         if trace is not None:
-            initial_selection = initial if growth else eligible if len(bases) > 1 else eligible[:1]
-            _trace_retrieval(trace, retrieval_stage, ranked, initial_selection)
-            check_stage = trace.start("check_evidence", {
-                "request": request, "checks_requested": "Pinned filing excerpts and comparison requirements",
-            }, evidence_refs=[entry.fact["fact_id"] for entry in initial_selection])
+            with trace.instrumentation():
+                initial_selection = initial if growth else eligible if len(bases) > 1 else eligible[:1]
+                _trace_retrieval(trace, retrieval_stage, ranked, initial_selection)
+                check_stage = trace.start("check_evidence", {
+                    "request": request, "checks_requested": "Pinned filing excerpts and comparison requirements",
+                }, evidence_refs=[entry.fact["fact_id"] for entry in initial_selection])
         else:
             check_stage = None
         if growth:

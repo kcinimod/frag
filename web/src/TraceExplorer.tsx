@@ -95,8 +95,8 @@ function Waterfall({ run, answer }: { run: TraceRun; answer: ReactNode }) {
   const stopped = run.status === 'completed'
     ? run.stages.find(stage => stage.status === 'skipped' && stage.kind !== 'return_outcome')
     : undefined;
-  const stopStage = stopped && reversed.find(stage =>
-    stage.status === 'finished' && stage.kind !== 'return_outcome');
+  const stopStage = stopped && (run.stages.find(stage => stage.id === stopped.parent_id) ??
+    reversed.find(stage => stage.status === 'finished' && stage.kind !== 'return_outcome'));
   const answered = outcome?.status === 'answered' || outcome?.status === 'calculated' ||
     outcome?.status === 'undefined_zero_baseline';
   const finalStage = reversed.find(stage => stage.status === 'failed') ?? stopStage ??
@@ -199,6 +199,9 @@ function Waterfall({ run, answer }: { run: TraceRun; answer: ReactNode }) {
     {(run.outcome !== undefined || run.error) && <section className="panel trace-answer" aria-labelledby="trace-answer">
       <h2 id="trace-answer">Answer</h2>
       {run.error ? <p>{run.error}</p> : answer}
+      {run.outcomeTruncated && <p className="muted">Some answer details exceed the trace limit.</p>}
+      {run.outcomeTruncated && Object.entries(outcome ?? {}).map(([key, value]) =>
+        key.endsWith('_omitted') && typeof value === 'number' && <p className="muted" key={key}>{fieldLabel(key)} · {value}</p>)}
     </section>}
   </>;
 }

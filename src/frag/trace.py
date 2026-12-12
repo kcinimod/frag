@@ -2,8 +2,11 @@
 
 import json
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
+from time import perf_counter_ns
 from typing import Any, cast
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 VERSION = 1
@@ -11,6 +14,7 @@ MAX_STAGES = 64
 MAX_ITEMS = 24
 MAX_TEXT = 4096
 MAX_DETAILS_BYTES = 16 * 1024
+MAX_OUTCOME_BYTES = 64 * 1024
 LOCAL_PATH = re.compile(r"(?<![\w:/])(?:[A-Za-z]:[\\/]|\\\\|/(?![\s/]))[^\r\n\"'<>]+")
 CITATION_HREF = re.compile(r"/api/(?:collection|sources/[^/]+/(?:growth|lookup))/citations/[A-Za-z0-9%:/_.?=&-]+")
 
@@ -43,10 +47,10 @@ def _limit(value: Any, depth: int = 0) -> tuple[Any, bool]:
     return None, True
 
 
-def _details(fields: dict[str, Any]) -> dict[str, Any]:
+def _details(fields: dict[str, Any], *, max_bytes: int = MAX_DETAILS_BYTES) -> dict[str, Any]:
     """Keep explicitly projected fields in priority order within the detail budget."""
     result: dict[str, Any] = {}
-    remaining = MAX_DETAILS_BYTES
+    remaining = max_bytes
     truncated = False
     for key, value in fields.items():
         limited, omitted = _limit(value)
@@ -92,6 +96,7 @@ class QuestionTrace:
         self._sequence = 0
         self._stage_count = 0
         self._omitted_stages = 0
+        self.overhead_ns = 0
         self._running: dict[str, tuple[float, dict[str, Any]]] = {}
         saved_question, was_truncated = _text(question)
         self._event(
@@ -99,6 +104,15 @@ class QuestionTrace:
             **({"source_id": _text(source_id)[0]} if source_id is not None else {}),
             **({"question_truncated": True} if was_truncated else {}),
         )
+
+    @contextmanager
+    def instrumentation(self) -> Iterator[None]:
+        """Account for observer work separately from the workflow's recovery budget."""
+        started = perf_counter_ns()
+        try:
+            yield
+        finally:
+            self.overhead_ns += perf_counter_ns() - started
 
     def _event(self, event_type: str, **fields: Any) -> None:
         self._emit({"version": VERSION, "run_id": self._run_id, "sequence": self._sequence,
@@ -154,9 +168,10 @@ class QuestionTrace:
         if error is not None:
             for stage_id in reversed(tuple(self._running)):
                 self.finish(stage_id, {"error": error}, failed=True)
+        total_ms = _milliseconds(self._clock() - self._started)
+        answer = _terminal_answer(outcome) if outcome is not None else {"error": error}
         self._event(
-            "terminal", total_ms=_milliseconds(self._clock() - self._started),
-            **({"outcome": outcome} if outcome is not None else {"error": error}),
+            "terminal", total_ms=total_ms, **answer,
             **({"omitted_stages": self._omitted_stages} if self._omitted_stages else {}),
         )
 
@@ -169,6 +184,52 @@ def _references(refs: Iterable[str]) -> list[str]:
     return list(dict.fromkeys(_text(ref)[0] for ref in refs))[:64]
 
 
+def _terminal_answer(result: dict[str, Any]) -> dict[str, Any]:
+    source = result.get("source") or {}
+    if isinstance(url := source.get("source_url"), str):
+        try:
+            parts = urlsplit(url)
+            redact_url = parts.scheme not in ("http", "https") or "@" in parts.netloc or bool(parts.query or parts.fragment)
+        except ValueError:
+            redact_url = True
+        if redact_url:
+            result = result | {"source": source | {"source_url": None}}
+    if len(json.dumps(result, separators=(",", ":"))) <= MAX_OUTCOME_BYTES:
+        return {"outcome": result}
+
+    def fact_summary(fact: dict[str, Any]) -> dict[str, Any]:
+        return {key: fact[key] for key in ("fact_id", "source_id", "status", "raw_amount", "normalized_amount",
+                                           "currency", "scale", "scope", "basis", "role", "reporting_period")
+                if key in fact}
+
+    def citation_summary(citation: dict[str, Any]) -> dict[str, Any]:
+        return {key: citation[key] for key in ("id", "title", "href", "source_id") if key in citation}
+
+    fields = ("status", "operation", "request", "message", "reason", "fiscal_year", "prior_year", "current_year",
+              "percent", "absolute_change", "formula", "comparison_basis", "evidence_version", "stop_reason",
+              "budget_limit", "fiscal_year_inference", "revenue_reconciliation")
+    summary = {key: result[key] for key in fields if key in result}
+    if "fact" in result:
+        summary["fact"] = fact_summary(result["fact"])
+    if "operands" in result:
+        summary["operands"] = [fact_summary(fact) for fact in result["operands"]]
+    if "citations" in result:
+        summary["citations"] = [citation_summary(citation) for citation in result["citations"]]
+    for key in ("observations", "alternatives"):
+        if key in result:
+            summary[key] = [{"fact": fact_summary(item["fact"]), "citation": citation_summary(item["citation"])}
+                            for item in result[key]]
+    for key in ("issues", "scope_caveats", "unresolved_requirements", "comparisons", "trace"):
+        if key in result:
+            summary[key] = result[key]
+    # The UI uses these fields for both full and compact answers.
+    compact = _details(summary, max_bytes=MAX_OUTCOME_BYTES - 1024)
+    for key in ("citations", "operands", "alternatives", "issues", "scope_caveats", "trace"):
+        if key in result:
+            compact.setdefault(key, [])
+    return {"outcome": compact, "outcome_truncated": True}
+
+
 def result_details(result: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
     """Project the outcome and identify evidence used by the answer."""
     fields = ("status", "operation", "fiscal_year", "prior_year", "current_year", "reason", "message",
@@ -177,13 +238,18 @@ def result_details(result: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
     details = {field: result[field] for field in fields if field in result}
     facts = [result["fact"]] if result.get("fact") else []
     facts.extend(result.get("operands", []))
-    facts.extend(item["fact"] for item in result.get("alternatives", []) if "fact" in item)
-    citations = [item["id"] for item in result.get("citations", []) if "id" in item]
+    companions = [*result.get("observations", []), *result.get("alternatives", [])]
+    facts.extend(item["fact"] for item in companions if "fact" in item)
+    evidence = [*result.get("citations", []), *(item["citation"] for item in companions if "citation" in item)]
+    citations = list(dict.fromkeys(item["id"] for item in evidence if "id" in item))
+    links = [{"title": item["title"], "href": item["href"]} for item in evidence if "href" in item]
     references = [item["fact_id"] for item in facts]
     if references:
         details["fact_ids"] = references
     if citations:
         details["citation_ids"] = citations
+    if links:
+        details["citations"] = links
     if "issues" in result:
         details["issues"] = [{key: issue[key] for key in ("code", "role", "fiscal_year", "detail") if key in issue}
                              for issue in result["issues"]]

@@ -6,6 +6,7 @@ from collections.abc import Callable
 from decimal import Decimal
 from time import perf_counter
 from typing import Any, Literal, NotRequired, TypedDict
+from urllib.parse import quote
 
 from frag import dated_revenue
 from frag.citations import (
@@ -479,25 +480,22 @@ def _fact_details(fact: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _proposed_plan_details(proposal: str, facts: list[dict[str, Any]]) -> dict[str, Any]:
+def _proposed_plan_details(proposal: str) -> dict[str, Any]:
     plan = _parse_plan(proposal)
     if not isinstance(plan, dict):
         return {"proposal_status": "not_a_plan_object"}
-    permitted_operations = {"lookup", "growth", *(operation for operation, _ in GROWTH_STEPS)}
-    permitted_refs = {"subtract", "divide", *(fact["fact_id"] for fact in facts)}
-
-    def show(value: object, expected: set[str]) -> object:
-        return value if isinstance(value, str) and value in expected else "Unrecognized value"
+    def show(value: object) -> object:
+        return value if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_.:-]{1,160}", value) else "Unrecognized value"
 
     details: dict[str, Any] = {}
     if "operation" in plan:
-        details["operation"] = show(plan["operation"], permitted_operations)
+        details["operation"] = show(plan["operation"])
     if "fact_id" in plan:
-        details["fact_id"] = show(plan["fact_id"], permitted_refs)
+        details["fact_id"] = show(plan["fact_id"])
     if isinstance(steps := plan.get("steps"), list):
         details["steps"] = [{
-            "operation": show(step.get("operation"), permitted_operations),
-            "inputs": [show(value, permitted_refs) for value in step["inputs"]]
+            "operation": show(step.get("operation")),
+            "inputs": [show(value) for value in step["inputs"]]
             if isinstance(step.get("inputs"), list) else None,
         } if isinstance(step, dict) else {"invalid_step": True} for step in steps]
     return {"proposal": details, **({"omitted_fields": True} if plan != details else {})}
@@ -532,6 +530,13 @@ def ask_revenue(
                  else {request["prior_year"]: "prior", request["current_year"]: "current"})
         selected = [{"role": roles[year], **_fact_details(fact)} for fact in annual_revenue_facts(source)
                     if (year := fact["reporting_period"]["fiscal_year"]) in roles]
+        for item in selected:
+            year = item["reporting_period"]["fiscal_year"]
+            if (item["status"] == "verified" and
+                    (citation := lookup_citation(source, year, "revenue")) is not None):
+                source_id = quote(source["source_id"], safe=":")
+                item["citation"] = {"title": citation["title"],
+                                    "href": f"/api/sources/{source_id}/lookup/citations/{year}/revenue"}
         selected_ids = [item["fact_id"] for item in selected]
         trace.finish(retrieval_stage, {
             "matching_observations": selected, "verification_origin": "preserved evidence",
@@ -578,7 +583,7 @@ def ask_revenue(
             execution_start = perf_counter()
             execution_stage = ""
             if trace is not None:
-                proposed = _proposed_plan_details(proposal, facts)
+                proposed = _proposed_plan_details(proposal)
                 trace.finish(planner_stage, proposed)
                 execution_stage = trace.start("validate_execute", {
                     "request": request, "operands": selected, **proposed,
