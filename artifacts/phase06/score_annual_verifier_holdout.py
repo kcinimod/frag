@@ -10,6 +10,7 @@ from zipfile import ZipFile
 
 from annual_verifier_holdout import verify_runner_archive
 from fresh_live_lookup_evaluation import read_json, read_record, require
+from prepare_fresh_live_lookup import cases
 from revenue_extraction_fresh_replay import block_sockets
 from score_annual_lookup_measurement import score_case
 from verify_expanded_extraction import Record, digest
@@ -61,6 +62,25 @@ def evidence_decision(scores: dict[str, dict[str, Record]], absence_controls: li
     }
 
 
+def coverage_changes(scores: dict[str, dict[str, Record]]) -> Record:
+    def compare(coverage: dict[str, set[tuple[str, ...]]]) -> Record:
+        before, after = coverage["baseline"], coverage["candidate"]
+        return {"baseline": len(before), "candidate": len(after),
+                "gained": sorted(after - before), "lost": sorted(before - after)}
+
+    coverage = {
+        field: compare({arm: {(key,) for key, row in rows.items() if row[field]} for arm, rows in scores.items()})
+        for field in ("exact_cell", "exact_fiscal_year")
+    }
+    covered_notes: dict[str, set[tuple[str, ...]]] = {
+        arm: {(key, note) for key, row in rows.items()
+              for note, covered in row["required_disclosure_citations"].items() if covered}
+        for arm, rows in scores.items()
+    }
+    coverage["required_disclosure_groups"] = compare(covered_notes)
+    return coverage
+
+
 def score_holdout(
     custody: Path, receipt: Path, baseline: Path, candidate: Path, output: Path,
 ) -> None:
@@ -74,30 +94,40 @@ def score_holdout(
         independent = json.loads(scorer.read("review.json"))
 
     reviewed = {row["accession"]: row for row in independent["reviews"]}
-    expected = {row["case_id"]: row for row in independent["expected"]}
     require(len(reviewed) == len(independent["reviews"]) == 12
             and reviewed.keys() == {row["accession"] for row in manifest["sources"]}, "Reviewed filing set differs.")
-    require(len(expected) == len(independent["expected"]) == 40
-            and expected.keys() == {row["case_id"] for row in manifest["questions"]}, "Reviewed question set differs.")
+    reviewed_questions: list[Record] = []
+    reviewed_labels: list[Record] = []
+    for position, source in enumerate(manifest["sources"]):
+        reference = reviewed[source["accession"]]
+        inventory = reference["statement_period_inventory"]
+        years = [observation["fiscal_year"] for observation in reference["observations"]]
+        require(len(inventory) == len(years) == 3 and inventory == sorted(set(years), reverse=True),
+                "Reviewed observation years differ from the statement period inventory.")
+        questions, labels = cases(source, reference, absence=position < 4)
+        reviewed_questions.extend(questions)
+        reviewed_labels.extend(labels)
+    require(reviewed_questions == manifest["questions"] and reviewed_labels == independent["expected"],
+            "Reviewed labels and runner questions differ from the reviewed inventories.")
+    expected = {row["case_id"]: row for row in reviewed_labels}
     scores: dict[str, dict[str, Record]] = {arm: {} for arm in ARMS}
     with ZipFile(BytesIO(originals)) as runner:
         for source, original, questions in file_inputs(runner):
             reference = reviewed[source["accession"]]
             for question in questions:
                 key = question["case_id"]
-                label = expected[key]
-                require(all(label[field] == question[field] for field in ("accession", "fiscal_year")),
-                        f"Reviewed question differs for {key}.")
                 for arm, directory in (("baseline", baseline), ("candidate", candidate)):
                     record = read_record(directory / f"{key}.json.gz")
                     scores[arm][key] = score_case(  # type: ignore[no-untyped-call]
-                        original, source["file_sha256"]["original.htm"], record["case"], label, reference, record["calls"],
+                        original, source["file_sha256"]["original.htm"], record["case"], expected[key], reference,
+                        record["calls"],
                     )
-    absent = [row["case_id"] for row in manifest["questions"] if expected[row["case_id"]]["expected"] == "absent_period"]
+    absent = [row["case_id"] for row in reviewed_labels if row["expected"] == "absent_period"]
     save(output, {
         "archive_sha256": seals,
         "evidence_decision": evidence_decision(scores, absent),
-        "outcomes": {arm: dict(Counter(row["outcome"] for row in cases.values())) for arm, cases in scores.items()},
+        "coverage": coverage_changes(scores),
+        "outcomes": {arm: dict(Counter(row["outcome"] for row in rows.values())) for arm, rows in scores.items()},
         "cases": scores,
     })
 

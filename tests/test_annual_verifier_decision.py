@@ -1,7 +1,11 @@
 """Labeled synthetic controls for the holdout evidence gate."""
 
 from importlib import import_module
+from hashlib import sha256
+from io import BytesIO
+import json
 from pathlib import Path
+from zipfile import ZipFile
 
 import pytest
 
@@ -55,3 +59,32 @@ def test_holdout_evidence_decision_requires_every_gate(
     assert decision["evidence_gates_met"] is (failed_gate is None)
     if failed_gate:
         assert failed_gate in decision["failed_gates"]
+
+
+def test_paired_scorer_rejects_substituted_absence_control(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.syspath_prepend(str(PHASE))
+    score_holdout = import_module("score_annual_verifier_holdout").score_holdout
+    opened = PHASE / "annual-lookup-evaluation/custody.zip"
+    with ZipFile(opened) as custody:
+        runner = custody.read("runner/inputs.zip")
+        with ZipFile(BytesIO(custody.read("scorer/expected.zip"))) as archive:
+            reference = json.loads(archive.read("review.json"))
+    present, absent = reference["expected"][0], reference["expected"][3]
+    present["expected"], absent["expected"] = absent["expected"], present["expected"]
+    buffer = BytesIO()
+    with ZipFile(buffer, "w") as archive:
+        archive.writestr("review.json", json.dumps(reference))
+    references = buffer.getvalue()
+    for name, payload in (("runner/inputs.zip", runner), ("scorer/expected.zip", references)):
+        path = tmp_path / name
+        path.parent.mkdir()
+        path.write_bytes(payload)
+    receipt = tmp_path / "receipt.json"
+    receipt.write_text(json.dumps({"archives": {
+        "runner/inputs.zip": sha256(runner).hexdigest(), "scorer/expected.zip": sha256(references).hexdigest(),
+    }}), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="Reviewed labels and runner questions differ"):
+        score_holdout(tmp_path, receipt, tmp_path / "unused-baseline", tmp_path / "unused-candidate", tmp_path / "score.json")
