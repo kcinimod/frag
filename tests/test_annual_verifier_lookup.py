@@ -95,8 +95,8 @@ def exercise_capture_adapter(
     replay = fixture / "replay"
     capture.mkdir()
     replay.mkdir()
-    driver.capture_arm("candidate", single, digest, capture, None)
-    driver.capture_arm("candidate", single, digest, replay, capture)
+    driver.capture_arm("candidate", single, digest, capture, None, "qualification")
+    driver.capture_arm("candidate", single, digest, replay, capture, "qualification")
     name = f"{question['case_id']}.json.gz"
     assert (capture / name).read_bytes() == (replay / name).read_bytes()
     record = json.loads(gzip.decompress((capture / name).read_bytes()))

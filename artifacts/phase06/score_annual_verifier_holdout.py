@@ -3,6 +3,7 @@
 import argparse
 from collections import Counter
 from io import BytesIO
+from importlib import import_module
 import json
 from pathlib import Path
 import sys
@@ -82,10 +83,25 @@ def coverage_changes(scores: dict[str, dict[str, Record]]) -> Record:
 
 
 def score_holdout(
-    custody: Path, receipt: Path, baseline: Path, candidate: Path, output: Path,
+    custody: Path, receipt: Path, baseline: Path, candidate: Path, output: Path, *, freeze_revision: str | None = None,
 ) -> None:
     seals = read_json(receipt)["archives"]
     require(set(seals) == {"runner/inputs.zip", "scorer/expected.zip"}, "Unexpected custody archive names.")
+    metadata = {}
+    if freeze_revision:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+        driver = import_module("run_annual_verifier_holdout")
+        revision = driver.git("rev-parse", f"{freeze_revision}^{{commit}}").decode().strip()
+        freeze = driver.accepted_freeze(revision)
+        require(seals == freeze["archives"] and digest(receipt.read_bytes()) == freeze["custody_receipt_sha256"],
+                "Scorer custody differs from the accepted freeze.")
+        for arm, directory in (("baseline", baseline), ("candidate", candidate)):
+            run = read_json(directory / "run.json")
+            expected_run = {"arm": arm, "source_revision": freeze["arms"][arm],
+                            "runner_sha256": seals["runner/inputs.zip"], "freeze_revision": revision}
+            require(all(run.get(key) == value for key, value in expected_run.items()),
+                    f"{arm} capture provenance differs from the accepted freeze.")
+        metadata["freeze_revision"] = revision
     originals = (custody / "runner/inputs.zip").read_bytes()
     references = (custody / "scorer/expected.zip").read_bytes()
     manifest = verify_runner_archive(originals, seals["runner/inputs.zip"])
@@ -124,6 +140,7 @@ def score_holdout(
                     )
     absent = [row["case_id"] for row in reviewed_labels if row["expected"] == "absent_period"]
     save(output, {
+        **metadata,
         "archive_sha256": seals,
         "evidence_decision": evidence_decision(scores, absent),
         "coverage": coverage_changes(scores),
@@ -139,6 +156,7 @@ if __name__ == "__main__":
     parser.add_argument("baseline", type=Path)
     parser.add_argument("candidate", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--freeze-revision", help="Required for fresh comparisons. Omit only for opened qualification.")
     args = parser.parse_args()
     sys.addaudithook(block_sockets)
-    score_holdout(args.custody, args.receipt, args.baseline, args.candidate, args.output)
+    score_holdout(args.custody, args.receipt, args.baseline, args.candidate, args.output, freeze_revision=args.freeze_revision)

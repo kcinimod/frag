@@ -27,6 +27,17 @@ ARM_SOURCE = {
 }
 PORTS = {"upstream": 18241, "verifier": 18242}
 Record = dict[str, Any]
+REQUIRED_PINS = {
+    "artifacts/phase06/8b-verifier-holdout/BRIEF.md",
+    "artifacts/phase06/8b-verifier-holdout/selection-receipt.json",
+    "artifacts/phase06/annual_verifier_holdout.py",
+    "artifacts/phase06/qwen3-4b-comparison/q4-k-m-run.json.gz",
+    "artifacts/phase06/score_annual_lookup_measurement.py",
+    "artifacts/phase06/score_annual_verifier_holdout.py",
+    "scripts/preflight_8b_verifier_runtime.py",
+    "scripts/run_annual_verifier_holdout.py",
+    "uv.lock",
+}
 
 
 def require(condition: bool, reason: str) -> None:
@@ -44,6 +55,8 @@ def accepted_freeze(revision: str) -> Record:
     require(freeze["issue"] == 180 and freeze["status"] == "accepted" and freeze["arms"] == ARM_SOURCE,
             "The freeze does not authorize these two verifier revisions.")
     require(freeze["environment"] == [platform.python_version(), zlib.ZLIB_RUNTIME_VERSION], "The runtime environment differs.")
+    require(set(freeze["archives"]) == {"runner/inputs.zip", "scorer/expected.zip"}, "The frozen archive set differs.")
+    require(REQUIRED_PINS <= freeze["files"].keys(), "The freeze is missing a required source or protocol digest.")
     for filename, digest in freeze["files"].items():
         blob = git("cat-file", "blob", f"{revision}:{filename}")
         require(sha256(blob).hexdigest() == digest, f"The frozen file differs: {filename}")
@@ -61,26 +74,26 @@ def source_snapshot(arm: str, output: Path) -> Path:
         )
     )]
     snapshot = output / "snapshot"
+    snapshot.mkdir(parents=True)
     with ZipFile(BytesIO(git("archive", "--format=zip", revision, "src", "scripts", *extra))) as archive:
         archive.extractall(snapshot)
     return snapshot
 
 
-def model_alias(arm: str, role: str) -> str:
-    return f"{arm}-upstream-4b" if role == "upstream" else f"{arm}-verifier"
-
-
-def capture_arm(arm: str, runner: Path, digest: str, output: Path, retained: Path | None) -> None:
+def capture_arm(
+    arm: str, runner: Path, digest: str, output: Path, retained: Path | None, run_token: str,
+) -> None:
     bounded = import_module("compare_bounded_disclosure_review")
     modules = import_module("whole_filing_measurement")
     notes = import_module("frag.annual_note_claims")
+    claims = import_module("frag.filing_claims")
     fresh = import_module("fresh_live_lookup_evaluation")
     if retained:
         sys.addaudithook(bounded.block_sockets)
     else:
         sys.addaudithook(import_module("extraction_pilot_model").local_sockets)
     selectors = {} if retained else {
-        role: import_module("revenue_selection_model").LocalSelector(port, model_alias(arm, role))
+        role: import_module("revenue_selection_model").LocalSelector(port, f"{arm}-{role}-{run_token}")
         for role, port in PORTS.items()
     }
     recovery = import_module("compare_disclosure_recovery") if arm == "candidate" else None
@@ -107,7 +120,7 @@ def capture_arm(arm: str, runner: Path, digest: str, output: Path, retained: Pat
                 timings: list[Record] = []
 
                 def receive(stage: str, role: str, request: Record, *, validate_batch: bool = False) -> Record:
-                    alias = model_alias(arm, role)
+                    alias = f"{arm}-{role}-{run_token}"
                     wire = request | {"model": alias}
                     request_sha = sha256(json.dumps(wire).encode()).hexdigest()
                     cache_key = (role, request_sha)
@@ -128,14 +141,28 @@ def capture_arm(arm: str, runner: Path, digest: str, output: Path, retained: Pat
                         transport = modules.ModelCalls(alias, selectors[role], [])
                         reply = transport(request)
                         timings.extend(transport.timings)
-                    calls.append({"stage": stage, "role": role, "request_sha256": request_sha,
-                                  "request": wire, "reply": reply, "reused": cached is not None})
-                    completed = reply.get("finish_reason") == "stop"
-                    if completed and validate_batch:
+                    status = "complete" if reply.get("finish_reason") == "stop" else "failed"
+                    text = reply.get("content")
+                    if status == "complete" and (not isinstance(text, str) or not text.strip()):
+                        status = "invalid"
+                    if status == "complete" and validate_batch:
                         assert recovery is not None
-                        completed = recovery.valid_batch(wire, reply)
-                    if completed:
-                        cache.setdefault(cache_key, reply)
+                        if not recovery.valid_batch(wire, reply):
+                            status = "invalid_batch"
+                    if status == "complete" and isinstance(text, str):
+                        try:
+                            parsed = json.loads(text, object_pairs_hook=claims.unique_json_keys)
+                        except (ValueError, RecursionError):
+                            status = "invalid"
+                        else:
+                            if (len(text) > 16_384 or not isinstance(parsed, dict) or set(parsed) != {"claims"}
+                                    or not isinstance(parsed["claims"], list)
+                                    or stage.startswith(bounded.GRAPH_STAGE) and len(parsed["claims"]) != 1):
+                                status = "invalid"
+                            elif role == "upstream":
+                                cache.setdefault(cache_key, reply)
+                    calls.append({"stage": stage, "role": role, "request_sha256": request_sha, "status": status,
+                                  "request": wire, "reply": reply, "reused": cached is not None})
                     return reply
 
                 def ask(_case_id: str, stage: str, request: Record) -> str:
@@ -179,28 +206,40 @@ def main() -> None:
     parser.add_argument("--runtime-root", type=Path)
     parser.add_argument("--replay", type=Path)
     parser.add_argument("--worker-digest", help=argparse.SUPPRESS)
+    parser.add_argument("--run-token", help=argparse.SUPPRESS)
     args = parser.parse_args()
     runner, output = args.runner.resolve(), args.output.resolve()
     retained = args.replay.resolve() if args.replay else None
     if args.worker_digest:
+        require(bool(args.run_token), "The worker requires its parent run token.")
         sys.path.remove(str(Path(__file__).resolve().parent))
-        capture_arm(args.arm, runner, args.worker_digest, output, retained)
+        capture_arm(args.arm, runner, args.worker_digest, output, retained, args.run_token)
         return
     if not args.freeze_revision or bool(retained) == bool(args.runtime_root):
         parser.error("Supply the accepted --freeze-revision and exactly one of --runtime-root or --replay.")
-    freeze = accepted_freeze(args.freeze_revision)
+    revision = git("rev-parse", f"{args.freeze_revision}^{{commit}}").decode().strip()
+    freeze = accepted_freeze(revision)
     sys.path.insert(0, str(PHASE))
     preflight = import_module("annual_verifier_holdout")
     digest = freeze["archives"]["runner/inputs.zip"]
     preflight.verify_runner_archive(runner.read_bytes(), digest)
-    output.mkdir(parents=True)
-    command = [sys.executable, "-B", __file__, args.arm, str(runner), str(output), "--worker-digest", digest]
+    provenance = {"arm": args.arm, "source_revision": ARM_SOURCE[args.arm],
+                  "runner_sha256": digest, "freeze_revision": revision}
+    run_token = uuid4().hex
+    if retained:
+        previous = json.loads((retained / "run.json").read_bytes())
+        require(all(previous.get(key) == value for key, value in provenance.items()), "Replay run provenance differs.")
+        run_token = previous["run_token"]
+    output.mkdir(parents=True, exist_ok=False)
+    command = [sys.executable, "-B", __file__, args.arm, str(runner), str(output),
+               "--worker-digest", digest, "--run-token", run_token]
     if retained:
         command.extend(["--replay", str(retained)])
         server_context = nullcontext()
     else:
         runtime = import_module("preflight_8b_verifier_runtime")
-        server_context = runtime.runtime_pair(args.runtime_root.resolve(), output, args.arm)
+        aliases = {role: f"{args.arm}-{role}-{run_token}" for role in PORTS}
+        server_context = runtime.runtime_pair(args.runtime_root.resolve(), output, args.arm, aliases)
     # Keep source snapshots near the checkout root for Windows prompt paths.
     snapshot = source_snapshot(args.arm, ROOT / "build" / f"s-{uuid4().hex[:8]}")
     env = os.environ | {
@@ -211,8 +250,7 @@ def main() -> None:
         if startup is not None:
             (output / "startup.json").write_text(json.dumps(startup, indent=2) + "\n", encoding="utf-8")
         subprocess.run(command, cwd=snapshot, env=env, check=True)
-    (output / "run.json").write_text(json.dumps({"arm": args.arm, "source_revision": ARM_SOURCE[args.arm],
-                                               "runner_sha256": digest}, indent=2) + "\n", encoding="utf-8")
+    (output / "run.json").write_text(json.dumps(provenance | {"run_token": run_token}, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

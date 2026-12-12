@@ -9,6 +9,7 @@ import subprocess
 import sys
 from time import perf_counter
 from typing import Any
+from uuid import uuid4
 
 from compare_disclosure_challenger import CHALLENGER, TEMPLATE_ARGS
 from extraction_pilot_model import local_sockets
@@ -54,7 +55,7 @@ def ready_server(
 
 
 @contextmanager
-def runtime_pair(root: Path, output: Path, arm: str) -> Iterator[dict[str, Any]]:
+def runtime_pair(root: Path, output: Path, arm: str, aliases: dict[str, str]) -> Iterator[dict[str, Any]]:
     check_hash(SETTINGS_PATH, SETTINGS_SHA)
     settings = read_record(SETTINGS_PATH)["settings"]
     runtime = root / "build/llama-b6500-vulkan/llama-server.exe"
@@ -69,10 +70,10 @@ def runtime_pair(root: Path, output: Path, arm: str) -> Iterator[dict[str, Any]]
     context_tokens = settings["context_tokens"]
     verifier, template = (baseline, ()) if arm == "baseline" else (challenger, TEMPLATE_ARGS)
     with ready_server(
-        runtime, baseline, output, f"{arm}-upstream-4b", UPSTREAM_PORT, context_tokens, "none", 0,
+        runtime, baseline, output, aliases["upstream"], UPSTREAM_PORT, context_tokens, "none", 0,
     ) as upstream:
         with ready_server(
-            runtime, verifier, output, f"{arm}-verifier", VERIFIER_PORT, context_tokens,
+            runtime, verifier, output, aliases["verifier"], VERIFIER_PORT, context_tokens,
             settings["device"], settings["gpu_layers"], template,
         ) as review:
             yield {"upstream": upstream, "verifier": review}
@@ -83,7 +84,9 @@ def preflight(root: Path, output: Path) -> None:
     sys.addaudithook(local_sockets)
     result = {}
     for arm in ("baseline", "candidate"):
-        with runtime_pair(root, output, arm) as startup:
+        nonce = uuid4().hex
+        aliases = {role: f"{arm}-{role}-{nonce}" for role in ("upstream", "verifier")}
+        with runtime_pair(root, output, arm, aliases) as startup:
             result[arm] = startup
             print(f"{arm}: upstream and verifier are ready", flush=True)
     (output / "startup.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
