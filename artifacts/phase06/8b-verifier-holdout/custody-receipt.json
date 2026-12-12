@@ -1,0 +1,38 @@
+{
+  "issue": 180,
+  "selection_revision": "2bdcc903a810e878a91e29ea9b0c28e3a66e11b0",
+  "private_receipt_sha256": "5d67162239d7b383eefc8d8286483a2990689d66a395ac7b7d3df98505e2a53d",
+  "private_review_selection_sha256": "bd4823084fbe77e6e1b4712695b34372b882cbb46a1d98cef4e3e85f7e8422e3",
+  "private_verification_script_sha256": "399ce6d814e74f7d365b567f17c92f531604bdc6715c17258e122ab8d2c9fbe7",
+  "archives": {
+    "runner/inputs.zip": "d571a6ad67652f8e503231514614b02f0dd71908e86dab07647f1185bf6d7ab4",
+    "scorer/expected.zip": "87c6a4e5e604baa6b598ee4ae88cc3184fa35061c124e0f3d91b6f2e7e16a218"
+  },
+  "audit": {
+    "issuer_families": 12,
+    "present_period_questions": 36,
+    "absent_period_questions": 4,
+    "excluded_registrants": 6,
+    "calendars": {
+      "52/53-week year": 3,
+      "calendar year": 3,
+      "fixed noncalendar year": 6
+    },
+    "prior_inventory_groups": 14,
+    "issuer_family_overlap": 0,
+    "cik_overlap": 0,
+    "accession_overlap": 0,
+    "original_sha256_overlap": 0,
+    "required_disclosure_groups": {
+      "acquisition": 2,
+      "disaggregation": 9,
+      "gross_vs_net": 1,
+      "held_for_sale": 1,
+      "recognition": 13,
+      "scope": 14
+    },
+    "required_disclosure_group_years": 115,
+    "unresolved_judgments": 0
+  },
+  "byte_identical_reseal_verified": true
+}
