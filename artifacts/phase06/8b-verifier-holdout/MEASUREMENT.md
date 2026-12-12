@@ -53,6 +53,41 @@ incorrect or unsupported candidate release, and zero unreopened citations.
 The gate requires a supported numeric gain and all four absence controls
 grounded. Those two requirements failed. [Per-case score](score.json)
 
+## Evidence gap diagnosis
+
+Both arms used the same Qwen3-4B CPU server command apart from the model
+alias. All 83 candidate upstream requests matched baseline payloads by case
+and stage after excluding the alias. The candidate reached no 8B disclosure
+requests. The 90-second limit was the client's wait per model request,
+inherited from #57 (`74bad45`) and carried into the freeze. Lookup latency
+was report-only. [Client timeout](../revenue_selection_model.py)
+
+Prompt lengths varied, with logged examples of 728, 1,423, 2,046, and
+3,096 input tokens. The 2,046-token prompt took 69.4 seconds to evaluate in
+the baseline, followed by 9.3 seconds of generation. Candidate evaluations
+of that prompt took 176–204 seconds before generation. The candidate log
+records 82 cancellations before the canceled task began while a different
+task occupied the only slot. Some tasks later started or finished after
+their caller had timed out. This explains how timeouts propagated to later
+requests. The capture did not establish the cause of the lower CPU
+throughput. [Retained server logs](capture-receipt.json)
+
+The baseline's 31 statement-scope stops included 28 cases with a timeout.
+The other three were Vestis FY2023–FY2025. The 4B model nominated the correct
+revenue row at table 13, row 4, and its review returned `supported`. The
+Python heading check rejected the original title, `Consolidated and Combined
+Statements of Income (Loss)`. The heading predicate accepted the plain
+`Consolidated Statements of Income` control and rejected both the `and
+combined` and `(Loss)` variants separately.
+[Statement validation](../../../src/frag/annual_statement_claims.py)
+
+The seven baseline period gaps were Interface's four questions and
+Forestar's three. Interface's claims omitted the governing annual-duration
+heading. Forestar's fiscal-year claims cited invalid references. The two
+Northwest Pipe disclosure gaps retained exact fiscal-year links and cited
+recognition policy. Consolidation and revenue disaggregation coverage
+remained incomplete. [Original evidence audit](ORIGINAL_REVIEW.md)
+
 ## Retained evidence
 
 Both offline replays ran with sockets blocked and reproduced the 80 live

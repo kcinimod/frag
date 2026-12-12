@@ -14,6 +14,11 @@ request. All 111 emitted citations reopened. The socket-blocked replay
 matched 80 case records and the paired score byte for byte.
 [Decision, original audit, and replay](../artifacts/phase06/8b-verifier-holdout/MEASUREMENT.md)
 
+The post-run diagnosis confirmed a backlog after 4B CPU request deadlines
+and reproduced a separate Vestis statement-title rejection in Python.
+The cause of the CPU throughput drop remains open.
+[Evidence gap diagnosis](../artifacts/phase06/8b-verifier-holdout/MEASUREMENT.md#evidence-gap-diagnosis)
+
 ## Stronger local disclosure review (#169)
 
 The five-case fixed-context comparison missed its gate. Qwen3-8B Q4_K_M
