@@ -31,7 +31,11 @@ def summarize_arm(live: Path, replay: Path, rows: Record, case_order: list[str])
         if {path.name for path in arm_directory.glob("*.json.gz")} != expected:
             raise ValueError(f"Case record set differs from the runner manifest in {arm_directory}.")
     cases: Record = {}
-    totals: Counter[str] = Counter()
+    totals: Counter[str] = Counter(dict.fromkeys((
+        "live_upstream", "live_verifier", "reused_upstream", "failed", "timeouts", "invalid", "invalid_batch", "retries",
+    ), 0))
+    selection_stops: Counter[str] = Counter()
+    answer_reasons: Counter[str] = Counter()
     durations = []
     digests = {}
     for case in case_order:
@@ -81,7 +85,20 @@ def summarize_arm(live: Path, replay: Path, rows: Record, case_order: list[str])
                 or row["model_call_failures"] != counters["failed"]):
             raise ValueError(f"Scorer and capture request counts disagree for {live.name}/{case}.")
         durations.append(timing["wall_seconds"])
-        cases[case] = {"wall_seconds": timing["wall_seconds"], "calls": dict(counters), "failed_attempts": failures}
+        lookup = captured["case"]
+        selection_stop = lookup.get("selection_stop")
+        answer_reason = lookup["lookup"]["answer"].get("reason")
+        selection_stops[selection_stop or "none"] += 1
+        answer_reasons[answer_reason or "none"] += 1
+        cases[case] = {
+            "wall_seconds": timing["wall_seconds"],
+            "calls": dict(counters),
+            "failed_attempts": failures,
+            "selection_stop": selection_stop,
+            "answer_reason": answer_reason,
+            "last_request_stage": calls[-1]["stage"] if calls else None,
+            "last_request_status": calls[-1]["status"] if calls else None,
+        }
     run = live / "run.json"
     if run.read_bytes() != (replay / run.name).read_bytes():
         raise ValueError(f"Replay run provenance differs for {live.name}.")
@@ -90,6 +107,7 @@ def summarize_arm(live: Path, replay: Path, rows: Record, case_order: list[str])
     startup = read_json(live / "startup.json")
     return {
         "requests": dict(totals),
+        "lookup_stops": {"selection": dict(selection_stops), "answer": dict(answer_reasons)},
         "latency_seconds": {
             "case_count": len(durations),
             "p50": median(durations),
