@@ -71,8 +71,11 @@ retained filing to a temporary store, and blocks page requests to other origins.
 Omit `--offline` on the first run if uv needs to fetch Playwright.
 
 Open **Trace Explorer** in the masthead to ask a collection question or choose a
-saved filing. The arrows in **Execution flow** show where the question has
-reached. Select a stage to see its timing, input, output, and evidence.
+saved filing. **Execution flow** lays out stages left to right and reverses on
+each wrapped row. Moving dashes lead into the running stage. Pan or zoom the
+canvas, use **Fit view** to see the whole graph, or resume **Follow live**.
+Select a stage to open its timing, input, output, and evidence. The panel sits
+beside the canvas on desktop and opens from the bottom on narrow screens.
 For a collection question, **Bounded recovery** shows each attempt when recovery
 runs. **View trace** in Source inspector opens the trace for that answer. The
 current tab keeps its ten most recent traces and can clear them from the explorer.

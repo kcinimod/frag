@@ -659,6 +659,7 @@ function App() {
   const inspectorHref = inspectorSource ? `/?source=${encodeURIComponent(inspectorSource)}` : '/';
   const liveRun = trace.runs.find(item => item.origin === 'explorer' && item.status === 'running');
   const explorerHref = liveRun ? traceHref(liveRun.id) : lastExplorerHref;
+  const explorerRunId = explorer ? runId : new URL(explorerHref, location.origin).searchParams.get('run');
 
   useEffect(() => {
     document.title = explorer ? 'FRAG · Trace Explorer' : 'FRAG · Source inspector';
@@ -798,7 +799,7 @@ function App() {
         </nav>
         <h1>{explorer ? 'Trace Explorer' : 'Source inspector'}</h1>
       </header>
-      <TraceExplorer visible={explorer} trace={trace} runId={runId}
+      <TraceExplorer visible={explorer} trace={trace} runId={explorerRunId}
         selectedId={selectedId ?? (run?.scope === 'filing' ? run.source_id : null)} navigate={navigate}
         openLiveTrace={openLiveTrace}
         sources={sources.filter(source => source.provenance.kind !== 'synthetic')

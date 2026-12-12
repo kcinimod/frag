@@ -1,5 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import type { CanvasStage } from './TraceCanvas';
 import { traceHref, type TraceQuestion, type TraceRun, type TraceRuns, type TraceStage } from './traceRuns';
+
+const TraceCanvas = lazy(() => import('./TraceCanvas'));
 
 const stageTitles: Record<string, string> = {
   load_scope: 'Load evidence scope',
@@ -81,11 +84,17 @@ function flattenFlow(nodes: FlowStage[]): TraceStage[] {
   return nodes.flatMap(({ stage, children }) => [stage, ...flattenFlow(children)]);
 }
 
-function TraceFlow({ run, answer }: { run: TraceRun; answer: ReactNode }) {
+function TraceFlow({ run, answer, visible }: { run: TraceRun; answer: ReactNode; visible: boolean }) {
   const [inspected, setInspected] = useState<string>();
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [following, setFollowing] = useState(true);
+  const [followRequest, setFollowRequest] = useState(0);
   const [evidence, setEvidence] = useState<string>();
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const [estimate, setEstimate] = useState<number>();
+  const container = useRef<HTMLDivElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef<string | undefined>(undefined);
   const current = run.stages.find(stage => stage.id === run.currentStageId);
   const outcome = object(run.outcome);
   const reversed = [...run.stages].reverse();
@@ -136,46 +145,57 @@ function TraceFlow({ run, answer }: { run: TraceRun; answer: ReactNode }) {
   const flow = visibleFlow();
   const visibleStages = flattenFlow(flow);
   const selectedIndex = visibleStages.findIndex(stage => stage.id === selected?.id);
-  const canFollow = isRunning && inspected !== undefined;
+  const canFollow = isRunning && (!following || inspected !== undefined);
 
-  function renderStages(nodes: FlowStage[], nested = false): ReactNode {
-    if (!nodes.length) return null;
-    return <ol className="trace-stage-list" role="list">{nodes.map(({ stage, children }, index) => {
-      const hasChildren = stagesByParent.has(stage.id);
-      const expanded = !collapsed.includes(stage.id);
+  function describeStages(stages: FlowStage[]): CanvasStage[] {
+    return stages.map(({ stage, children }) => {
       const running = isRunning && stage.status === 'running';
       const status = !isRunning && stage.status === 'running' ? 'interrupted' : stage.status;
-      const label = stageStatuses[status];
       const duration = stage.duration_ms ?? (running && stage.start_ms !== undefined
         ? Math.max(0, estimatedServerTime - stage.start_ms) : undefined);
-      const highlighted = !!evidence && !!stage.evidence_refs?.includes(evidence);
+      return {
+        id: stage.id, title: titleFor(stage), status, statusLabel: stageStatuses[status],
+        duration: duration === undefined ? undefined : timeLabel(duration), estimated: running,
+        selected: selected?.id === stage.id, active: running && stage.id === activeId,
+        highlighted: !!evidence && !!stage.evidence_refs?.includes(evidence),
+        expanded: stagesByParent.has(stage.id) ? !collapsed.includes(stage.id) : undefined,
+        children: describeStages(children),
+      };
+    });
+  }
 
-      return <li key={stage.id}>
-        {(nested || index > 0 || status !== 'finished') && (
-          <span className="trace-connector" data-status={status} data-active={running && stage.id === activeId}
-            aria-hidden="true">
-            <span className="trace-connector-fill" />
-          </span>
-        )}
-        <div className="trace-node" data-status={status}>
-          <button type="button" className="trace-stage"
-            aria-label={`${titleFor(stage)} ${label}`} aria-pressed={selected?.id === stage.id}
-            aria-description={duration === undefined ? undefined : `${timeLabel(duration)}${running ? ' estimated' : ' measured'}`}
-            onClick={() => setInspected(stage.id)}>
-            <span className="trace-stage-name">{titleFor(stage)}{highlighted && <small>Evidence linked</small>}</span>
-            <span className="trace-stage-status">{label}</span>
-            {duration !== undefined && <span className="trace-duration">{timeLabel(duration)}{running && ' est.'}</span>}
-          </button>
-          {hasChildren && <button className="trace-expand" type="button" aria-expanded={expanded}
-            aria-label={`${expanded ? 'Collapse' : 'Expand'} ${titleFor(stage)}`}
-            onClick={() => {
-              if (expanded) setInspected(stage.id);
-              setCollapsed(expanded ? [...collapsed, stage.id] : collapsed.filter(id => id !== stage.id));
-            }}>{expanded ? '−' : '+'}</button>}
-        </div>
-        {renderStages(children, true)}
-      </li>;
-    })}</ol>;
+  function selectStage(id: string) {
+    setInspected(id);
+    setFollowing(false);
+    setPanelOpen(true);
+  }
+
+  function toggleStage(id: string) {
+    const expanded = !collapsed.includes(id);
+    if (expanded) {
+      for (let ancestor = selected?.parent_id; ancestor; ancestor = run.stages.find(stage => stage.id === ancestor)?.parent_id) {
+        if (ancestor === id) { setInspected(id); break; }
+      }
+    }
+    setCollapsed(expanded ? [...collapsed, id] : collapsed.filter(item => item !== id));
+  }
+
+  useEffect(() => {
+    if (!visible) return;
+    if (panelOpen) {
+      closeButton.current?.focus({ preventScroll: true });
+    } else if (returnFocus.current) {
+      const id = returnFocus.current;
+      returnFocus.current = undefined;
+      const target = [...(container.current?.querySelectorAll<HTMLButtonElement>('[data-stage-id]') ?? [])]
+        .find(button => button.dataset.stageId === id);
+      target?.focus({ preventScroll: true });
+    }
+  }, [panelOpen, visible]);
+
+  function closePanel() {
+    returnFocus.current = selected?.id;
+    setPanelOpen(false);
   }
 
   return <>
@@ -192,29 +212,44 @@ function TraceFlow({ run, answer }: { run: TraceRun; answer: ReactNode }) {
       {!!run.omittedStages && <p className="muted">{run.omittedStages} stages omitted from the trace.</p>}
       {run.status === 'interrupted' && <p role="status">Connection ended before the final outcome. Received stages are available below.</p>}
       {run.error && <p className="error" role="alert">{run.error}</p>}
-      <div className="trace-grid">
+      <div ref={container} className={`trace-grid${panelOpen ? ' trace-details-open' : ''}`} onKeyDownCapture={event => {
+        if (event.key !== 'Escape' || !panelOpen) return;
+        event.preventDefault();
+        event.stopPropagation();
+        closePanel();
+      }}>
         <section className="trace-flow" aria-labelledby="trace-flow-title">
           <div className="section-head"><h3 id="trace-flow-title">Execution flow</h3>
             <button type="button" className="trace-follow" aria-disabled={!canFollow} tabIndex={canFollow ? undefined : -1}
               onClick={() => {
                 if (!canFollow) return;
                 setInspected(undefined);
+                setFollowing(true);
+                setFollowRequest(request => request + 1);
                 setCollapsed(collapsed.filter(id => !currentParents.has(id)));
               }}>Follow live</button>
           </div>
-          {renderStages(flow)}
+          <Suspense fallback={<div className="trace-canvas" aria-busy="true" />}>
+            <TraceCanvas stages={describeStages(flow)} followId={following && isRunning ? activeId : undefined}
+              followRequest={followRequest} inspectedId={panelOpen ? selected?.id : undefined}
+              onMove={() => setFollowing(false)} select={selectStage} toggle={toggleStage} />
+          </Suspense>
         </section>
-        <section className="trace-inspector" aria-label="Stage details">
-          {selected ? <>
+        {panelOpen && selected && <section className="trace-inspector" aria-label="Stage details">
             <div className="trace-detail-head">
-              <h3>{titleFor(selected)}</h3>
+              <div className="section-head">
+                <h3>{titleFor(selected)}</h3>
+                <button type="button" className="trace-close" aria-label="Close stage details" ref={closeButton}
+                  onClick={closePanel}>×</button>
+              </div>
+              <p>{stageStatuses[!isRunning && selected.status === 'running' ? 'interrupted' : selected.status]}</p>
               <p className="muted">{selected.start_ms !== undefined && `Starts at ${timeLabel(selected.start_ms)}`}
                 {selected.duration_ms !== undefined && ` · ${timeLabel(selected.duration_ms)} measured`}</p>
               <div className="trace-step-buttons">
                 <button type="button" disabled={selectedIndex <= 0}
-                  onClick={() => setInspected(visibleStages[selectedIndex - 1]?.id)}>Previous stage</button>
+                  onClick={() => selectStage(visibleStages[selectedIndex - 1].id)}>Previous stage</button>
                 <button type="button" disabled={selectedIndex < 0 || selectedIndex + 1 >= visibleStages.length}
-                  onClick={() => setInspected(visibleStages[selectedIndex + 1]?.id)}>Next stage</button>
+                  onClick={() => selectStage(visibleStages[selectedIndex + 1].id)}>Next stage</button>
               </div>
             </div>
             {!!selected.evidence_refs?.length && <details className="trace-evidence" open>
@@ -224,8 +259,7 @@ function TraceFlow({ run, answer }: { run: TraceRun; answer: ReactNode }) {
             </details>}
             <StagePayload label="Input" payload={selected.input} />
             <StagePayload label="Output" payload={selected.output} />
-          </> : <p className="muted">Stages appear here as the question runs.</p>}
-        </section>
+        </section>}
       </div>
     </section>
     {(run.outcome !== undefined || run.error) && <section className="panel trace-answer" aria-labelledby="trace-answer">
@@ -293,7 +327,7 @@ export function TraceExplorer({ visible, trace, runId, sources, selectedId, navi
       {trace.streamError && <p className="error" role="alert">{trace.streamError}</p>}
     </section>
     {run ? (!starting || run.status !== 'running') &&
-      <TraceFlow key={run.id} run={run} answer={renderAnswer(run)} /> : runId && (
+      <TraceFlow key={run.id} run={run} answer={renderAnswer(run)} visible={visible} /> : runId && (
       <section className="panel" role="status"><h2>Trace unavailable</h2><p>Choose a retained run from Recent traces.</p></section>
     )}
     <section className="panel trace-history" aria-labelledby="trace-history">
