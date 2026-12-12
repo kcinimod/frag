@@ -1,0 +1,20 @@
+{
+  "issue": 180,
+  "stage": "selection_order_only",
+  "eligibility_protocol_sha256": "2556235633525b7bc0026478a68ec69bbba0f64f85db954d37585f27761d7318",
+  "selection_order_sha256": "c545ae61797b12691acaddc8a8ad572d43741aea03f72e4864061e8d5e92bb09",
+  "historical_inventory_sha256": "c02afa6f555d74de566baa2c2dd4682e5d802aeb1844a3145d25eab913a364f9",
+  "metadata_audit_sha256": "659cb501f2dd27f95be3f65ac73fb34feeb4b1337037ecff9cae210920fb568c",
+  "sec_exchange_snapshot_sha256": "d32a0bdcf3627b78ad54445932ff5a2c8b680877a2414e3cf34dae57a2f357f1",
+  "preparation_script_sha256": "f0fe8bda88e77c01b201884132a8728aacbd19610e0fbb6e70c43a9ad78b7987",
+  "primary_candidates": 12,
+  "reserve_candidates": 12,
+  "calendar_candidate_counts": {
+    "calendar year": 8,
+    "fixed noncalendar year": 8,
+    "52/53-week year": 8
+  },
+  "metadata_candidates_checked": 188,
+  "prior_inventory_groups": 14,
+  "prior_inventory_input_digests": 21
+}
