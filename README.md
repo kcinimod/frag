@@ -819,12 +819,11 @@ uv sync --locked --extra disclosure-review
 The [pilot record](artifacts/phase06/annual-lookup-evaluation/bounded-disclosure-review/README.md)
 contains the 40-case results and the sockets-blocked replay commands.
 
-### Fresh 8B verifier evaluation preparation
+### Fresh 8B verifier evaluation
 
-The [experiment brief](artifacts/phase06/8b-verifier-holdout/BRIEF.md) gives the
-opened-data archive checks in PowerShell. The [paired scorer qualification](artifacts/phase06/8b-verifier-holdout/SCORER_QUALIFICATION.md)
-reproduces the evidence decision on opened data. The [runtime startup check](artifacts/phase06/8b-verifier-holdout/RUNTIME_PREFLIGHT.md)
-verifies the proposed laptop configuration without submitting prompts.
+The held-out candidate missed the evidence gate. All candidate requests
+timed out upstream, so none reached the 8B disclosure verifier.
+[Results and PowerShell replay](artifacts/phase06/8b-verifier-holdout/MEASUREMENT.md)
 
 ### Annual revenue breakdown rounding
 

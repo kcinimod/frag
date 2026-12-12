@@ -9,6 +9,14 @@ Both pairs passed the local startup check. Report lookup latency and startup
 separately. The decision uses the approved evidence gates.
 [Startup evidence](../artifacts/phase06/8b-verifier-holdout/RUNTIME_PREFLIGHT.md)
 
+## Held-out 8B evidence gate (#181)
+
+The comparison failed the numeric-gain and grounded-absence gates. All
+candidate requests timed out at statement nomination, leaving the frozen
+workflow without a candidate disclosure-verifier call. Both arms returned
+40 evidence gaps. The exact socket-blocked replay preserves this outcome.
+[Decision and retained measurement](../artifacts/phase06/8b-verifier-holdout/MEASUREMENT.md)
+
 ## Stop the stronger disclosure reviewer comparison at fixed context (#169)
 
 The approved fixed-context gate required a gain on Avnet or CDW and

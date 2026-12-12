@@ -70,7 +70,7 @@ pinned llama.cpp build. Set `$custody` to the local directory containing the
 sealed runner and scorer archives and the private receipt. The runner receives
 only a copy of its archive. Wait for the baseline to exit before starting the
 candidate. The scorer runs separately after both captures exit. Use a fresh
-path for `$measurement`.
+path for `$measurement`. The freeze uses Python 3.12.14 and zlib 1.3.2.
 
 ```powershell
 uv sync --locked --extra disclosure-review --offline
@@ -101,13 +101,27 @@ if ($LASTEXITCODE -ne 0) { throw 'Live capture scoring failed.' }
 
 ## Replay with sockets blocked
 
-Keep the live capture and scorer custody at the paths above. Replay reuses
-the captured request and reply records. The runner checks every deterministic
-case record against its live bytes, and the scorer reopens the same evidence
-from original filings. For replay from the retained ZIP, extract it into a
-fresh measurement directory and point `$runner` at the sealed runner archive.
+Run from the integration checkout in PowerShell with the locked environment
+installed. Set `$custody` and `$capture` to the local evidence locations. The
+runner checks each deterministic case against its live bytes. The separate
+scorer reopens the original evidence.
 
 ```powershell
+$record = 'artifacts/phase06/8b-verifier-holdout'
+$receipt = Get-Content -Raw -LiteralPath "$record/capture-receipt.json" | ConvertFrom-Json
+$freeze = $receipt.freeze_revision
+$custody = '../issue-180/build/holdout-custody/sealed'
+$capture = '../issue-181/build/measurement/retained-capture.zip'
+$measurement = Join-Path build ('issue181-replay-' + [guid]::NewGuid())
+if ((Get-FileHash -LiteralPath $capture).Hash -ne $receipt.capture_sha256) { throw 'Capture archive digest differs.' }
+Expand-Archive -LiteralPath $capture -DestinationPath $measurement
+$inputDirectory = Join-Path $measurement input
+New-Item -ItemType Directory -Path $inputDirectory -ErrorAction Stop | Out-Null
+$runner = Join-Path $inputDirectory inputs.zip
+Copy-Item -LiteralPath "$custody/runner/inputs.zip" -Destination $runner -ErrorAction Stop
+$python = '.venv/Scripts/python.exe'
+$driver = 'scripts/run_annual_verifier_holdout.py'
+$scorer = 'artifacts/phase06/score_annual_verifier_holdout.py'
 $replay = Join-Path $measurement replay
 foreach ($arm in @('baseline', 'candidate')) {
     $output = Join-Path $replay $arm
@@ -116,6 +130,9 @@ foreach ($arm in @('baseline', 'candidate')) {
 }
 & $python -B $scorer $custody "$custody/receipt.json" "$replay/baseline" "$replay/candidate" "$replay/score.json" --freeze-revision $freeze
 if ($LASTEXITCODE -ne 0) { throw 'Offline replay scoring failed.' }
-& $python -B artifacts/phase06/8b-verifier-holdout/summarize_measurement.py $runner $measurement "$measurement/summary-verified.json"
+$summary = Join-Path $measurement 'summary-verified.json'
+& $python -B "$record/summarize_measurement.py" $runner $measurement $summary
 if ($LASTEXITCODE -ne 0) { throw 'Capture and replay verification failed.' }
+if ((Get-FileHash -LiteralPath "$replay/score.json").Hash -ne $receipt.score_sha256) { throw 'Replayed score digest differs.' }
+if ((Get-FileHash -LiteralPath $summary).Hash -ne $receipt.summary_sha256) { throw 'Measurement summary digest differs.' }
 ```

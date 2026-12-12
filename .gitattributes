@@ -72,3 +72,5 @@ artifacts/phase06/annual_lookup_measurement.py -text diff
 artifacts/phase06/score_annual_lookup_measurement.py -text diff
 artifacts/phase06/annual-lookup-evaluation/interval-headings/*/score.json -text diff
 artifacts/phase06/annual-lookup-evaluation/fiscal-year-naming/*/score.json -text diff
+artifacts/phase06/8b-verifier-holdout/score.json -text diff
+artifacts/phase06/8b-verifier-holdout/summary.json -text diff
