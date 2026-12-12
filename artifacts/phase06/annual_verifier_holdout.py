@@ -22,6 +22,7 @@ def verify_runner_archive(payload: bytes, expected_sha256: str) -> Record:
         sources = manifest["sources"]
         questions = manifest["questions"]
         require(len(sources) == len({source["accession"] for source in sources}) == 12, "12 original filings")
+        require(len({int(source["cik"]) for source in sources}) == 12, "12 distinct registrants")
         require(len(questions) == len({question["case_id"] for question in questions}) == 40, "40 unique questions")
         members = {"manifest.json"}
         for source in sources:
@@ -33,14 +34,20 @@ def verify_runner_archive(payload: bytes, expected_sha256: str) -> Record:
         for question in questions:
             years_by_filing[question["accession"]].append(question["fiscal_year"])
         ordered_questions: list[Record] = []
-        for source in sources:
+        for index, source in enumerate(sources):
             accession = source["accession"]
             original = runner.read(f"{accession}/original.htm")
             submissions = runner.read(f"{accession}/submissions.json")
             require(source == make_source(source["ticker"], int(source["cik"]), original, submissions),
                     (accession, "runner source manifest"))
-            years = sorted(set(years_by_filing[accession]), reverse=True)
-            filing_questions, _ = cases(source, {"statement_period_inventory": years}, absence=False)
+            has_absence_control = index < 4
+            filing_years = years_by_filing[accession]
+            years = sorted(set(filing_years), reverse=True)
+            require(len(filing_years) == len(years) == 3 + has_absence_control,
+                    (accession, "runner question count for filing"))
+            if has_absence_control:
+                require(years[3] == years[2] - 1, (accession, "runner absence control year"))
+            filing_questions, _ = cases(source, {"statement_period_inventory": years[:3]}, absence=has_absence_control)
             ordered_questions.extend(filing_questions)
         require(ordered_questions == questions, "frozen runner question order and fields")
     return manifest

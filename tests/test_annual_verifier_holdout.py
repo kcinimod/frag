@@ -17,7 +17,10 @@ RETAINED_RUNNER_SHA256 = "b6df1468e5ad45b35be85f6c1d04ca1e1f89b4c14961105c10f7c8
 CAPTURE = EVALUATION / "stronger-disclosure-review/remaining-gap-recovery/full-capture.zip"
 
 
-@pytest.mark.parametrize("control", ["sealed", "wrong_digest", "scorer_member", "reference_in_question", "wrong_order"])
+@pytest.mark.parametrize("control", [
+    "sealed", "wrong_digest", "scorer_member", "reference_in_question", "wrong_order",
+    "shifted_control", "wrong_control_year", "duplicate_cik",
+])
 def test_runner_preflight_checks_seal_and_boundary(
     control: str, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -42,6 +45,22 @@ def test_runner_preflight_checks_seal_and_boundary(
                     if control == "wrong_order":
                         questions = manifest["questions"]
                         questions[0], questions[1] = questions[1], questions[0]
+                    if control == "shifted_control":
+                        questions = manifest["questions"]
+                        questions.pop(3)
+                        source = manifest["sources"][4]
+                        prior = questions[17]
+                        year = prior["fiscal_year"] - 1
+                        questions.insert(18, {"case_id": f"{source['ticker']}-{year}", "accession": source["accession"],
+                                              "fiscal_year": year, "question": f"What was revenue in FY{year}?"})
+                    if control == "wrong_control_year":
+                        source = manifest["sources"][0]
+                        question = manifest["questions"][3]
+                        year = question["fiscal_year"] - 1
+                        question.update(fiscal_year=year, case_id=f"{source['ticker']}-{year}",
+                                        question=f"What was revenue in FY{year}?")
+                    if control == "duplicate_cik":
+                        manifest["sources"][1]["cik"] = manifest["sources"][0]["cik"]
                     member = json.dumps(manifest).encode()
                 changed.writestr(name, member)
             if control == "scorer_member":
@@ -60,6 +79,9 @@ def test_runner_preflight_checks_seal_and_boundary(
         "scorer_member": "archive entry allowlist",
         "reference_in_question": "frozen runner question order",
         "wrong_order": "frozen runner question order",
+        "shifted_control": "runner question count for filing",
+        "wrong_control_year": "runner absence control year",
+        "duplicate_cik": "12 distinct registrants",
     }
     with pytest.raises(ValueError, match=failures[control]):
         verify_runner_archive(payload, expected_hash)

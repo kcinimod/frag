@@ -46,15 +46,24 @@ The runner archive contains original bytes, source metadata and ordered question
 
 ## Offline qualification on opened evidence
 
-The runner-only verification command used the sealed #124 archive. It checked 12 original filings and 40 ordered questions with sockets blocked and received no scorer path. The ten regression cases passed, including altered seals, added reference metadata, reordered questions, an incorrect numeric release, omitted disclosures, and incomplete absence proof. The scorer cases use retained #169 answers with the independent #124 reference and explicitly labeled synthetic changes to those answers.
+The runner-only verification command used the sealed #124 archive. It checked 12 original filings and 40 ordered questions with sockets blocked and received no scorer path. The 13 regression cases passed, including altered seals, added reference metadata, reordered or misplaced questions, an incorrect numeric release, omitted disclosures, and incomplete absence proof. The scorer cases use retained #169 answers with the independent #124 reference and explicitly labeled synthetic changes to those answers.
 
 From the repository root in Windows PowerShell with the locked environment installed:
 
 ```powershell
 $env:PYTHONPATH = 'src'
 $work = Join-Path build ('issue180-qualification-' + [guid]::NewGuid())
-Expand-Archive -LiteralPath artifacts/phase06/annual-lookup-evaluation/custody.zip -DestinationPath $work
-& .venv/Scripts/python.exe -B artifacts/phase06/annual_verifier_holdout.py "$work/runner/inputs.zip" --sha256 b6df1468e5ad45b35be85f6c1d04ca1e1f89b4c14961105c10f7c89b4547b882
+New-Item -ItemType Directory -Path $work | Out-Null
+@'
+from pathlib import Path
+import sys
+from zipfile import ZipFile
+
+with ZipFile("artifacts/phase06/annual-lookup-evaluation/custody.zip") as archive:
+    (Path(sys.argv[1]) / "inputs.zip").write_bytes(archive.read("runner/inputs.zip"))
+'@ | & .venv/Scripts/python.exe -B - $work
+if ($LASTEXITCODE -ne 0) { throw 'Runner archive extraction failed.' }
+& .venv/Scripts/python.exe -B artifacts/phase06/annual_verifier_holdout.py "$work/inputs.zip" --sha256 b6df1468e5ad45b35be85f6c1d04ca1e1f89b4c14961105c10f7c89b4547b882
 if ($LASTEXITCODE -ne 0) { throw 'Runner archive preflight failed.' }
 & .venv/Scripts/python.exe -B -m pytest -q -p no:cacheprovider tests/test_annual_verifier_holdout.py
 if ($LASTEXITCODE -ne 0) { throw 'Offline holdout qualification failed.' }
