@@ -183,7 +183,14 @@ function TraceFlow({ run, answer, visible }: { run: TraceRun; answer: ReactNode;
   useEffect(() => {
     if (!visible) return;
     if (panelOpen) {
+      const narrow = window.matchMedia('(max-width: 45rem)');
+      const showCanvasAboveSheet = () => {
+        if (narrow.matches) container.current?.querySelector('.trace-canvas')?.scrollIntoView({ block: 'start' });
+      };
+      showCanvasAboveSheet();
+      narrow.addEventListener('change', showCanvasAboveSheet);
       closeButton.current?.focus({ preventScroll: true });
+      return () => narrow.removeEventListener('change', showCanvasAboveSheet);
     } else if (returnFocus.current) {
       const id = returnFocus.current;
       returnFocus.current = undefined;

@@ -212,14 +212,17 @@ def main() -> None:
                 load_scope = flow.get_by_role("button", name="Load evidence scope Finished")
                 page.wait_for_function(same_row, arg=[load_scope.element_handle(), resolve.element_handle()])
                 flow.get_by_role("button", name="Fit view", exact=True).click()
-                resolve.tap()
-                expect(page.get_by_role("heading", name="Resolve request")).to_be_visible()
+                check.tap()
+                expect(page.get_by_role("heading", name="Check evidence")).to_be_visible()
                 run_header = page.get_by_role("region", name="Trace run")
                 assert run_header.get_by_role("heading", name=QUESTION).evaluate(
                     "node => node.getBoundingClientRect().bottom",
                 ) <= run_header.get_by_role("status").evaluate("node => node.getBoundingClientRect().top")
                 expect(stage_details).to_have_css("position", "fixed")
                 assert stage_details.evaluate("node => Math.abs(node.getBoundingClientRect().bottom - innerHeight) < 1")
+                page.wait_for_function("([node, sheet]) => node.getBoundingClientRect().top >= 0 && "
+                                       "node.getBoundingClientRect().bottom <= sheet.getBoundingClientRect().top",
+                                       arg=[check.element_handle(), stage_details.element_handle()])
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 stage_details.get_by_role("button", name="Close stage details").click()
                 page.set_viewport_size({"width": 1200, "height": 900})
@@ -289,6 +292,10 @@ def main() -> None:
                 skipped_calculation = flow.get_by_role("button", name="Calculate growth Skipped")
                 assert page.evaluate("([a,b]) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)",
                                      [search.element_handle(), skipped_calculation.element_handle()])
+                outer_recovery_group = flow.locator(".trace-recovery-group").first
+                assert page.evaluate("([group, node]) => group.getBoundingClientRect().right > "
+                                     "node.getBoundingClientRect().right",
+                                     [outer_recovery_group.element_handle(), skipped_calculation.element_handle()])
                 flow.get_by_role("button", name="Fit view", exact=True).click()
                 search.click()
                 expect(page.get_by_role("heading", name="Search for evidence")).to_be_visible()

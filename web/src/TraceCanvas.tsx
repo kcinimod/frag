@@ -109,8 +109,9 @@ function layoutGraph(stages: CanvasStage[], width: number, controls: LayoutContr
       data: { status: target.status, active: target.active, turn } });
   }
 
-  function place(siblings: CanvasStage[], top: number, parent?: Card): number {
+  function place(siblings: CanvasStage[], top: number, parent?: Card): { bottom: number; right: number } {
     let y = top;
+    let right = inset;
     let previous: Card | undefined;
     let rightward = true;
 
@@ -118,6 +119,7 @@ function layoutGraph(stages: CanvasStage[], width: number, controls: LayoutContr
       const row = siblings.slice(start, start + columns);
       const cards = row.map((stage, index) => {
         const x = columnX(rightward ? index : columns - 1 - index);
+        right = Math.max(right, x + cardWidth);
         nodes.push({ id: stage.id, type: 'stage', position: { x, y },
           style: cardSize, measured: cardSize, data: { ...stage, ...controls } });
         return { id: stage.id, x, y };
@@ -150,16 +152,17 @@ function layoutGraph(stages: CanvasStage[], width: number, controls: LayoutContr
         const children = row[index].children;
         if (!children.length) continue;
         const branchTop = y;
-        y = place(children, branchTop, cards[index]);
-        const branchRight = columnX(Math.min(children.length, columns) - 1) + cardWidth;
-        const groupSize = { width: branchRight - inset + 16, height: y - branchTop - rowGap + 20 };
+        const branch = place(children, branchTop, cards[index]);
+        y = branch.bottom;
+        right = Math.max(right, branch.right);
+        const groupSize = { width: branch.right - inset + 16, height: y - branchTop - rowGap + 20 };
         nodes.unshift({ id: `group:${cards[index].id}`, type: 'group', position: { x: inset - 8, y: branchTop - 10 },
           style: groupSize, measured: groupSize,
           className: 'trace-recovery-group', data: {}, zIndex: -1 });
       }
       rightward = !rightward;
     }
-    return y;
+    return { bottom: y, right };
   }
 
   place(stages, inset + 32);
@@ -210,7 +213,7 @@ function TraceViewport({ stages, followId, followRequest, inspectedId, onMove, s
   useEffect(() => {
     const id = followId ?? inspectedId;
     const node = nodes.find(item => item.id === id);
-    const key = node && `${node.id}:${node.position.x}:${node.position.y}:${size.width}:${followRequest}`;
+    const key = node && `${node.id}:${node.position.x}:${node.position.y}:${size.width}:${size.height}:${followRequest}`;
     if (!key || !ready) { lastReveal.current = ''; return; }
     if (key === lastReveal.current) return;
     lastReveal.current = key;
