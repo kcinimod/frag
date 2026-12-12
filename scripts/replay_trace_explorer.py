@@ -3,6 +3,7 @@
 import gzip
 import json
 import os
+import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
@@ -25,6 +26,7 @@ def main() -> None:
     release = Event()
     split_sent = Event()
     release_split = Event()
+    release_first_stage = Event()
     drop_next_stream = Event()
     fail_planner = Event()
     with TemporaryDirectory() as temp:
@@ -67,7 +69,10 @@ def main() -> None:
                         yield first[:9]
                         if not release_split.wait(timeout=15):
                             raise TimeoutError
-                        yield first[9:] + second
+                        yield first[9:]
+                        if not release_first_stage.wait(timeout=15):
+                            raise TimeoutError
+                        yield second + next(records)
                         yield from records
                     finally:
                         records.close()
@@ -89,6 +94,7 @@ def main() -> None:
                         if req.method == "POST" and req.url.endswith("/lookup") else None)
                 page.goto(origin + "/traces")
                 expect(page.get_by_role("heading", name="Trace Explorer")).to_be_visible()
+                assert page.evaluate("document.body.getBoundingClientRect().height >= innerHeight")
                 scope = page.get_by_role("combobox", name="Evidence scope", exact=True)
                 expect(scope).to_have_value("collection")
                 scope.select_option("filing")
@@ -100,6 +106,10 @@ def main() -> None:
                 expect(page.get_by_text("Starting…", exact=True)).to_be_visible()
                 assert split_sent.wait(timeout=5)
                 release_split.set()
+                page.wait_for_url(re.compile(r"/traces\?run="))
+                expect(page.get_by_text("Starting…", exact=True)).to_be_visible(timeout=1500)
+                expect(page.get_by_role("region", name="Execution flow")).to_have_count(0)
+                release_first_stage.set()
                 live_planner = page.get_by_role("button", name="Propose plan Running")
                 expect(live_planner).to_be_visible()
                 flow = page.get_by_role("region", name="Execution flow")
@@ -121,7 +131,10 @@ def main() -> None:
                 resolve.focus()
                 resolve.press("Enter")
                 expect(page.get_by_role("heading", name="Resolve request")).to_be_visible()
-                page.get_by_role("button", name="Follow live").click()
+                follow_live = page.get_by_role("button", name="Follow live")
+                follow_live.focus()
+                follow_live.press("Enter")
+                expect(follow_live).to_be_focused()
                 expect(live_planner).to_have_attribute("aria-pressed", "true")
                 navigation = page.get_by_role("navigation", name="Workspace")
                 navigation.get_by_role("link", name="Source inspector").click()
@@ -156,6 +169,10 @@ def main() -> None:
                 page.emulate_media(reduced_motion="reduce")
                 resolve.tap()
                 expect(page.get_by_role("heading", name="Resolve request")).to_be_visible()
+                run_header = page.get_by_role("region", name="Trace run")
+                assert run_header.get_by_role("heading", name=QUESTION).evaluate(
+                    "node => node.getBoundingClientRect().bottom",
+                ) <= run_header.get_by_role("status").evaluate("node => node.getBoundingClientRect().top")
                 assert stage_details.evaluate("node => node.getBoundingClientRect().top") >= flow.evaluate(
                     "node => node.getBoundingClientRect().bottom",
                 )
@@ -223,7 +240,12 @@ def main() -> None:
                 recovery = flow.get_by_role("button", name="Recover context Finished")
                 attempts = recovery.locator("xpath=ancestor::li[1]").locator(":scope > ol")
                 expect(attempts.locator(":scope > li > .trace-connector").first).to_be_visible()
-                attempts.get_by_role("button", name="Search for evidence Finished").click()
+                search = attempts.get_by_role("button", name="Search for evidence Finished")
+                skipped_calculation = attempts.get_by_role("button", name="Calculate growth Skipped")
+                assert search.evaluate("node => node.getBoundingClientRect().bottom") < skipped_calculation.evaluate(
+                    "node => node.getBoundingClientRect().top",
+                )
+                search.click()
                 expect(page.get_by_role("heading", name="Search for evidence")).to_be_visible()
 
                 drop_next_stream.set()
@@ -279,6 +301,7 @@ def main() -> None:
         finally:
             release.set()
             release_split.set()
+            release_first_stage.set()
             server.shutdown()
             server.server_close()
             thread.join()
