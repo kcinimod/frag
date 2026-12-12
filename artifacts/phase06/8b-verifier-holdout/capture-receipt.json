@@ -1,0 +1,13 @@
+{
+  "freeze_revision": "e9da31eca373f055f7ac323a2c67dab4b7decce0",
+  "live_capture_file": "retained-capture.zip",
+  "local_evidence_directory": "build/issue-181/build/measurement",
+  "capture_sha256": "43edbb0ef69b0321558e9729e62fd35f1bcfbad34d7fbdacf27198c6165376fa",
+  "capture_members": 173,
+  "score_sha256": "fc0fbdfb4e0a532280c269e6e7ef1c2cc9b7caffb75ac975d09f34b8d16d40ef",
+  "summary_sha256": "9d29e70bec39c8456f78a7b6f2b78c3d88906aa9c392fe3c852f435768aab505",
+  "original_review_sha256": "4f86e319c7d15863c2594431ca19c7741793842eca2114f30ceb43d689fd1434",
+  "replayed_case_records": 80,
+  "same_score_bytes": true,
+  "runner_sha256": "d571a6ad67652f8e503231514614b02f0dd71908e86dab07647f1185bf6d7ab4"
+}
