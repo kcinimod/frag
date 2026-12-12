@@ -11,7 +11,7 @@ Does the refined 8B disclosure verifier increase supported annual consolidated r
 | Baseline | `0624ba66f947e3074ec90114285e52167be9bb77` | `0fff8bc5e75828fa33565ecc54be7df6eb2ae872` | Qwen3-4B-Instruct-2507 Q4_K_M and #168 bounded review |
 | Candidate | `358604ab63e42f6d7bcf3b486c9d0a626b7b2721` | `2964899e506ac8d2f3a63203359e68f5347d1f1e` | Qwen3-8B Q4_K_M, #169 refined graph and batch instructions, original-note discovery, applicability and reconciliation changes, and the single invalid-batch retry |
 
-Both arms run search, statement and period interpretation, and model-assisted disclosure discovery live on the pinned 4B model. The candidate uses 8B for the disclosure review batches and graph decisions, including the batch retry. The lookup options and deterministic checks come from the pinned source in each arm. This compares two verifier configurations, including discovery and instruction changes. The historical #168 and #169 drivers splice retained replies and use the opened questions. Use those captures for offline qualification only.
+Both arms run search, statement and period interpretation, and model-assisted disclosure discovery live on the pinned 4B model. Each arm routes disclosure review batches and graph decisions to its own verifier. The candidate also routes its invalid-batch retry to the 8B verifier. The lookup options and deterministic checks come from the pinned source in each arm. This compares two verifier configurations, including discovery and instruction changes. The historical #168 and #169 drivers splice retained replies and use the opened questions. Use those captures for offline qualification only.
 
 ## Fixed model, runtime, and execution settings
 
@@ -20,7 +20,9 @@ Both arms run search, statement and period interpretation, and model-assisted di
 | `Qwen3-4B-Instruct-2507-Q4_K_M.gguf` | `3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597` | Embedded GGUF template, with the #168 default server template arguments |
 | `Qwen3-8B-Q4_K_M.gguf` at model revision `6a56986` | `d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785` | Embedded GGUF template with `--jinja --chat-template-kwargs '{"enable_thinking":false}'` |
 
-Use Windows, Python 3.12.14, zlib 1.3.2, and the locked `disclosure-review` extra. Verify the llama.cpp `b6500-a7a98e0f` executable and DLL hashes from `artifacts/phase06/qwen3-4b-comparison/q4-k-m-run.json.gz`, SHA-256 `d305034eb6a5823c95d629b3f0c219232b1274d4c42d3dc71d02a43bc1de319a`. The server executable SHA-256 is `62e6a5fec588ff3ea6d26a507db4373e56c850db19b39239bd30f5e7d87751cd`. Use offline loopback servers, 8,192 context tokens, four threads and batch threads, one slot per server, 99 GPU layers and `Vulkan1`, as in #168 and #169. Qualify the proposed candidate configuration with both weights resident before release. Record its exact server commands and device. Any change in runtime or device settings requires agreement and a revised freeze before release.
+Use Windows, Python 3.12.14, zlib 1.3.2, and the locked `disclosure-review` extra. Verify the llama.cpp `b6500-a7a98e0f` executable and DLL hashes from `artifacts/phase06/qwen3-4b-comparison/q4-k-m-run.json.gz`, SHA-256 `d305034eb6a5823c95d629b3f0c219232b1274d4c42d3dc71d02a43bc1de319a`. The server executable SHA-256 is `62e6a5fec588ff3ea6d26a507db4373e56c850db19b39239bd30f5e7d87751cd`. Use two offline loopback endpoints per arm, 8,192 context tokens, four threads and batch threads, and one slot per server.
+
+The retained #168 and #169 startup logs recorded 3,829.66 and 5,912.09 MiB in Vulkan model, context and compute allocations respectively. Their 9,741.75 MiB sum exceeds the laptop GPU's 8,151 MiB total and 7,899 MiB free at the preflight check. The proposed device plan starts the shared 4B upstream on CPU (`--device none --n-gpu-layers 0`) in both arms. It keeps each arm's verifier on `Vulkan1` with 99 GPU layers, matching that verifier's historical offload. Qualify both residents and record startup logs, endpoints, exact commands, and allocation before release. Any change in runtime or device settings requires agreement and a revised freeze before release.
 
 Keep stage-specific prompt schemas, reserved response token budgets and generation settings at the pinned source revisions. This includes temperature zero, seed 42 and prompt caching disabled where specified by the request builders. The bounded graph permits two opens per nomination and six calls per observation, with 360 response tokens per graph request. Preserve the existing 90-second request timeout, the 60-second per-server startup allowance, and the candidate's one retry for batch validation. Freeze the entrypoint adapter, scorer, resolved settings and instruction files by digest before inference.
 
@@ -41,3 +43,19 @@ The runner archive contains original bytes, source metadata and ordered question
 - Qualify the archive and manifest preflight, runner at the filing lookup boundary, and independent scorer using prior or labeled synthetic inputs. Verify rejection of a changed digest, extra scorer material in the runner, wrong numeric evidence, missing required disclosure citations, and absence without the complete original period proof. Keep reference material away from the runner.
 - Independently reopen original evidence for all gains, regressions, and failed controls after both arms finish. Reopen every emitted citation with the scorer and preserve the supporting or blocking evidence for each changed outcome.
 - Replay both arms with sockets blocked. Require byte-identical deterministic case records and scores. Retain PowerShell setup, validation, capture and replay commands, digests of the retained captures, custody receipt, and the pass or fail decision with each failed criterion.
+
+## Offline qualification on opened evidence
+
+The runner-only verification command used the sealed #124 archive. It checked 12 original filings and 40 ordered questions with sockets blocked and received no scorer path. The ten regression cases passed, including altered seals, added reference metadata, reordered questions, an incorrect numeric release, omitted disclosures, and incomplete absence proof. The scorer cases use retained #169 answers with the independent #124 reference and explicitly labeled synthetic changes to those answers.
+
+From the repository root in Windows PowerShell with the locked environment installed:
+
+```powershell
+$env:PYTHONPATH = 'src'
+$work = Join-Path build ('issue180-qualification-' + [guid]::NewGuid())
+Expand-Archive -LiteralPath artifacts/phase06/annual-lookup-evaluation/custody.zip -DestinationPath $work
+& .venv/Scripts/python.exe -B artifacts/phase06/annual_verifier_holdout.py "$work/runner/inputs.zip" --sha256 b6df1468e5ad45b35be85f6c1d04ca1e1f89b4c14961105c10f7c89b4547b882
+if ($LASTEXITCODE -ne 0) { throw 'Runner archive preflight failed.' }
+& .venv/Scripts/python.exe -B -m pytest -q -p no:cacheprovider tests/test_annual_verifier_holdout.py
+if ($LASTEXITCODE -ne 0) { throw 'Offline holdout qualification failed.' }
+```
