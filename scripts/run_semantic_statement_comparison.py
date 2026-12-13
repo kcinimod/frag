@@ -114,8 +114,10 @@ def reuse_provenance(
     token = previous.get("run_token")
     frozen.require(isinstance(token, str) and re.fullmatch(r"[0-9a-f]{32}", token) is not None,
                    "The first capture has no valid run token.")
+    record_hashes = {name: sha256((prior / name).read_bytes()).hexdigest() for name in sorted(expected_files)}
     return token, {
         "capture": str(prior), "source_revision": previous_revision, "run_sha256": sha256(payload).hexdigest(),
+        "cases_sha256": sha256(json.dumps(record_hashes).encode()).hexdigest(),
     }
 
 
@@ -144,6 +146,7 @@ def capture(
         provenance["semantic_statement_review"] = True
     token = uuid4().hex
     expected = {f"{question['case_id']}.json.gz" for question in manifest["questions"]}
+    replay_journal = None
     if retained is not None:
         previous = json.loads((retained / "run.json").read_bytes())
         frozen.require(
@@ -151,6 +154,12 @@ def capture(
             "The retained capture has different provenance.",
         )
         token = previous["run_token"]
+        journal = retained / "transport-provenance.jsonl"
+        frozen.require(("reuse_live" in previous) == journal.is_file(),
+                       "The retained capture has inconsistent mixed transport provenance.")
+        if "reuse_live" in previous:
+            provenance["reuse_live"] = previous["reuse_live"]
+            replay_journal = journal.read_bytes()
     if reuse_live is not None:
         token, prior_receipt = reuse_provenance(reuse_live, expected, provenance, revision)
         provenance["reuse_live"] = prior_receipt
@@ -160,6 +169,8 @@ def capture(
     (output / "run.json").write_text(
         json.dumps(provenance | {"run_token": token}, indent=2) + "\n", encoding="utf-8",
     )
+    if replay_journal is not None:
+        (output / "transport-provenance.jsonl").write_bytes(replay_journal)
     command = [
         sys.executable, "-B", str(Path(__file__).resolve()), revision, str(runner), str(output),
         "--worker-digest", runner_digest, "--run-token", token,
