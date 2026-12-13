@@ -68,6 +68,22 @@ $env:PYTHONPATH = 'src'
 if ($LASTEXITCODE -ne 0) { throw 'Candidate capture failed.' }
 ```
 
+For the approved repeat, set `$firstCapture` to the first candidate's complete
+40-case capture and `$revision` to the corrected source revision. Use a new
+output directory and add `--reuse-live` to the live command.
+
+```powershell
+& $python -B $driver $revision $runner $candidate --runtime-root $runtimeRoot --reuse-live $firstCapture
+if ($LASTEXITCODE -ne 0) { throw 'Candidate repeat capture failed.' }
+```
+
+The repeat preserves the first candidate's aliases and within-filing cache
+rules. Its `run.json` identifies the first capture and its
+`transport-provenance.jsonl` records which transport requests used a retained
+reply and which went to the local model. Within-filing cache hits remain in
+the frozen per-case records. Replay the resulting mixed capture with the usual
+`--replay` command.
+
 After capture, run the scorer against both arms. Replay the candidate with sockets blocked, then score the replay using the same historical baseline. Setting `$candidate` to the retained capture directory allows these PowerShell commands to run separately from live capture.
 
 ```powershell

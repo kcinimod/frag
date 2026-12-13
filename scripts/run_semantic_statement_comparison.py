@@ -2,16 +2,19 @@
 
 import argparse
 from contextlib import ExitStack, nullcontext
+from hashlib import sha256
 from importlib import import_module
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 from unittest.mock import patch
 from uuid import uuid4
 
 import run_annual_verifier_holdout as frozen
+from semantic_statement_transport import RetainedTransport
 
 
 FREEZE_REVISION = "e9da31eca373f055f7ac323a2c67dab4b7decce0"
@@ -32,6 +35,7 @@ def require_semantic_revision(revision: str) -> None:
 
 def worker(
     revision: str, runner: Path, output: Path, retained: Path | None, runner_digest: str, token: str,
+    reuse_live: Path | None = None,
 ) -> None:
     # Import the pinned candidate's modules via its snapshot PYTHONPATH.
     sys.path.pop(0)
@@ -51,11 +55,73 @@ def worker(
                 return request(self, path, payload, **kwargs)
 
             overrides.enter_context(patch.object(selection.LocalSelector, "request", without_deadline))
+        if reuse_live is not None:
+            overrides.enter_context(reuse_transport(reuse_live, output, token))
         frozen.capture_arm(ARM, runner, runner_digest, output, retained, token)
+
+
+def reuse_transport(prior: Path, output: Path, token: str) -> ExitStack:
+    bounded = import_module("compare_bounded_disclosure_review")
+    recovery = import_module("compare_disclosure_recovery")
+    measurement = import_module("whole_filing_measurement")
+    original_lookup = bounded.candidate_lookup
+    original_repair = recovery.repair_request
+    original_call = measurement.ModelCalls.__call__
+    result = ExitStack()
+    with result:
+        journal = result.enter_context((output / "transport-provenance.jsonl").open("x", encoding="utf-8"))
+
+        def record(event: frozen.Record) -> None:
+            journal.write(json.dumps(event) + "\n")
+            journal.flush()
+
+        transport = RetainedTransport(prior, measurement.read_record, record,
+                                      {role: f"{ARM}-{role}-{token}" for role in frozen.PORTS})
+
+        def lookup(*args, **kwargs):
+            return transport.lookup(original_lookup, *args, **kwargs)
+
+        def repair(request):
+            return transport.repair(original_repair, request)
+
+        def model_call(self, request):
+            return transport.call(original_call, self, request)
+
+        result.enter_context(patch.object(bounded, "candidate_lookup", lookup))
+        result.enter_context(patch.object(recovery, "repair_request", repair))
+        result.enter_context(patch.object(measurement.ModelCalls, "__call__", model_call))
+        return result.pop_all()
+
+
+def reuse_provenance(
+    prior: Path, expected_files: set[str], provenance: frozen.Record, revision: str,
+) -> tuple[str, frozen.Record]:
+    frozen.require({path.name for path in prior.glob("*.json.gz") if path.is_file()} == expected_files,
+                   "The first capture must contain every frozen case record.")
+    payload = (prior / "run.json").read_bytes()
+    previous = json.loads(payload)
+    shared_fields = set(provenance) - {"source_revision"}
+    frozen.require(shared_fields <= previous.keys() and all(previous[key] == provenance[key] for key in shared_fields)
+                   and "reuse_live" not in previous, "The first capture has different run provenance.")
+    previous_revision = previous.get("source_revision")
+    frozen.require(isinstance(previous_revision, str) and re.fullmatch(r"[0-9a-f]{40}", previous_revision) is not None
+                   and previous_revision != revision, "The first capture must identify an earlier source revision.")
+    require_semantic_revision(previous_revision)
+    try:
+        frozen.git("merge-base", "--is-ancestor", previous_revision, revision)
+    except subprocess.CalledProcessError as error:
+        raise ValueError("The corrected revision does not descend from the first capture.") from error
+    token = previous.get("run_token")
+    frozen.require(isinstance(token, str) and re.fullmatch(r"[0-9a-f]{32}", token) is not None,
+                   "The first capture has no valid run token.")
+    return token, {
+        "capture": str(prior), "source_revision": previous_revision, "run_sha256": sha256(payload).hexdigest(),
+    }
 
 
 def capture(
     revision: str, runner: Path, output: Path, retained: Path | None, runtime_root: Path | None,
+    reuse_live: Path | None = None,
 ) -> None:
     freeze = frozen.accepted_freeze(FREEZE_REVISION)
     sys.path[:0] = [str(frozen.PHASE)]
@@ -77,6 +143,7 @@ def capture(
         require_semantic_revision(revision)
         provenance["semantic_statement_review"] = True
     token = uuid4().hex
+    expected = {f"{question['case_id']}.json.gz" for question in manifest["questions"]}
     if retained is not None:
         previous = json.loads((retained / "run.json").read_bytes())
         frozen.require(
@@ -84,6 +151,9 @@ def capture(
             "The retained capture has different provenance.",
         )
         token = previous["run_token"]
+    if reuse_live is not None:
+        token, prior_receipt = reuse_provenance(reuse_live, expected, provenance, revision)
+        provenance["reuse_live"] = prior_receipt
     with patch.dict(frozen.ARM_SOURCE, {ARM: provenance["source_revision"]}):
         snapshot = frozen.source_snapshot(ARM, frozen.ROOT / "build" / f"s-{uuid4().hex[:8]}")
     output.mkdir(parents=True)
@@ -96,6 +166,8 @@ def capture(
     ]
     if retained is not None:
         command.extend(["--replay", str(retained)])
+    if reuse_live is not None:
+        command.extend(["--reuse-live", str(reuse_live)])
     env = os.environ | {
         "PYTHONPATH": os.pathsep.join(str(snapshot / path) for path in ("src", "scripts", "artifacts/phase06")),
         "PYTHONNOUSERSITE": "1",
@@ -122,7 +194,6 @@ def capture(
         if startup is not None:
             (output / "startup.json").write_text(json.dumps(startup, indent=2) + "\n", encoding="utf-8")
         subprocess.run(command, cwd=snapshot, env=env, check=True)
-    expected = {f"{question['case_id']}.json.gz" for question in manifest["questions"]}
     frozen.require({path.name for path in output.glob("*.json.gz")} == expected, "Capture case coverage differs.")
     print(f"Completed {len(expected)} cases.", flush=True)
 
@@ -134,18 +205,23 @@ def main() -> None:
     parser.add_argument("output", type=Path)
     parser.add_argument("--runtime-root", type=Path)
     parser.add_argument("--replay", type=Path)
+    parser.add_argument("--reuse-live", type=Path, help="Reuse exact completed responses from the first live capture.")
     parser.add_argument("--worker-digest", help=argparse.SUPPRESS)
     parser.add_argument("--run-token", help=argparse.SUPPRESS)
     args = parser.parse_args()
     runner, output = args.runner.resolve(), args.output.resolve()
     retained = args.replay.resolve() if args.replay else None
+    reuse_live = args.reuse_live.resolve() if args.reuse_live else None
+    if reuse_live is not None and (retained is not None or not (args.worker_digest or args.runtime_root)):
+        parser.error("--reuse-live requires live capture with --runtime-root.")
     if args.worker_digest:
         frozen.require(bool(args.run_token), "The worker requires its parent run token.")
-        worker(args.revision, runner, output, retained, args.worker_digest, args.run_token)
+        worker(args.revision, runner, output, retained, args.worker_digest, args.run_token, reuse_live)
         return
     if bool(retained) == bool(args.runtime_root):
         parser.error("Supply exactly one of --runtime-root or --replay.")
-    capture(args.revision, runner, output, retained, args.runtime_root.resolve() if args.runtime_root else None)
+    capture(args.revision, runner, output, retained, args.runtime_root.resolve() if args.runtime_root else None,
+            reuse_live)
 
 
 if __name__ == "__main__":
