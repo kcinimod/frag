@@ -1,5 +1,7 @@
 # Semantic annual statement review controls (#183)
 
+The #184 comparison and socket-blocked replay commands are in the [opened cohort runbook](COHORT.md).
+
 The focused replay used the original runner archive and the nine retained
 Qwen3-4B review replies. It translated the historical excerpt references into
 the table-qualified identifiers used by the normal filing-scoped lookup.
