@@ -1,0 +1,70 @@
+"""Synthetic controls for scoring semantic statement citations."""
+
+from importlib import import_module
+import json
+from pathlib import Path
+
+import pytest
+
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+ORIGINAL = b"""<table>
+<caption>Consolidated Statements of Income</caption>
+<tr><td>Revenue</td><td>100</td></tr>
+<tr><td>Net Income</td><td>20</td></tr>
+</table>"""
+
+
+@pytest.mark.parametrize("variant", ["supported", "earnings_uses_revenue", "different_wire_reply"])
+def test_statement_audit_checks_original_roles_and_captured_claim(
+    variant: str, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    scorer = import_module("score_semantic_statement_comparison")
+    heading = "Consolidated Statements of Income"
+    stage = "statement-review-1"
+    request = {"messages": [{"role": "user", "content": json.dumps({
+        "headings": {"table-1/heading-1": heading},
+        "rows": {"table-1/row-1": ["Revenue", "100"], "table-1/row-2": ["Net Income", "20"]},
+        "proposed_title": heading,
+        "proposed_row": "table-1/row-1",
+        "proposed_label": "Revenue",
+    })}]}
+    reply = json.dumps({"claims": [{
+        "heading_id": "table-1/heading-1", "revenue_row_id": "table-1/row-1", "earnings_row_id": "table-1/row-2",
+    }]})
+    revenue_label = {"table": 1, "row": 1, "cell": 1, "column": 1, "line": 3, "character": 5}
+    earnings_label = {"table": 1, "row": 2, "cell": 1, "column": 1, "line": 4, "character": 5}
+    selected = {
+        "table": {"table": 1, "line": 1, "character": 1},
+        "title": {"line": 2, "character": 1},
+        "label": revenue_label,
+        "value_cells": [{"table": 1, "row": 1, "cell": 2, "column": 2, "line": 3, "character": 21}],
+        "earnings": {
+            "label": revenue_label if variant == "earnings_uses_revenue" else earnings_label,
+            "value_cells": [{"table": 1, "row": 2, "cell": 2, "column": 2, "line": 4, "character": 24}],
+        },
+    }
+    call = {
+        "stage": stage,
+        "role": "upstream",
+        "status": "complete",
+        "request": request | {"model": "synthetic"},
+        "reply": {"content": '{"claims":[]}' if variant == "different_wire_reply" else reply},
+    }
+    opened = scorer.statement_citations(
+        scorer.OriginalEvidence(ORIGINAL),
+        scorer.filing_inventory(ORIGINAL).document.visible_tables,
+        {"selected": selected, "calls": {stage: {"request": request, "reply": reply}}},
+        [call],
+    )
+    if variant == "earnings_uses_revenue":
+        assert "source_error" in opened["earnings_label"]
+        assert opened["revenue_label"]["original"] == "Revenue"
+    elif variant == "different_wire_reply":
+        assert "source_error" in opened["review"]
+    else:
+        assert {kind: entry["original"] for kind, entry in opened.items()} == {
+            "heading": heading, "revenue_label": "Revenue", "earnings_label": "Net Income",
+            "revenue_value_1": "100", "earnings_value_1": "20",
+        }

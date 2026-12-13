@@ -2,6 +2,7 @@
 
 import argparse
 from collections import Counter
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -19,10 +20,15 @@ sys.path.insert(0, str(frozen.PHASE))
 
 from annual_verifier_holdout import verify_runner_archive
 from expanded_extraction_holdout import value_byte
+from frag.annual_statement_claims import _context
+from frag.filing_claims import unique_json_keys
+from frag.income_html import table_grid
+from frag.revenue_selection import filing_inventory
 from fresh_live_lookup_evaluation import check_hash, digest, read_json, read_record, require
 from prepare_fresh_live_lookup import OriginalEvidence, marker
 from revenue_extraction_fresh_replay import block_sockets
 from score_annual_verifier_holdout import score_holdout
+from score_fresh_live_lookup import clean
 from whole_filing_measurement import file_inputs, save
 
 
@@ -58,27 +64,85 @@ def first_stop(case, outcome):
     return "lookup_release"
 
 
-def statement_citations(evidence, selected):
-    earnings = selected["earnings"]
-    positions = {
-        "heading": selected["title"],
-        "revenue_label": selected["label"],
-        "earnings_label": earnings["label"],
+def reviewed_claim(search, calls, table_number):
+    stage = f"statement-review-{table_number}"
+    review = search["calls"][stage]
+    wire, = (call for call in calls if call["stage"] == stage)
+    require(wire["role"] == "upstream" and wire["status"] == "complete"
+            and review["request"] == {key: value for key, value in wire["request"].items() if key != "model"}
+            and review["reply"] == wire["reply"]["content"], "The statement review differs from its captured call.")
+    prompt = json.loads(review["request"]["messages"][-1]["content"], object_pairs_hook=unique_json_keys)
+    claim, = json.loads(review["reply"], object_pairs_hook=unique_json_keys)["claims"]
+    require(set(claim) == {"heading_id", "revenue_row_id", "earnings_row_id"},
+            "The captured review lacks the original heading, revenue and earnings references.")
+    return prompt, claim
+
+
+def reviewed_positions(table, previous, selected, prompt, claim):
+    table_id = f"table-{table.number}"
+    rows = {f"{table_id}/row-{index}": row.cells for index, row in enumerate(table_grid(table), 1)}
+    headings = {
+        f"{table_id}/heading-{index}": item for index, item in enumerate(_context(table, previous).values(), 1)
+    } | {
+        f"{table_id}/heading-{cell.row}-{cell.physical_cell}": cell.cell
+        for row in rows.values() for cell in row
     }
-    for row, cells in (("revenue", selected["value_cells"]), ("earnings", earnings["value_cells"])):
-        require(bool(cells), f"The accepted {row} row is missing its original value locations.")
-        positions.update({f"{row}_value_{index}": cell for index, cell in enumerate(cells, 1)})
+    heading_id = claim["heading_id"]
+    heading = headings[heading_id]
+    require(prompt["headings"][heading_id] == prompt["proposed_title"] == heading.text,
+            "The heading cited by the review does not match its original text.")
+    positions = {"heading": (selected["title"], heading.locator(), heading.text)}
+    revenue_id, earnings_id = claim["revenue_row_id"], claim["earnings_row_id"]
+    require(revenue_id == prompt["proposed_row"] and rows[revenue_id][0].row < rows[earnings_id][0].row,
+            "Revenue and earnings must resolve to distinct original statement rows in reporting order.")
+    for role, row_id, recorded in (("revenue", revenue_id, selected), ("earnings", earnings_id, selected["earnings"])):
+        row = [cell for cell in rows[row_id] if cell.cell.text]
+        require([cell.cell.text for cell in row] == prompt["rows"][row_id],
+                f"The captured {role} row does not match the original row text.")
+        label = row[0]
+        if role == "revenue":
+            label, = (cell for cell in row if cell.cell.text == prompt["proposed_label"])
+        positions[f"{role}_label"] = (recorded["label"], label.locator(table, original_position=True), label.cell.text)
+        cells = recorded["value_cells"]
+        require(bool(cells) and len(cells) == len(selected["value_cells"]),
+                f"The {role} citation lacks values for the original revenue periods.")
+        by_position = {
+            cell.cell.position: cell for cell in row if cell.columns.start >= label.columns.stop
+        }
+        previous_column = label.columns.start
+        for index, locator in enumerate(cells, 1):
+            amount = by_position[(locator["line"], locator["character"] - 1)]
+            require(amount.columns.start > previous_column, f"The {role} citation repeats or reorders a value cell.")
+            previous_column = amount.columns.start
+            positions[f"{role}_value_{index}"] = (locator, amount.locator(table, original_position=True), amount.cell.text)
+    return positions
+
+
+def statement_citations(evidence, tables, search, calls):
+    selected = search["selected"]
+    try:
+        table_number = selected["table"]["table"]
+        table_index, = (index for index, table in enumerate(tables) if table.number == table_number)
+        table = tables[table_index]
+        previous = tables[table_index - 1] if table_index else None
+        require(selected["table"] == table.locator(), "The selected table locator differs from the original.")
+        prompt, claim = reviewed_claim(search, calls, table_number)
+        positions = reviewed_positions(table, previous, selected, prompt, claim)
+        table_start = value_byte(evidence.payload, selected["table"])
+    except (IndexError, KeyError, TypeError, ValueError) as error:
+        return {"review": {"source_error": str(error)}}
     opened = {}
-    table_start = value_byte(evidence.payload, selected["table"])
-    for kind, locator in positions.items():
+    for kind, (locator, expected_locator, expected_text) in positions.items():
         entry = {"locator": locator}
         try:
+            require(locator == expected_locator, f"The {kind} locator differs from the cited original review evidence.")
             span, _ = evidence.element(value_byte(evidence.payload, locator))
             if kind == "heading" and span["byte_start"] < table_start < span["byte_end"]:
                 # The original heading can wrap the entire table.
                 span = marker(evidence.payload, span["byte_start"], table_start)
             original = evidence.text_at(span)
-            require(bool(original), "The original element has no visible text.")
+            require(bool(original) and clean(original) == clean(expected_text),
+                    f"The reopened {kind} text differs from the cited original review evidence.")
         except (IndexError, ValueError) as error:
             entry["source_error"] = str(error)
         else:
@@ -87,13 +151,13 @@ def statement_citations(evidence, selected):
     return opened
 
 
-def case_report(path, score, evidence=None):
+def case_report(path, score, evidence=None, tables=()):
     record = read_record(path)
     case = record["case"]
     answer = case["lookup"]["answer"]
     selected = case["search"].get("selected")
-    statement = statement_citations(evidence, selected) if evidence is not None and selected else {}
     calls = record["calls"]
+    statement = statement_citations(evidence, tables, case["search"], calls) if evidence is not None and selected else {}
     return {
         "record_sha256": digest(path),
         "statement_validated": bool(selected),
@@ -199,6 +263,7 @@ def score(custody, baseline, candidate, revision, output):
     with ZipFile(runner) as archive:
         for _, original, questions in file_inputs(archive):
             evidence = None if self_check else OriginalEvidence(original)
+            tables = () if self_check else filing_inventory(original).document.visible_tables
             for question in questions:
                 case_id = question["case_id"]
                 filename = f"{case_id}.json.gz"
@@ -207,7 +272,7 @@ def score(custody, baseline, candidate, revision, output):
                             f"The baseline self-check changed the retained case: {case_id}.")
                 rows[case_id] = {
                     arm: case_report(directory / filename, scored["cases"][arm][case_id],
-                                     evidence if arm == "candidate" else None)
+                                     evidence if arm == "candidate" else None, tables)
                     for arm, directory in (("baseline", baseline), ("candidate", candidate))
                 }
     summary = report(rows, scored, revision, digest(score_path))
