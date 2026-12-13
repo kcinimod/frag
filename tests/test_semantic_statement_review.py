@@ -80,14 +80,19 @@ def lookup(
     return result
 
 
-def test_combined_statement_cites_original_final_earnings(monkeypatch: pytest.MonkeyPatch) -> None:
-    original = statement_original(TITLE)
+@pytest.mark.parametrize("earnings_label", [
+    "Net (loss) income", "Net Income for Fiscal 2024", "Profit/(Loss) for the Year", "Net earnings (deficit)",
+])
+def test_combined_statement_cites_original_final_earnings(
+    monkeypatch: pytest.MonkeyPatch, earnings_label: str,
+) -> None:
+    original = statement_original(TITLE).replace(b"Net (loss) income", earnings_label.encode())
     result = lookup(monkeypatch, original)
     assert result["selection"] == {"table_id": "table-1", "row_id": "table-1/row-2"}
     assert result["lookup"]["answer"]["status"] == "evidence_unavailable"
     selected = result["search"]["selected"]
     for locator, expected in ((selected["title"], TITLE), (selected["label"], "Revenue"),
-                              (selected["earnings"]["label"], "Net (loss) income")):
+                              (selected["earnings"]["label"], earnings_label)):
         line = original.splitlines()[locator["line"] - 1].decode()[locator["character"] - 1:]
         assert line.split(">", 1)[1].startswith(expected + "<")
 
@@ -162,6 +167,26 @@ def test_disclosure_scope_blocks_real_earnings(
     result = lookup(monkeypatch, statement_original(title), title)
     assert result["selection_stop"] == "unsupported_scope"
     assert "identifies a disclosure" in result["search"]["rejected_nominations"]["table-1"]
+
+
+@pytest.mark.parametrize("scope", [b"Results by geographic area", b"Quarterly results"])
+def test_scope_label_with_year_in_same_row_blocks_statement(
+    monkeypatch: pytest.MonkeyPatch, scope: bytes,
+) -> None:
+    original = statement_original(TITLE).replace(b"Year ended December 31, 2024", scope)
+    result = lookup(monkeypatch, original)
+    assert result["selection_stop"] == "unsupported_scope"
+    assert "under a disclosure or nonannual subsection" in result["search"]["rejected_nominations"]["table-1"]
+
+
+def test_new_period_header_blocks_inheritance_for_untagged_earnings(monkeypatch: pytest.MonkeyPatch) -> None:
+    original = statement_original(TITLE).replace(
+        b'<tr><td>Net (loss) income</td><td><ix:nonfraction name="us-gaap:NetIncomeLoss" contextref="annual">20</ix:nonfraction>',
+        b"<tr><td>Year ended December 31, 2023</td><td>2023</td></tr>\n<tr><td>Net (loss) income</td><td>20",
+    )
+    result = lookup(monkeypatch, original, earnings="table-1/row-6")
+    assert result["selection_stop"] == "unsupported_scope"
+    assert "separate reporting header" in result["search"]["rejected_nominations"]["table-1"]
 
 
 def test_nearer_original_heading_prevents_borrowed_statement_heading(monkeypatch: pytest.MonkeyPatch) -> None:

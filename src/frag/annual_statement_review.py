@@ -7,7 +7,8 @@ import json
 import re
 from typing import TYPE_CHECKING, Any
 
-from frag.dated_revenue import COMPANY_CAPTION, _statement_inline_dates, is_monetary_caption
+from frag.annual_periods import ANNUAL_DURATION
+from frag.dated_revenue import COMPANY_CAPTION, SUBANNUAL_CAPTION, _statement_inline_dates, is_monetary_caption
 from frag.filing_claims import ClaimCalls
 from frag.income_html import EvidenceText, GridCell, Table, UnsupportedLayout
 from frag.revenue import _normalize
@@ -19,10 +20,11 @@ if TYPE_CHECKING:
 
 EARNINGS_CONCEPTS = {"us-gaap:netincomeloss", "us-gaap:profitloss"}
 COMBINED_EARNINGS_CONCEPTS = EARNINGS_CONCEPTS | {"us-gaap:comprehensiveincomenetoftax"}
+EARNINGS_PERIOD = r"for (?:the )?(?:year|period|fiscal (?:year(?: \d{4})?|\d{4}))"
 EARNINGS_LABEL = re.compile(
-    r"(?:(?:total|consolidated) )?(?:net (?:\(loss\) )?(?:income|loss|profit|earnings)"
-    r"(?: \(loss\))?(?: and comprehensive income(?: \(loss\))?)?"
-    r"|(?:income|loss|profit|earnings) (?:\(loss\) )?(?:for the (?:year|period)|after (?:income )?tax(?:es)?))",
+    rf"(?:(?:total|consolidated) )?(?:net (?:\(loss\) )?(?:income|loss|profit|earnings)"
+    rf"(?:[ /]\((?:loss|deficit)\))?(?: and comprehensive income(?: \(loss\))?)?(?: {EARNINGS_PERIOD})?"
+    rf"|(?:income|loss|profit|earnings)(?:[ /]\(loss\))? (?:{EARNINGS_PERIOD}|after (?:income )?tax(?:es)?))",
     re.I,
 )
 DISCLOSURE_SCOPE = re.compile(
@@ -160,10 +162,18 @@ def _reviewed_earnings(
     label = next((cell for cell in row if cell.cell.text), None)
     if label is None or not EARNINGS_LABEL.fullmatch(label.cell.text):
         raise RejectedNomination(f"The cited row in {table_id} does not name final after-tax earnings.")
-    for other_row in match.rows[:row_number - 1]:
-        titles = [cell.cell.text for cell in other_row if cell.cell.text]
-        if len(titles) == 1 and DISCLOSURE_SCOPE.search(titles[0]):
+    for index, other_row in enumerate(match.rows[:row_number - 1], 1):
+        first = next((cell for cell in other_row if cell.cell.text), None)
+        if first is None:
+            continue
+        first_text = first.cell.text
+        if DISCLOSURE_SCOPE.search(first_text):
             raise RejectedNomination(f"The cited rows in {table_id} are under a disclosure or nonannual subsection.")
+        if index > match.label.row and not first.cell.inline_facts and (
+            ANNUAL_DURATION.match(first_text) or SUBANNUAL_CAPTION.search(first_text)
+            or PERIOD_CAPTION.fullmatch(first_text) or first_text.casefold().startswith("as of ")
+        ):
+            raise RejectedNomination(f"A separate reporting header in {table_id} precedes the cited earnings row.")
     revenue_dates = [_statement_inline_dates(inventory.document, amount, cik) for amount in match.amounts]
     annual_cells: list[tuple[GridCell, str]] = []
     for index, cell in enumerate(row):
