@@ -30,6 +30,20 @@ foreach ($file in @('score.json', 'comparison.json')) {
 
 The runner blocks sockets and checks all 40 historical case records byte for byte. The scorer independently counts 21 exact original value cells, three exact issuer fiscal-year links, and 186 reopened citations. The two score files and two comparison files agree byte for byte. The comparison identifies this procedure as `historical_baseline_self_check` and leaves candidate acceptance unset.
 
+## Regression verification
+
+Run the Python checks from the integration checkout in Windows PowerShell.
+
+```powershell
+$python = '../issues-180-181-integration/.venv/Scripts/python.exe'
+$env:PYTHONPATH = 'src'
+$testTemp = Join-Path build ('suite-final-' + [guid]::NewGuid())
+& $python -B -m mypy
+& $python -B -m pytest -q -p no:cacheprovider --basetemp $testTemp
+```
+
+Typechecking passed for 109 source files. The full suite finished with 954 passed, six skipped, and eight failures. The same eight tests also failed in the unchanged `a786826` worktree. They cover older disclosure replay fixtures and a parametrized Phase 6 end-to-end replay fixture.
+
 | Baseline qualification file | SHA-256 |
 | --- | --- |
 | Opened `score.json` | `a95d20a84c599e75801fc86fd129681dcd5b1b94eda50fb3f2281ff96d76e4bc` |
