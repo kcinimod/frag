@@ -33,8 +33,8 @@ PARENT_EARNINGS_LABEL = re.compile(
     r"(?!.*\bnoncontrolling\b).+", re.I,
 )
 EQUITY_METHOD_LABEL = re.compile(
-    r"equity in (?:net )?(?:\(income\) loss|\(loss\) income|income(?: \(loss\))?|loss(?: \(income\))?) "
-    r"(?:of|from) unconsolidated (?:affiliates|investees|investments|entities)", re.I,
+    r"equity in (?:net )?(?:\(income\) loss|\(loss\) income|(?:income|earnings)(?: \(loss\))?|loss(?: \(income\))?) "
+    r"(?:of|from) unconsolidated (?:affiliates|investees|investments|entities|ventures)", re.I,
 )
 EQUITY_METHOD_CONCEPT = "us-gaap:incomelossfromequitymethodinvestments"
 DISCLOSURE_SCOPE = re.compile(
@@ -181,6 +181,16 @@ def _equity_method_line(
     if not EQUITY_METHOD_LABEL.fullmatch(label.cell.text):
         return False
     amounts = _amount_cells(row, label)
+    # When the original tag explicitly transforms the displayed dash to zero,
+    # it occupies the same reporting column as a printed numeric amount.
+    zeros = [
+        cell for cell in row if cell.columns.start >= label.columns.stop and cell.cell.text in {"-", "–", "—"}
+        and len(cell.cell.inline_facts) == 1 and cell.cell.inline_facts[0].text == cell.cell.text
+        and cell.cell.inline_facts[0].attrs.get("format") == "ixt:fixed-zero"
+    ]
+    if zeros:
+        amounts.extend((cell, "0") for cell in zeros)
+        amounts.sort(key=lambda entry: entry[0].columns.start)
     if len(amounts) != len(revenue_cells):
         return False
     for (cell, amount), revenue, interval in zip(amounts, revenue_cells, revenue_dates, strict=True):
@@ -188,7 +198,7 @@ def _equity_method_line(
         if (not _same_column(cell, revenue) or len(tags) != 1
                 or (tags[0].attrs.get("name") or "").casefold() != EQUITY_METHOD_CONCEPT):
             return False
-        tagged_amount = _normalize(tags[0].text, 1)
+        tagged_amount = "0" if cell in zeros else _normalize(tags[0].text, 1)
         if tagged_amount is None or abs(Decimal(tagged_amount)) != abs(Decimal(amount)):
             return False
         try:

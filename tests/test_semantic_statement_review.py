@@ -259,6 +259,20 @@ def test_equity_method_line_does_not_change_statement_scope(
         assert "under a disclosure or nonannual subsection" in result["search"]["rejected_nominations"]["table-1"]
 
 
+@pytest.mark.parametrize("format_attr", [b' format="ixt:fixed-zero"', b""])
+def test_equity_method_zero_dash_requires_inline_transformation(
+    monkeypatch: pytest.MonkeyPatch, format_attr: bytes,
+) -> None:
+    original = statement_original(TITLE).replace(
+        b"<tr><td>Net (loss) income",
+        b'<tr><td>Equity in earnings of unconsolidated ventures</td><td><ix:nonfraction '
+        b'name="us-gaap:IncomeLossFromEquityMethodInvestments" contextref="annual"' + format_attr
+        + b">&mdash;</ix:nonfraction></td></tr>\n<tr><td>Net (loss) income",
+    )
+    result = lookup(monkeypatch, original, earnings="table-1/row-6")
+    assert (result["selection"] is not None) == bool(format_attr)
+
+
 def test_nearer_original_heading_prevents_borrowed_statement_heading(monkeypatch: pytest.MonkeyPatch) -> None:
     original = statement_original(TITLE).replace(b"<table>", b"<h2>Other financial data</h2>\n<table>")
     result = lookup(monkeypatch, original)
