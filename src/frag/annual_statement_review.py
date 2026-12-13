@@ -32,6 +32,11 @@ PARENT_EARNINGS_LABEL = re.compile(
     r"net (?:\(loss\) )?(?:income|loss|profit|earnings)(?: \(loss\))? attributable to "
     r"(?!.*\bnoncontrolling\b).+", re.I,
 )
+EQUITY_METHOD_LABEL = re.compile(
+    r"equity in (?:net )?(?:\(income\) loss|\(loss\) income|income(?: \(loss\))?|loss(?: \(income\))?) "
+    r"(?:of|from) unconsolidated (?:affiliates|investees|investments|entities)", re.I,
+)
+EQUITY_METHOD_CONCEPT = "us-gaap:incomelossfromequitymethodinvestments"
 DISCLOSURE_SCOPE = re.compile(
     r"\b(?:reportable segments?|by (?:business |reportable )?segments?|"
     r"segment (?:results|summary|information|revenue)|"
@@ -157,6 +162,43 @@ def displayed_statement_amount(row: list[GridCell], index: int) -> str:
     return text
 
 
+def _amount_cells(row: list[GridCell], label: GridCell) -> list[tuple[GridCell, str]]:
+    return [
+        (cell, amount) for index, cell in enumerate(row)
+        if cell.columns.start >= label.columns.stop
+        and (amount := _normalize(displayed_statement_amount(row, index), 1)) is not None
+    ]
+
+
+def _same_column(left: GridCell, right: GridCell) -> bool:
+    return left.columns.start < right.columns.stop and right.columns.start < left.columns.stop
+
+
+def _equity_method_line(
+    inventory: FilingInventory, row: list[GridCell], label: GridCell, cik: str,
+    revenue_cells: list[GridCell], revenue_dates: list[tuple[date, date]],
+) -> bool:
+    if not EQUITY_METHOD_LABEL.fullmatch(label.cell.text):
+        return False
+    amounts = _amount_cells(row, label)
+    if len(amounts) != len(revenue_cells):
+        return False
+    for (cell, amount), revenue, interval in zip(amounts, revenue_cells, revenue_dates, strict=True):
+        tags = cell.cell.inline_facts
+        if (not _same_column(cell, revenue) or len(tags) != 1
+                or (tags[0].attrs.get("name") or "").casefold() != EQUITY_METHOD_CONCEPT):
+            return False
+        tagged_amount = _normalize(tags[0].text, 1)
+        if tagged_amount is None or abs(Decimal(tagged_amount)) != abs(Decimal(amount)):
+            return False
+        try:
+            if _statement_inline_dates(inventory.document, cell, cik) != interval:
+                return False
+        except UnsupportedLayout:
+            return False
+    return True
+
+
 def _reviewed_earnings(
     inventory: FilingInventory, match: "StatementClaim", row_number: int, cik: str,
     *, label_pattern: re.Pattern[str] = EARNINGS_LABEL,
@@ -168,38 +210,28 @@ def _reviewed_earnings(
     label = next((cell for cell in row if cell.cell.text), None)
     if label is None or not label_pattern.fullmatch(label.cell.text):
         raise RejectedNomination(f"The cited row in {table_id} does not name final after-tax earnings.")
+    revenue_dates = [_statement_inline_dates(inventory.document, amount, cik) for amount in match.amounts]
     for index, other_row in enumerate(match.rows[:row_number - 1], 1):
         first = next((cell for cell in other_row if cell.cell.text), None)
         if first is None:
             continue
         first_text = first.cell.text
         scope_markers = {marker[0].casefold() for marker in DISCLOSURE_SCOPE.finditer(first_text)}
-        if scope_markers:
-            concepts = {
-                (tag.attrs.get("name") or "").casefold()
-                for cell in other_row for tag in cell.cell.inline_facts
-            }
-            # A line for equity in unconsolidated affiliates can be part of consolidated earnings.
-            if not (index > match.label.row and scope_markers == {"unconsolidated"}
-                    and concepts == {"us-gaap:incomelossfromequitymethodinvestments"}):
-                raise RejectedNomination(f"The cited rows in {table_id} are under a disclosure or nonannual subsection.")
+        if scope_markers and not (
+            index > match.label.row and scope_markers == {"unconsolidated"}
+            and _equity_method_line(inventory, other_row, first, cik, match.amounts, revenue_dates)
+        ):
+            raise RejectedNomination(f"The cited rows in {table_id} are under a disclosure or nonannual subsection.")
         if index > match.label.row and not first.cell.inline_facts and (
             ANNUAL_DURATION.match(first_text) or SUBANNUAL_CAPTION.search(first_text)
             or PERIOD_CAPTION.fullmatch(first_text) or first_text.casefold().startswith("as of ")
         ):
             raise RejectedNomination(f"A separate reporting header in {table_id} precedes the cited earnings row.")
-    revenue_dates = [_statement_inline_dates(inventory.document, amount, cik) for amount in match.amounts]
-    annual_cells: list[tuple[GridCell, str]] = []
-    for index, cell in enumerate(row):
-        if cell.columns.start < label.columns.stop:
-            continue
-        amount = _normalize(displayed_statement_amount(row, index), 1)
-        if amount is not None:
-            annual_cells.append((cell, amount))
+    annual_cells = _amount_cells(row, label)
     if len(annual_cells) != len(match.amounts):
         raise RejectedNomination(f"The cited earnings row in {table_id} does not cover the revenue periods.")
     for (earnings, amount), revenue, interval in zip(annual_cells, match.amounts, revenue_dates, strict=True):
-        if not (earnings.columns.start < revenue.columns.stop and revenue.columns.start < earnings.columns.stop):
+        if not _same_column(earnings, revenue):
             raise RejectedNomination(f"The cited earnings row in {table_id} does not align with the revenue columns.")
         if earnings.cell.inline_facts:
             try:

@@ -235,15 +235,28 @@ def test_new_period_header_blocks_inheritance_for_untagged_earnings(monkeypatch:
     assert "separate reporting header" in result["search"]["rejected_nominations"]["table-1"]
 
 
-def test_equity_method_line_does_not_change_statement_scope(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(("label", "context", "aligned", "accepted"), [
+    (b"Equity in net income of unconsolidated affiliates", b"annual", True, True),
+    (b"Equity in net income of unconsolidated affiliates", b"missing-context", True, False),
+    (b"Unconsolidated results", b"annual", True, False),
+    (b"Equity in net income of unconsolidated affiliates", b"annual", False, False),
+])
+def test_equity_method_line_does_not_change_statement_scope(
+    monkeypatch: pytest.MonkeyPatch, label: bytes, context: bytes, aligned: bool, accepted: bool,
+) -> None:
+    spacer = b"" if aligned else b"<td></td>"
     original = statement_original(TITLE).replace(
         b"<tr><td>Net (loss) income",
-        b'<tr><td>Equity in net income of unconsolidated affiliates</td><td><ix:nonfraction '
-        b'name="us-gaap:IncomeLossFromEquityMethodInvestments" contextref="annual">5</ix:nonfraction></td></tr>\n'
+        b"<tr><td>" + label + b"</td>" + spacer + b'<td><ix:nonfraction '
+        b'name="us-gaap:IncomeLossFromEquityMethodInvestments" contextref="' + context + b'">5</ix:nonfraction></td></tr>\n'
         b"<tr><td>Net (loss) income",
     )
     result = lookup(monkeypatch, original, earnings="table-1/row-6")
-    assert result["selection"] == {"table_id": "table-1", "row_id": "table-1/row-2"}
+    if accepted:
+        assert result["selection"] == {"table_id": "table-1", "row_id": "table-1/row-2"}
+    else:
+        assert result["selection_stop"] == "unsupported_scope"
+        assert "under a disclosure or nonannual subsection" in result["search"]["rejected_nominations"]["table-1"]
 
 
 def test_nearer_original_heading_prevents_borrowed_statement_heading(monkeypatch: pytest.MonkeyPatch) -> None:
