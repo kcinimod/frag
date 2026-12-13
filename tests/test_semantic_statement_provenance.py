@@ -4,6 +4,8 @@ from hashlib import sha256
 from importlib import import_module
 import json
 from pathlib import Path
+from types import ModuleType
+from typing import Any
 from unittest.mock import MagicMock, Mock
 
 import pytest
@@ -14,16 +16,17 @@ TOKEN = "1" * 32
 ORIGINAL = sha256(b"synthetic original").hexdigest()
 SOURCE = {"accession": "synthetic", "ticker": "SYN", "file_sha256": {"original.htm": ORIGINAL}}
 QUESTION = {"case_id": "SYN-2024", "accession": "synthetic", "fiscal_year": 2024}
+Record = dict[str, Any]
 
 
-def call(stage="statement-1", role="upstream", *, reused=False, seed=42):
+def call(stage: str = "statement-1", role: str = "upstream", *, reused: bool = False, seed: int = 42) -> Record:
     request = {"seed": seed, "model": f"candidate-{role}-{TOKEN}"}
     return {"stage": stage, "role": role, "request_sha256": sha256(json.dumps(request).encode()).hexdigest(),
             "request": request, "status": "complete", "reused": reused,
             "reply": {"finish_reason": "stop", "content": '{"claims":[]}'}}
 
 
-def event(record, origin):
+def event(record: Record, origin: str) -> Record:
     result = {"case_id": QUESTION["case_id"], "accession": SOURCE["accession"], "original_sha256": ORIGINAL,
               "origin": origin, **{key: record[key] for key in ("stage", "role", "request_sha256")}}
     if origin == "retained":
@@ -32,14 +35,14 @@ def event(record, origin):
 
 
 @pytest.fixture
-def audit_module(monkeypatch):
+def audit_module(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     monkeypatch.syspath_prepend(str(ROOT / "scripts"))
     return import_module("semantic_statement_provenance")
 
 
 @pytest.mark.parametrize("variant", ["valid", "missing", "wrong_original", "wrong_prior_response",
                                       "unnecessary_live", "false_retained", "wrong_reply", "wrong_wire"])
-def test_audit_correlates_transport_journal_with_exact_prior_wire(audit_module, variant):
+def test_audit_correlates_transport_journal_with_exact_prior_wire(audit_module: ModuleType, variant: str) -> None:
     prior = call()
     repeat = call()
     correction = call("statement-earnings-correction-1", seed=41)
@@ -69,7 +72,7 @@ def test_audit_correlates_transport_journal_with_exact_prior_wire(audit_module, 
 
 
 @pytest.mark.parametrize("variant", ["valid", "original", "alias", "missed_cache", "cache_reply", "verifier_cache"])
-def test_audit_reconstructs_within_filing_upstream_cache(audit_module, variant):
+def test_audit_reconstructs_within_filing_upstream_cache(audit_module: ModuleType, variant: str) -> None:
     prior = call()
     later = call("statement-2", reused=True)
     expected = {"original_sha256": ORIGINAL, "fiscal_year": 2024, "ticker": "SYN"}
@@ -92,7 +95,7 @@ def test_audit_reconstructs_within_filing_upstream_cache(audit_module, variant):
             list(audit_module.checked_calls(record, SOURCE, QUESTION, TOKEN, {}))
 
 
-def test_reuse_receipt_pins_every_prior_case_record(audit_module, monkeypatch):
+def test_reuse_receipt_pins_every_prior_case_record(audit_module: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
     driver = audit_module.driver
     monkeypatch.setattr(driver, "require_semantic_revision", lambda revision: None)
     monkeypatch.setattr(driver.frozen, "git", lambda *args: b"")
