@@ -64,8 +64,7 @@ def first_stop(case, outcome):
     return "lookup_release"
 
 
-def reviewed_claim(search, calls, table_number):
-    stage = f"statement-review-{table_number}"
+def captured_claim(search, calls, stage):
     review = search["calls"][stage]
     wire, = (call for call in calls if call["stage"] == stage)
     require(wire["role"] == "upstream" and wire["status"] == "complete"
@@ -76,6 +75,19 @@ def reviewed_claim(search, calls, table_number):
     require(set(claim) == {"heading_id", "revenue_row_id", "earnings_row_id"},
             "The captured review lacks the original heading, revenue and earnings references.")
     return prompt, claim
+
+
+def reviewed_claim(search, calls, table_number):
+    prompt, claim = captured_claim(search, calls, f"statement-review-{table_number}")
+    correction_stage = f"statement-earnings-correction-{table_number}"
+    if correction_stage not in search["calls"] and not any(call["stage"] == correction_stage for call in calls):
+        return prompt, claim
+    corrected_prompt, corrected_claim = captured_claim(search, calls, correction_stage)
+    require(corrected_prompt == prompt and corrected_claim["heading_id"] == claim["heading_id"]
+            and corrected_claim["revenue_row_id"] == claim["revenue_row_id"]
+            and corrected_claim["earnings_row_id"] != claim["earnings_row_id"],
+            "The correction must change only the earnings citation in the original review.")
+    return corrected_prompt, corrected_claim
 
 
 def reviewed_positions(table, previous, selected, prompt, claim):

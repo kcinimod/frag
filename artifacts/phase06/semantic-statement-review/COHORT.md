@@ -44,6 +44,8 @@ $testTemp = Join-Path build ('suite-final-' + [guid]::NewGuid())
 
 Typechecking passed for 109 source files. The full suite finished with 954 passed, six skipped, and eight failures. The same eight tests also failed in the unchanged `a786826` worktree. They cover older disclosure replay fixtures and a parametrized Phase 6 end-to-end replay fixture.
 
+Both original #181 arms also replayed from the retained archive at their pinned revisions. All 80 case records matched byte for byte with sockets blocked. [Historical replay commands](../8b-verifier-holdout/MEASUREMENT.md#replay-with-sockets-blocked)
+
 | Baseline qualification file | SHA-256 |
 | --- | --- |
 | Opened `score.json` | `a95d20a84c599e75801fc86fd129681dcd5b1b94eda50fb3f2281ff96d76e4bc` |

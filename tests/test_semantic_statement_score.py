@@ -12,10 +12,13 @@ ORIGINAL = b"""<table>
 <caption>Consolidated Statements of Income</caption>
 <tr><td>Revenue</td><td>100</td></tr>
 <tr><td>Net Income</td><td>20</td></tr>
+<tr><td>Net Income Attributable to Example Company</td><td>18</td></tr>
 </table>"""
 
 
-@pytest.mark.parametrize("variant", ["supported", "earnings_uses_revenue", "different_wire_reply"])
+@pytest.mark.parametrize("variant", [
+    "supported", "earnings_uses_revenue", "different_wire_reply", "correction", "different_correction_reply",
+])
 def test_statement_audit_checks_original_roles_and_captured_claim(
     variant: str, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -25,7 +28,11 @@ def test_statement_audit_checks_original_roles_and_captured_claim(
     stage = "statement-review-1"
     request = {"messages": [{"role": "user", "content": json.dumps({
         "headings": {"table-1/heading-1": heading},
-        "rows": {"table-1/row-1": ["Revenue", "100"], "table-1/row-2": ["Net Income", "20"]},
+        "rows": {
+            "table-1/row-1": ["Revenue", "100"],
+            "table-1/row-2": ["Net Income", "20"],
+            "table-1/row-3": ["Net Income Attributable to Example Company", "18"],
+        },
         "proposed_title": heading,
         "proposed_row": "table-1/row-1",
         "proposed_label": "Revenue",
@@ -52,16 +59,31 @@ def test_statement_audit_checks_original_roles_and_captured_claim(
         "request": request | {"model": "synthetic"},
         "reply": {"content": '{"claims":[]}' if variant == "different_wire_reply" else reply},
     }
+    reviews = {stage: {"request": request, "reply": reply}}
+    calls = [call]
+    if variant in {"correction", "different_correction_reply"}:
+        initial_reply = reply.replace("table-1/row-2", "table-1/row-3")
+        reviews[stage]["reply"] = initial_reply
+        call["reply"] = {"content": initial_reply}
+        correction_stage = "statement-earnings-correction-1"
+        correction_request = {"messages": [{"role": "system", "content": "Correct the earnings citation."},
+                                           *request["messages"]]}
+        reviews[correction_stage] = {"request": correction_request, "reply": reply}
+        calls.append(call | {
+            "stage": correction_stage,
+            "request": correction_request | {"model": "synthetic"},
+            "reply": {"content": initial_reply if variant == "different_correction_reply" else reply},
+        })
     opened = scorer.statement_citations(
         scorer.OriginalEvidence(ORIGINAL),
         scorer.filing_inventory(ORIGINAL).document.visible_tables,
-        {"selected": selected, "calls": {stage: {"request": request, "reply": reply}}},
-        [call],
+        {"selected": selected, "calls": reviews},
+        calls,
     )
     if variant == "earnings_uses_revenue":
         assert "source_error" in opened["earnings_label"]
         assert opened["revenue_label"]["original"] == "Revenue"
-    elif variant == "different_wire_reply":
+    elif variant in {"different_wire_reply", "different_correction_reply"}:
         assert "source_error" in opened["review"]
     else:
         assert {kind: entry["original"] for kind, entry in opened.items()} == {
