@@ -42,7 +42,7 @@ $testTemp = Join-Path build ('suite-final-' + [guid]::NewGuid())
 & $python -B -m pytest -q -p no:cacheprovider --basetemp $testTemp
 ```
 
-Typechecking passed for 109 source files. The full suite finished with 954 passed, six skipped, and eight failures. The same eight tests also failed in the unchanged `a786826` worktree. They cover older disclosure replay fixtures and a parametrized Phase 6 end-to-end replay fixture.
+At the corrected revision, typechecking passed for 111 source files. The full suite finished with 996 passed, six skipped, and eight failures. The same eight tests also failed in the unchanged `a786826` worktree. They cover older disclosure replay fixtures and a parametrized Phase 6 end-to-end replay fixture.
 
 Both original #181 arms also replayed from the retained archive at their pinned revisions. All 80 case records matched byte for byte with sockets blocked. [Historical replay commands](../8b-verifier-holdout/MEASUREMENT.md#replay-with-sockets-blocked)
 
@@ -103,3 +103,10 @@ foreach ($file in @('score.json', 'comparison.json')) {
 ```
 
 Inspect `live-score/comparison.json` for completed cases, the first stopping point and its diagnostic per question, matching cells and fiscal-year links, disclosure coverage, citation reopening, supported answers, grounded abstentions, and evidence gaps. `cohort_acceptance` applies the #182 requirements. `historical_evidence_decision` records the original frozen scorer's decision, including its required supported answer gain and four grounded absence controls.
+
+For the repeat, audit the first capture and the corrected capture against the same runner. This checks which replies came from the first capture and verifies that the corrected replay preserves the transport journal and all case bytes.
+
+```powershell
+& $python -B scripts/semantic_statement_provenance.py $runner $firstCapture $candidate --replay $replay
+if ($LASTEXITCODE -ne 0) { throw 'Corrected capture provenance failed verification.' }
+```

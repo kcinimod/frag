@@ -30,7 +30,7 @@ contexts, incompatible concepts, qualified earnings labels, intervening
 headings, geographic or segment scope, and an unresolved competing
 nomination. The opened-cohort live score is tracked in #184.
 
-Replay from the `build/issue-183` worktree with the local Python environment
+Replay from the integration worktree with the local Python environment
 and #181 runner archive. The script blocks sockets and verifies the pinned
 runner and review reply hashes before lookup.
 
@@ -62,7 +62,7 @@ correction request. All three original earnings and revenue columns reopened.
 The cases reached fiscal-period extraction and withheld the numeric answer.
 [Retained control results](earnings-correction.json)
 
-Run from the repair worktree using the original runner archive and first
+Run from the integration worktree using the original runner archive and first
 cohort capture.
 
 ```powershell
@@ -70,7 +70,7 @@ $env:PYTHONPATH = 'src'
 New-Item -ItemType Directory -Path build -Force | Out-Null
 ../issues-180-181-integration/.venv/Scripts/python.exe -B scripts/replay_statement_earnings_correction.py `
     ../issue-181/build/measurement/input/inputs.zip `
-    ../issues-183-184-integration/build/issue184-measurement/candidate `
+    build/issue184-measurement/candidate `
     build/earnings-correction.json
 (Get-FileHash build/earnings-correction.json).Hash -eq (Get-FileHash artifacts/phase06/semantic-statement-review/earnings-correction.json).Hash
 ```
