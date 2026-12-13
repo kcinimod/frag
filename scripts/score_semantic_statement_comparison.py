@@ -21,8 +21,10 @@ sys.path.insert(0, str(frozen.PHASE))
 from annual_verifier_holdout import verify_runner_archive
 from expanded_extraction_holdout import value_byte
 from frag.annual_statement_claims import _context
+from frag.annual_statement_review import displayed_statement_amount
 from frag.filing_claims import unique_json_keys
 from frag.income_html import table_grid
+from frag.revenue import _normalize
 from frag.revenue_selection import filing_inventory
 from fresh_live_lookup_evaluation import check_hash, digest, read_json, read_record, require
 from prepare_fresh_live_lookup import OriginalEvidence, marker
@@ -107,26 +109,29 @@ def reviewed_positions(table, previous, selected, prompt, claim):
     revenue_id, earnings_id = claim["revenue_row_id"], claim["earnings_row_id"]
     require(revenue_id == prompt["proposed_row"] and rows[revenue_id][0].row < rows[earnings_id][0].row,
             "Revenue and earnings must resolve to distinct original statement rows in reporting order.")
+    amounts = {}
     for role, row_id, recorded in (("revenue", revenue_id, selected), ("earnings", earnings_id, selected["earnings"])):
-        row = [cell for cell in rows[row_id] if cell.cell.text]
-        require([cell.cell.text for cell in row] == prompt["rows"][row_id],
+        row = rows[row_id]
+        visible = [cell for cell in row if cell.cell.text]
+        require([cell.cell.text for cell in visible] == prompt["rows"][row_id],
                 f"The captured {role} row does not match the original row text.")
-        label = row[0]
+        label = visible[0]
         if role == "revenue":
-            label, = (cell for cell in row if cell.cell.text == prompt["proposed_label"])
+            label, = (cell for cell in visible if cell.cell.text == prompt["proposed_label"])
         positions[f"{role}_label"] = (recorded["label"], label.locator(table, original_position=True), label.cell.text)
         cells = recorded["value_cells"]
-        require(bool(cells) and len(cells) == len(selected["value_cells"]),
-                f"The {role} citation lacks values for the original revenue periods.")
-        by_position = {
-            cell.cell.position: cell for cell in row if cell.columns.start >= label.columns.stop
-        }
-        previous_column = label.columns.start
-        for index, locator in enumerate(cells, 1):
-            amount = by_position[(locator["line"], locator["character"] - 1)]
-            require(amount.columns.start > previous_column, f"The {role} citation repeats or reorders a value cell.")
-            previous_column = amount.columns.start
+        amounts[role] = [
+            cell for index, cell in enumerate(row) if cell.columns.start >= label.columns.stop
+            and _normalize(displayed_statement_amount(row, index), 1) is not None
+        ]
+        require(bool(cells) and len(cells) == len(amounts[role]),
+                f"The {role} citations do not cover the original numeric value cells.")
+        for index, (locator, amount) in enumerate(zip(cells, amounts[role], strict=True), 1):
             positions[f"{role}_value_{index}"] = (locator, amount.locator(table, original_position=True), amount.cell.text)
+    require(len(amounts["revenue"]) == len(amounts["earnings"]) and all(
+        earnings.columns.start < revenue.columns.stop and revenue.columns.start < earnings.columns.stop
+        for revenue, earnings in zip(amounts["revenue"], amounts["earnings"], strict=True)
+    ), "The original earnings values do not align with the revenue reporting columns.")
     return positions
 
 
