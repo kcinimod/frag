@@ -35,7 +35,7 @@ def require_semantic_revision(revision: str) -> None:
 
 def worker(
     revision: str, runner: Path, output: Path, retained: Path | None, runner_digest: str, token: str,
-    reuse_live: Path | None = None,
+    reuse_live: Path | None = None, reuse_recorded_outcomes: bool = False,
 ) -> None:
     # Import the pinned candidate's modules via its snapshot PYTHONPATH.
     sys.path.pop(0)
@@ -56,11 +56,12 @@ def worker(
 
             overrides.enter_context(patch.object(selection.LocalSelector, "request", without_deadline))
         if reuse_live is not None:
-            overrides.enter_context(reuse_transport(reuse_live, output, token))
+            fingerprint = selection.RUNTIME_FINGERPRINT if reuse_recorded_outcomes else None
+            overrides.enter_context(reuse_transport(reuse_live, output, token, fingerprint))
         frozen.capture_arm(ARM, runner, runner_digest, output, retained, token)
 
 
-def reuse_transport(prior: Path, output: Path, token: str) -> ExitStack:
+def reuse_transport(prior: Path, output: Path, token: str, fingerprint: str | None = None) -> ExitStack:
     bounded = import_module("compare_bounded_disclosure_review")
     recovery = import_module("compare_disclosure_recovery")
     measurement = import_module("whole_filing_measurement")
@@ -76,7 +77,8 @@ def reuse_transport(prior: Path, output: Path, token: str) -> ExitStack:
             journal.flush()
 
         transport = RetainedTransport(prior, measurement.read_record, record,
-                                      {role: f"{ARM}-{role}-{token}" for role in frozen.PORTS})
+                                      {role: f"{ARM}-{role}-{token}" for role in frozen.PORTS},
+                                      fingerprint=fingerprint)
 
         def lookup(*args, **kwargs):
             return transport.lookup(original_lookup, *args, **kwargs)
@@ -95,6 +97,7 @@ def reuse_transport(prior: Path, output: Path, token: str) -> ExitStack:
 
 def reuse_provenance(
     prior: Path, expected_files: set[str], provenance: frozen.Record, revision: str,
+    *, reuse_recorded_outcomes: bool = False,
 ) -> tuple[str, frozen.Record]:
     frozen.require({path.name for path in prior.glob("*.json.gz") if path.is_file()} == expected_files,
                    "The first capture must contain every frozen case record.")
@@ -102,7 +105,8 @@ def reuse_provenance(
     previous = json.loads(payload)
     shared_fields = set(provenance) - {"source_revision"}
     frozen.require(shared_fields <= previous.keys() and all(previous[key] == provenance[key] for key in shared_fields)
-                   and "reuse_live" not in previous, "The first capture has different run provenance.")
+                   and ("reuse_live" in previous) == reuse_recorded_outcomes,
+                   "The source capture has different run provenance for this reuse mode.")
     previous_revision = previous.get("source_revision")
     frozen.require(isinstance(previous_revision, str) and re.fullmatch(r"[0-9a-f]{40}", previous_revision) is not None
                    and previous_revision != revision, "The first capture must identify an earlier source revision.")
@@ -115,15 +119,24 @@ def reuse_provenance(
     frozen.require(isinstance(token, str) and re.fullmatch(r"[0-9a-f]{32}", token) is not None,
                    "The first capture has no valid run token.")
     record_hashes = {name: sha256((prior / name).read_bytes()).hexdigest() for name in sorted(expected_files)}
-    return token, {
+    receipt = {
         "capture": str(prior), "source_revision": previous_revision, "run_sha256": sha256(payload).hexdigest(),
         "cases_sha256": sha256(json.dumps(record_hashes).encode()).hexdigest(),
     }
+    if reuse_recorded_outcomes:
+        nested = previous["reuse_live"]
+        journal = prior / "transport-provenance.jsonl"
+        frozen.require(isinstance(nested, dict) and "reuse_recorded_outcomes" not in nested
+                       and all(isinstance(nested.get(key), str)
+                               for key in ("capture", "source_revision", "run_sha256", "cases_sha256"))
+                       and journal.is_file(), "Recorded outcomes require a complete exact-reuse source capture.")
+        receipt.update(reuse_recorded_outcomes=True, journal_sha256=sha256(journal.read_bytes()).hexdigest())
+    return token, receipt
 
 
 def capture(
     revision: str, runner: Path, output: Path, retained: Path | None, runtime_root: Path | None,
-    reuse_live: Path | None = None,
+    reuse_live: Path | None = None, reuse_recorded_outcomes: bool = False,
 ) -> None:
     freeze = frozen.accepted_freeze(FREEZE_REVISION)
     sys.path[:0] = [str(frozen.PHASE)]
@@ -161,7 +174,9 @@ def capture(
             provenance["reuse_live"] = previous["reuse_live"]
             replay_journal = journal.read_bytes()
     if reuse_live is not None:
-        token, prior_receipt = reuse_provenance(reuse_live, expected, provenance, revision)
+        token, prior_receipt = reuse_provenance(
+            reuse_live, expected, provenance, revision, reuse_recorded_outcomes=reuse_recorded_outcomes,
+        )
         provenance["reuse_live"] = prior_receipt
     with patch.dict(frozen.ARM_SOURCE, {ARM: provenance["source_revision"]}):
         snapshot = frozen.source_snapshot(ARM, frozen.ROOT / "build" / f"s-{uuid4().hex[:8]}")
@@ -179,6 +194,8 @@ def capture(
         command.extend(["--replay", str(retained)])
     if reuse_live is not None:
         command.extend(["--reuse-live", str(reuse_live)])
+    if reuse_recorded_outcomes:
+        command.append("--reuse-recorded-outcomes")
     env = os.environ | {
         "PYTHONPATH": os.pathsep.join(str(snapshot / path) for path in ("src", "scripts", "artifacts/phase06")),
         "PYTHONNOUSERSITE": "1",
@@ -217,6 +234,8 @@ def main() -> None:
     parser.add_argument("--runtime-root", type=Path)
     parser.add_argument("--replay", type=Path)
     parser.add_argument("--reuse-live", type=Path, help="Reuse exact completed responses from the first live capture.")
+    parser.add_argument("--reuse-recorded-outcomes", action="store_true",
+                        help="Reuse exact genuine model outcomes from the verified mixed capture.")
     parser.add_argument("--worker-digest", help=argparse.SUPPRESS)
     parser.add_argument("--run-token", help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -225,14 +244,17 @@ def main() -> None:
     reuse_live = args.reuse_live.resolve() if args.reuse_live else None
     if reuse_live is not None and (retained is not None or not (args.worker_digest or args.runtime_root)):
         parser.error("--reuse-live requires live capture with --runtime-root.")
+    if args.reuse_recorded_outcomes and reuse_live is None:
+        parser.error("--reuse-recorded-outcomes requires --reuse-live.")
     if args.worker_digest:
         frozen.require(bool(args.run_token), "The worker requires its parent run token.")
-        worker(args.revision, runner, output, retained, args.worker_digest, args.run_token, reuse_live)
+        worker(args.revision, runner, output, retained, args.worker_digest, args.run_token,
+               reuse_live, args.reuse_recorded_outcomes)
         return
     if bool(retained) == bool(args.runtime_root):
         parser.error("Supply exactly one of --runtime-root or --replay.")
     capture(args.revision, runner, output, retained, args.runtime_root.resolve() if args.runtime_root else None,
-            reuse_live)
+            reuse_live, args.reuse_recorded_outcomes)
 
 
 if __name__ == "__main__":

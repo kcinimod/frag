@@ -84,6 +84,27 @@ reply and which went to the local model. Within-filing cache hits remain in
 the frozen per-case records. Replay the resulting mixed capture with the usual
 `--replay` command.
 
+For the approved IDT follow-up, set `$verifiedMixedCapture` to the completed,
+socket-verified second capture and pin `$revision` to the reviewed correction
+revision. Select a new output directory and explicitly enable recorded outcomes.
+This mode preserves matching local-model replies that reached their token limit
+or failed claim validation. A transport error, invalid server envelope, or changed
+request requires a live call.
+
+```powershell
+& $python -B $driver $revision $runner $candidate --runtime-root $runtimeRoot --reuse-live $verifiedMixedCapture --reuse-recorded-outcomes
+if ($LASTEXITCODE -ne 0) { throw 'Targeted follow-up capture failed.' }
+```
+
+After the usual socket-blocked replay, audit the journal against the verified
+second capture. The audit reads the follow-up's reuse policy from its receipt
+and checks the saved requests, reply outcomes, and replay bytes.
+
+```powershell
+& $python -B scripts/semantic_statement_provenance.py $runner $verifiedMixedCapture $candidate --replay $replay
+if ($LASTEXITCODE -ne 0) { throw 'Targeted follow-up transport audit failed.' }
+```
+
 After capture, run the scorer against both arms. Replay the candidate with sockets blocked, then score the replay using the same historical baseline. Setting `$candidate` to the retained capture directory allows these PowerShell commands to run separately from live capture.
 
 ```powershell

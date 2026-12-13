@@ -11,6 +11,54 @@ from typing import Any
 Record = dict[str, Any]
 
 
+def eligible_outcome(call: Record, fingerprint: str | None) -> bool:
+    reply = call.get("reply")
+    if not isinstance(reply, dict):
+        return False
+    finish_reason = reply.get("finish_reason")
+    if fingerprint is None:
+        return call.get("status") == "complete" and finish_reason == "stop"
+    status = call.get("status")
+    if not (finish_reason == "length" and status == "failed" or
+            finish_reason == "stop" and status in {"complete", "invalid", "invalid_batch"}):
+        return False
+    if "error" in reply or not isinstance(reply.get("response"), dict):
+        return False
+    response, request = reply["response"], call["request"]
+    usage = response.get("usage")
+    choices = response.get("choices")
+    if not (response.get("model") == request.get("model") and response.get("system_fingerprint") == fingerprint
+            and isinstance(usage, dict) and isinstance(choices, list) and choices and isinstance(choices[0], dict)):
+        return False
+    prompt_tokens, max_tokens = usage.get("prompt_tokens"), request.get("max_tokens")
+    # Match the transport's reserved context-budget check before accepting an envelope.
+    if type(prompt_tokens) is not int or type(max_tokens) is not int or not 0 <= prompt_tokens <= 8192 - max_tokens:
+        return False
+    choice = choices[0]
+    message = choice.get("message")
+    return (
+        isinstance(message, dict) and isinstance(reply.get("content"), str)
+        and choice.get("finish_reason") == finish_reason and message.get("content") == reply["content"]
+    )
+
+
+def matching_prior_calls(
+    prior_calls: list[Record], stage: str, role: str, wire_sha256: str, wire: Record,
+    fingerprint: str | None,
+) -> list[Record]:
+    # The frozen case serializer sorts object keys. Verify saved content
+    # against canonical current content and original byte order through
+    # the saved fingerprint of the order-sensitive wire bytes.
+    canonical_wire = json.dumps(wire, sort_keys=True)
+    return [
+        call for call in prior_calls
+        if call.get("stage") == stage and call.get("role") == role
+        and call.get("request_sha256") == wire_sha256
+        and json.dumps(call.get("request"), sort_keys=True) == canonical_wire
+        and eligible_outcome(call, fingerprint)
+    ]
+
+
 @dataclass
 class CurrentLookup:
     case_id: str
@@ -25,12 +73,13 @@ class RetainedTransport:
 
     def __init__(
         self, prior: Path, read_record: Callable[[Path], Record], journal: Callable[[Record], None],
-        aliases: dict[str, str],
+        aliases: dict[str, str], *, fingerprint: str | None = None,
     ) -> None:
         self.prior = prior
         self.read_record = read_record
         self.journal = journal
         self.roles = {alias: role for role, alias in aliases.items()}
+        self.fingerprint = fingerprint
         self.current: CurrentLookup | None = None
 
     def lookup(
@@ -83,17 +132,7 @@ class RetainedTransport:
             raise ValueError("The model transport lacks a frozen case, stage, or role.")
         wire = request | {"model": transport.alias}
         wire_sha256 = sha256(json.dumps(wire).encode()).hexdigest()
-        # The frozen case serializer sorts object keys. Verify saved content
-        # against canonical current content and original byte order through
-        # the saved fingerprint of the order-sensitive wire bytes.
-        canonical_wire = json.dumps(wire, sort_keys=True)
-        matches = [
-            call for call in active.prior_calls
-            if call.get("stage") == active.stage and call.get("role") == role
-            and call.get("request_sha256") == wire_sha256 and call.get("status") == "complete"
-            and json.dumps(call.get("request"), sort_keys=True) == canonical_wire
-            and isinstance(call.get("reply"), dict) and call["reply"].get("finish_reason") == "stop"
-        ]
+        matches = matching_prior_calls(active.prior_calls, active.stage, role, wire_sha256, wire, self.fingerprint)
         event = {
             "case_id": active.case_id, "accession": active.accession, "original_sha256": active.original_sha256,
             "stage": active.stage, "role": role, "request_sha256": wire_sha256,

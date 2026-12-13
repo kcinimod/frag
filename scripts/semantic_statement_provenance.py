@@ -10,6 +10,7 @@ import sys
 from zipfile import ZipFile
 
 import run_semantic_statement_comparison as driver
+from semantic_statement_transport import matching_prior_calls
 
 
 JOURNAL = "transport-provenance.jsonl"
@@ -41,25 +42,22 @@ def checked_calls(record, source, question, token, cache):
         yield call
 
 
-def audit_calls(source, question, prior_calls, calls, events):
+def audit_calls(source, question, prior_calls, calls, events, fingerprint=None):
     case_id = question["case_id"]
     counts = Counter()
     for call in calls:
         if call["reused"]:
             counts["warm_cache"] += 1
             continue
-        request = json.dumps(call["request"], sort_keys=True)
-        matches = [old for old in prior_calls if all(
-            old[field] == call[field] for field in ("stage", "role", "request_sha256")
-        ) and json.dumps(old["request"], sort_keys=True) == request
-            and old["status"] == "complete" and old["reply"].get("finish_reason") == "stop"]
         wire_sha = call["request_sha256"]
+        matches = matching_prior_calls(prior_calls, call["stage"], call["role"], wire_sha, call["request"], fingerprint)
         expected = {"case_id": case_id, "accession": source["accession"],
                     "original_sha256": source["file_sha256"]["original.htm"], "stage": call["stage"],
                     "role": call["role"], "request_sha256": wire_sha}
         origin = "retained" if len(matches) == 1 else "live"
         if origin == "retained":
-            driver.frozen.require(call["reply"] == matches[0]["reply"],
+            driver.frozen.require(call["reply"] == matches[0]["reply"]
+                                  and (fingerprint is None or call["status"] == matches[0]["status"]),
                                   f"The retained reply differs from the first capture at {case_id}/{call['stage']}.")
             expected.update(retained_case_id=case_id, retained_request_sha256=wire_sha)
         driver.frozen.require(next(events, None) == expected | {"origin": origin},
@@ -71,6 +69,7 @@ def audit_calls(source, question, prior_calls, calls, events):
 def audit(runner: Path, prior: Path, candidate: Path, replay: Path | None) -> dict[str, int]:
     from annual_verifier_holdout import verify_runner_archive
     from frag.filing_claims import unique_json_keys
+    from revenue_selection_model import RUNTIME_FINGERPRINT
     from whole_filing_measurement import file_inputs, read_record
 
     frozen = driver.frozen
@@ -90,11 +89,18 @@ def audit(runner: Path, prior: Path, candidate: Path, replay: Path | None) -> di
         "semantic_statement_review": True,
     }
     frozen.require(expected_run.items() <= run.items(), "The candidate provenance differs from the comparison brief.")
-    token, prior_receipt = driver.reuse_provenance(prior, expected_cases, expected_run, revision)
     original_receipt = run["reuse_live"]
+    recorded_outcomes = original_receipt.get("reuse_recorded_outcomes", False)
+    frozen.require("reuse_recorded_outcomes" not in original_receipt or recorded_outcomes is True,
+                   "The recorded outcome receipt flag is invalid.")
+    fingerprint = RUNTIME_FINGERPRINT if recorded_outcomes else None
+    token, prior_receipt = driver.reuse_provenance(
+        prior, expected_cases, expected_run, revision, reuse_recorded_outcomes=recorded_outcomes,
+    )
     frozen.require(isinstance(original_receipt.get("capture"), str) and original_receipt.get("capture")
-                   and all(original_receipt.get(field) == prior_receipt[field]
-                           for field in ("source_revision", "run_sha256", "cases_sha256"))
+                   and {key: value for key, value in original_receipt.items() if key != "capture"} == {
+                       key: value for key, value in prior_receipt.items() if key != "capture"
+                   }
                    and token == run["run_token"], "The first capture differs from its retained receipt.")
     frozen.require({path.name for path in candidate.glob("*.json.gz")} == expected_cases,
                    "The mixed capture has different case coverage.")
@@ -116,7 +122,7 @@ def audit(runner: Path, prior: Path, candidate: Path, replay: Path | None) -> di
                 name = f"{question['case_id']}.json.gz"
                 old_calls = list(checked_calls(read_record(prior / name), source, question, token, caches[0]))
                 new_calls = checked_calls(read_record(candidate / name), source, question, token, caches[1])
-                counts.update(audit_calls(source, question, old_calls, new_calls, events))
+                counts.update(audit_calls(source, question, old_calls, new_calls, events, fingerprint))
                 if replay is not None:
                     frozen.require((candidate / name).read_bytes() == (replay / name).read_bytes(),
                                    f"Offline replay changed the mixed case record at {name}.")
