@@ -1,5 +1,6 @@
 """Review and reopen original evidence for a nominated consolidated income statement."""
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
@@ -26,6 +27,10 @@ EARNINGS_LABEL = re.compile(
     rf"(?:[ /]\((?:loss|deficit)\))?(?: and comprehensive income(?: \(loss\))?)?(?: {EARNINGS_PERIOD})?"
     rf"|(?:income|loss|profit|earnings)(?:[ /]\(loss\))? (?:{EARNINGS_PERIOD}|after (?:income )?tax(?:es)?))",
     re.I,
+)
+PARENT_EARNINGS_LABEL = re.compile(
+    r"net (?:\(loss\) )?(?:income|loss|profit|earnings)(?: \(loss\))? attributable to "
+    r"(?!.*\bnoncontrolling\b).+", re.I,
 )
 DISCLOSURE_SCOPE = re.compile(
     r"\b(?:reportable segments?|by (?:business |reportable )?segments?|"
@@ -154,13 +159,14 @@ def displayed_statement_amount(row: list[GridCell], index: int) -> str:
 
 def _reviewed_earnings(
     inventory: FilingInventory, match: "StatementClaim", row_number: int, cik: str,
+    *, label_pattern: re.Pattern[str] = EARNINGS_LABEL,
 ) -> StatementEarnings:
     table_id = match.selection.table_id
     if row_number <= match.label.row:
         raise RejectedNomination(f"The earnings citation in {table_id} must follow its revenue row.")
     row = match.rows[row_number - 1]
     label = next((cell for cell in row if cell.cell.text), None)
-    if label is None or not EARNINGS_LABEL.fullmatch(label.cell.text):
+    if label is None or not label_pattern.fullmatch(label.cell.text):
         raise RejectedNomination(f"The cited row in {table_id} does not name final after-tax earnings.")
     for index, other_row in enumerate(match.rows[:row_number - 1], 1):
         first = next((cell for cell in other_row if cell.cell.text), None)
@@ -199,42 +205,38 @@ def _reviewed_earnings(
     return StatementEarnings(label, [cell for cell, _ in annual_cells])
 
 
-def review_statement(
-    inventory: FilingInventory, match: "StatementClaim", context: dict[str, EvidenceText], calls: ClaimCalls, cik: str,
-    previous: Table | None,
-) -> StatementEarnings:
+def _uses_earnings_concept(earnings: StatementEarnings, concept: str) -> bool:
+    return all(
+        any((tag.attrs.get("name") or "").casefold() == concept for tag in cell.cell.inline_facts)
+        for cell in earnings.amounts
+    )
+
+
+def _consolidated_earnings_before_attribution(
+    inventory: FilingInventory, match: "StatementClaim", cited_row: int, cik: str,
+) -> StatementEarnings | None:
+    try:
+        attribution = _reviewed_earnings(inventory, match, cited_row, cik, label_pattern=PARENT_EARNINGS_LABEL)
+    except RejectedNomination:
+        return None
+    if not _uses_earnings_concept(attribution, "us-gaap:netincomeloss"):
+        return None
+    candidates = []
+    for row_number in range(match.label.row + 1, cited_row):
+        try:
+            earnings = _reviewed_earnings(inventory, match, row_number, cik)
+        except RejectedNomination:
+            continue
+        if _uses_earnings_concept(earnings, "us-gaap:profitloss"):
+            candidates.append(earnings)
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def _validated_review_row(
+    review: list[Any] | None, match: "StatementClaim", headings: dict[str, EvidenceText],
+    rows: dict[str, list[str]], context: dict[str, EvidenceText],
+) -> int:
     table_id = match.selection.table_id
-    headings = _governing_headings(match, context, previous)
-    rows = {
-        f"{table_id}/row-{row[0].row}": [cell.cell.text for cell in row if cell.cell.text]
-        for row in match.rows if row and any(cell.cell.text for cell in row)
-    }
-    revenue_row = match.selection.row_id
-    if not headings:
-        raise RejectedNomination(f"No original heading governs {table_id}.")
-    review = calls.request(f"statement-review-{match.table.number}", {
-        "temperature": 0, "seed": 42, "cache_prompt": False, "max_tokens": 150,
-        "messages": [
-            {"role": "system", "content": REVIEW_SYSTEM},
-            {"role": "user", "content": json.dumps({
-                "headings": {key: value.text for key, value in headings.items()},
-                "context": [item.text for item in context.values()],
-                "rows": rows, "proposed_title": match.heading.text,
-                "proposed_row": revenue_row, "proposed_label": match.label.cell.text,
-            }, ensure_ascii=False)},
-        ],
-        "response_format": {"type": "json_object", "schema": {
-            "type": "object", "required": ["claims"], "additionalProperties": False,
-            "properties": {"claims": {"type": "array", "maxItems": 1, "items": {
-                "type": "object", "additionalProperties": False,
-                "required": ["heading_id", "revenue_row_id", "earnings_row_id"],
-                "properties": {
-                    "heading_id": {"enum": list(headings)}, "revenue_row_id": {"enum": [revenue_row]},
-                    "earnings_row_id": {"enum": list(rows)},
-                },
-            }}},
-        }},
-    })
     if review is None:
         raise UnsupportedLayout(f"The statement claim could not be reviewed for {table_id}.")
     if review == []:
@@ -247,7 +249,70 @@ def review_statement(
         raise RejectedNomination(f"The reviewer returned invalid statement citations for {table_id}.")
     heading = headings.get(claim["heading_id"])
     earnings_id = claim["earnings_row_id"]
-    if heading is None or earnings_id not in rows or claim["revenue_row_id"] != revenue_row:
+    if heading is None or earnings_id not in rows or claim["revenue_row_id"] != match.selection.row_id:
         raise RejectedNomination(f"The reviewer cited evidence outside the nominated statement in {table_id}.")
     _validate_review_heading(match, heading, context)
-    return _reviewed_earnings(inventory, match, int(earnings_id.rsplit("-", 1)[-1]), cik)
+    return int(earnings_id.rsplit("-", 1)[-1])
+
+
+def review_statement(
+    inventory: FilingInventory, match: "StatementClaim", context: dict[str, EvidenceText], calls: ClaimCalls, cik: str,
+    previous: Table | None, validate_primary: Callable[[StatementEarnings], None],
+) -> StatementEarnings:
+    table_id = match.selection.table_id
+    headings = _governing_headings(match, context, previous)
+    rows = {
+        f"{table_id}/row-{row[0].row}": [cell.cell.text for cell in row if cell.cell.text]
+        for row in match.rows if row and any(cell.cell.text for cell in row)
+    }
+    revenue_row = match.selection.row_id
+    if not headings:
+        raise RejectedNomination(f"No original heading governs {table_id}.")
+    messages = [
+        {"role": "system", "content": REVIEW_SYSTEM},
+        {"role": "user", "content": json.dumps({
+            "headings": {key: value.text for key, value in headings.items()},
+            "context": [item.text for item in context.values()],
+            "rows": rows, "proposed_title": match.heading.text,
+            "proposed_row": revenue_row, "proposed_label": match.label.cell.text,
+        }, ensure_ascii=False)},
+    ]
+    request = {
+        "temperature": 0, "seed": 42, "cache_prompt": False, "max_tokens": 150,
+        "messages": messages,
+        "response_format": {"type": "json_object", "schema": {
+            "type": "object", "required": ["claims"], "additionalProperties": False,
+            "properties": {"claims": {"type": "array", "maxItems": 1, "items": {
+                "type": "object", "additionalProperties": False,
+                "required": ["heading_id", "revenue_row_id", "earnings_row_id"],
+                "properties": {
+                    "heading_id": {"enum": list(headings)}, "revenue_row_id": {"enum": [revenue_row]},
+                    "earnings_row_id": {"enum": list(rows)},
+                },
+            }}},
+        }},
+    }
+    review = calls.request(f"statement-review-{match.table.number}", request)
+    row_number = _validated_review_row(review, match, headings, rows, context)
+    try:
+        return _reviewed_earnings(inventory, match, row_number, cik)
+    except RejectedNomination:
+        candidate = _consolidated_earnings_before_attribution(inventory, match, row_number, cik)
+        if candidate is None:
+            raise
+    validate_primary(candidate)
+
+    correction_messages = [
+        {"role": "system", "content": REVIEW_SYSTEM + " "
+         f"The earlier citation {table_id}/row-{row_number} is a parent-attribution amount. "
+         "For consolidated earnings, use the original annual net income or loss before allocation to "
+         "the parent and noncontrolling interests. Reassess the original table and return all three references."},
+        messages[-1],
+    ]
+    correction = calls.request(
+        f"statement-earnings-correction-{match.table.number}", request | {"messages": correction_messages},
+    )
+    confirmed_row = _validated_review_row(correction, match, headings, rows, context)
+    if confirmed_row != candidate.label.row:
+        raise RejectedNomination(f"The correction did not cite the consolidated earnings row in {table_id}.")
+    return _reviewed_earnings(inventory, match, confirmed_row, cik)

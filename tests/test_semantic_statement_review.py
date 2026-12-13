@@ -57,7 +57,7 @@ def statement_original(title: str) -> bytes:
 def lookup(
     monkeypatch: pytest.MonkeyPatch, original: bytes, title: str = TITLE,
     *, heading: str = "table-1/heading-1", revenue: str = "table-1/row-2", earnings: str = "table-1/row-5",
-    unresolved_candidate: bool = False,
+    unresolved_candidate: bool = False, correction: str | None = None,
 ) -> dict[str, Any]:
     monkeypatch.syspath_prepend(str(ROOT / "scripts"))
     runner = import_module("lookup_model_periods")
@@ -69,6 +69,8 @@ def lookup(
                        "title": title, "label": "Revenue"}]
         elif stage == "statement-review-1":
             claims = [{"heading_id": heading, "revenue_row_id": revenue, "earnings_row_id": earnings}]
+        elif stage == "statement-earnings-correction-1" and correction:
+            claims = [{"heading_id": heading, "revenue_row_id": revenue, "earnings_row_id": correction}]
         elif stage == "statement-2" and unresolved_candidate:
             raise TimeoutError("Synthetic unresolved statement nomination.")
         return json.dumps({"claims": claims})
@@ -78,6 +80,49 @@ def lookup(
         include_selection_evidence=True,
     )["SYN-2024"]
     return result
+
+
+def parent_attribution_original() -> bytes:
+    original = statement_original(TITLE).replace(b"NetIncomeLoss", b"ProfitLoss")
+    return original.replace(
+        b"</table>",
+        b'<tr><td>Net income attributable to Synthetic Co.</td><td>'
+        b'<ix:nonfraction name="us-gaap:NetIncomeLoss" contextref="annual">18</ix:nonfraction></td></tr>\n</table>',
+    )
+
+
+@pytest.mark.parametrize(("correction", "accepted"), [
+    ("table-1/row-5", True),
+    ("table-1/row-6", False),
+    ("table-2/row-5", False),
+    (None, False),
+])
+def test_parent_attribution_requires_an_explicit_corrected_consolidated_earnings_citation(
+    monkeypatch: pytest.MonkeyPatch, correction: str | None, accepted: bool,
+) -> None:
+    original = parent_attribution_original()
+    result = lookup(monkeypatch, original, earnings="table-1/row-6", correction=correction)
+    calls = result["search"]["calls"]
+    assert "statement-earnings-correction-1" in calls
+    assert json.loads(calls["statement-review-1"]["reply"])["claims"][0]["earnings_row_id"] == "table-1/row-6"
+    assert result["lookup"]["answer"]["status"] == "evidence_unavailable"
+    if accepted:
+        selected = result["search"]["selected"]["earnings"]["label"]
+        assert selected["row"] == 5
+        line = original.splitlines()[selected["line"] - 1].decode()[selected["character"] - 1:]
+        assert line.startswith("<td>Net (loss) income</td>")
+    else:
+        assert result["selection_stop"] == "unsupported_scope"
+        assert result["selection"] is None
+
+
+def test_parent_attribution_without_consolidated_earnings_stops_without_a_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    original = parent_attribution_original().replace(b'us-gaap:ProfitLoss', b'us-gaap:CostOfRevenue')
+    result = lookup(monkeypatch, original, earnings="table-1/row-6", correction="table-1/row-5")
+    assert result["selection_stop"] == "unsupported_scope"
+    assert "statement-earnings-correction-1" not in result["search"]["calls"]
 
 
 @pytest.mark.parametrize("earnings_label", [
@@ -119,6 +164,7 @@ def test_semantic_claim_references_must_resolve_to_the_right_original_evidence(
     assert result["selection_stop"] == "unsupported_scope"
     assert result["selection"] is None
     assert reason in result["search"]["rejected_nominations"]["table-1"]
+    assert "statement-earnings-correction-1" not in result["search"]["calls"]
 
 
 @pytest.mark.parametrize(("control", "reason"), [

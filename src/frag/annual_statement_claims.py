@@ -234,7 +234,10 @@ def _interpret_table(
     heading = next(iter(headings.values()))
     match = StatementClaim(table, rows, heading, label, chosen_amounts)
     if semantic_statement_review:
-        earnings = review_statement(inventory, match, context, calls, cik, previous)
+        def validate_primary(earnings: StatementEarnings) -> None:
+            _validate_primary_statement(inventory, replace(match, earnings=earnings), eligible, cik, cover_end)
+
+        earnings = review_statement(inventory, match, context, calls, cik, previous, validate_primary)
         match = replace(match, earnings=earnings)
         _validate_primary_statement(inventory, match, eligible, cik, cover_end)
         return match

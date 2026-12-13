@@ -46,3 +46,31 @@ New-Item -ItemType Directory -Path build -Force | Out-Null
 ```
 
 The expected comparison is `True`.
+
+## Parent-attribution citation correction
+
+The retained IDT FY2023–FY2025 reviews cited the net income attributable to
+the parent in table 177, row 18. The consolidated total before attribution is
+in row 16. The validator permits one correction request only after it finds a
+unique earlier consolidated total corroborated by Inline XBRL and validates
+primary statement scope. The reviewer must supply all three correct
+references. The later parent-attribution row remains ineligible.
+
+The socket-blocked IDT control matches the four exact captured initial
+requests for each case. It supplies a synthetic reply only for the new
+correction request. All three original earnings and revenue columns reopened.
+The cases reached fiscal-period extraction and withheld the numeric answer.
+[Retained control results](earnings-correction.json)
+
+Run from the repair worktree using the original runner archive and first
+cohort capture.
+
+```powershell
+$env:PYTHONPATH = 'src'
+New-Item -ItemType Directory -Path build -Force | Out-Null
+../issues-180-181-integration/.venv/Scripts/python.exe -B scripts/replay_statement_earnings_correction.py `
+    ../issue-181/build/measurement/input/inputs.zip `
+    ../issues-183-184-integration/build/issue184-measurement/candidate `
+    build/earnings-correction.json
+(Get-FileHash build/earnings-correction.json).Hash -eq (Get-FileHash artifacts/phase06/semantic-statement-review/earnings-correction.json).Hash
+```

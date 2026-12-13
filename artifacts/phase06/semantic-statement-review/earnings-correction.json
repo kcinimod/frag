@@ -1,0 +1,527 @@
+[
+  {
+    "case": "IDT-2023",
+    "capture_sha256": "8ee69a0cf697e2be8f46dbd5c9c838f2fefb0492e9c2708e75593bea8702ff47",
+    "original_sha256": "ff4dc2610bc34e82a53cab0e21a2f4e01aba0d6fc5a33c247fa8623bd2d87e0e",
+    "provenance": "offline supplied correction reply",
+    "live_initial_claim": {
+      "heading_id": "table-177/heading-2",
+      "revenue_row_id": "table-177/row-2",
+      "earnings_row_id": "table-177/row-18"
+    },
+    "offline_correction_claim": {
+      "heading_id": "table-177/heading-2",
+      "revenue_row_id": "table-177/row-2",
+      "earnings_row_id": "table-177/row-16"
+    },
+    "identical_initial_requests": [
+      "statement-177",
+      "statement-review-177",
+      "statement-217",
+      "statement-review-217"
+    ],
+    "unavailable_downstream_requests": [
+      "period-headers",
+      "period-names-1",
+      "period-names-2",
+      "period-names-3",
+      "period-scoped-interval-chains"
+    ],
+    "first_stop": "extraction_gap",
+    "lookup_status": "evidence_unavailable",
+    "heading": {
+      "locator": {
+        "line": 14820,
+        "character": 1
+      },
+      "span": {
+        "byte_start": 1335330,
+        "byte_end": 1335572,
+        "sha256": "a77eca782dee8ea096025e97ee24d5bd7ee8f98ba3ef1879b5c8538cd504f370"
+      },
+      "text": "CONSOLIDATED STATEMENTS OF INCOME"
+    },
+    "revenue": {
+      "locator": {
+        "table": 177,
+        "row": 2,
+        "cell": 1,
+        "column": 1,
+        "line": 14831,
+        "character": 5
+      },
+      "span": {
+        "byte_start": 1336975,
+        "byte_end": 1337030,
+        "sha256": "9eaea90c99138c7b980b8abe3f8d3a792c59d607d20f897de52fc7fa442d4454"
+      },
+      "text": "REVENUES"
+    },
+    "earnings": {
+      "locator": {
+        "table": 177,
+        "row": 16,
+        "cell": 1,
+        "column": 1,
+        "line": 14901,
+        "character": 5
+      },
+      "span": {
+        "byte_start": 1356792,
+        "byte_end": 1356855,
+        "sha256": "ab7e3d376c205190974e1eb4215dd2ef8e1531c8149cfd00cadd163b1b22cf2d"
+      },
+      "text": "NET INCOME"
+    },
+    "revenue_values": [
+      {
+        "locator": {
+          "table": 177,
+          "row": 2,
+          "cell": 4,
+          "column": 4,
+          "line": 14832,
+          "character": 58
+        },
+        "span": {
+          "byte_start": 1337121,
+          "byte_end": 1337429,
+          "sha256": "30710a7253d91a67b8627405340974ae9a7adf4c31d1583a3b7556d74f76386b"
+        },
+        "text": "1,231,495"
+      },
+      {
+        "locator": {
+          "table": 177,
+          "row": 2,
+          "cell": 8,
+          "column": 8,
+          "line": 14833,
+          "character": 51
+        },
+        "span": {
+          "byte_start": 1337564,
+          "byte_end": 1337796,
+          "sha256": "9a28e6fc35ce5f94f769a565c9c46d0cc90964210517b9ef6af7ecb630e26c03"
+        },
+        "text": "1,205,778"
+      },
+      {
+        "locator": {
+          "table": 177,
+          "row": 2,
+          "cell": 12,
+          "column": 12,
+          "line": 14834,
+          "character": 51
+        },
+        "span": {
+          "byte_start": 1337931,
+          "byte_end": 1338163,
+          "sha256": "5c711ac7dab038731e7d23cce1930e65ce43c63d97b94d1310c46d95ce0c25e7"
+        },
+        "text": "1,238,854"
+      }
+    ],
+    "earnings_values": [
+      {
+        "locator": {
+          "table": 177,
+          "row": 16,
+          "cell": 4,
+          "column": 4,
+          "line": 14902,
+          "character": 52
+        },
+        "span": {
+          "byte_start": 1356922,
+          "byte_end": 1357217,
+          "sha256": "db2cc668bdefd796502a5c54d18f76a9b8fc1d13eb353f7358ae01312cb89d07"
+        },
+        "text": "81,139"
+      },
+      {
+        "locator": {
+          "table": 177,
+          "row": 16,
+          "cell": 8,
+          "column": 8,
+          "line": 14903,
+          "character": 45
+        },
+        "span": {
+          "byte_start": 1357317,
+          "byte_end": 1357536,
+          "sha256": "95d5a0a472c8fc9255435cd0b3f09b46d48fd277633ff90d25e13e9bc53257a2"
+        },
+        "text": "68,264"
+      },
+      {
+        "locator": {
+          "table": 177,
+          "row": 16,
+          "cell": 12,
+          "column": 12,
+          "line": 14904,
+          "character": 45
+        },
+        "span": {
+          "byte_start": 1357636,
+          "byte_end": 1357855,
+          "sha256": "9b3cd80e2d9f37f0bbf13e0a393218f6518fc75200ca38d55351eab11a23d735"
+        },
+        "text": "44,366"
+      }
+    ]
+  },
+  {
+    "case": "IDT-2024",
+    "capture_sha256": "32d5c76b7a4719a646804ea5e043e8ac007726ddeb8659a202baad73a52bbea8",
+    "original_sha256": "ff4dc2610bc34e82a53cab0e21a2f4e01aba0d6fc5a33c247fa8623bd2d87e0e",
+    "provenance": "offline supplied correction reply",
+    "live_initial_claim": {
+      "heading_id": "table-177/heading-2",
+      "revenue_row_id": "table-177/row-2",
+      "earnings_row_id": "table-177/row-18"
+    },
+    "offline_correction_claim": {
+      "heading_id": "table-177/heading-2",
+      "revenue_row_id": "table-177/row-2",
+      "earnings_row_id": "table-177/row-16"
+    },
+    "identical_initial_requests": [
+      "statement-177",
+      "statement-review-177",
+      "statement-217",
+      "statement-review-217"
+    ],
+    "unavailable_downstream_requests": [
+      "period-headers",
+      "period-names-1",
+      "period-names-2",
+      "period-names-3",
+      "period-scoped-interval-chains"
+    ],
+    "first_stop": "extraction_gap",
+    "lookup_status": "evidence_unavailable",
+    "heading": {
+      "locator": {
+        "line": 14820,
+        "character": 1
+      },
+      "span": {
+        "byte_start": 1335330,
+        "byte_end": 1335572,
+        "sha256": "a77eca782dee8ea096025e97ee24d5bd7ee8f98ba3ef1879b5c8538cd504f370"
+      },
+      "text": "CONSOLIDATED STATEMENTS OF INCOME"
+    },
+    "revenue": {
+      "locator": {
+        "table": 177,
+        "row": 2,
+        "cell": 1,
+        "column": 1,
+        "line": 14831,
+        "character": 5
+      },
+      "span": {
+        "byte_start": 1336975,
+        "byte_end": 1337030,
+        "sha256": "9eaea90c99138c7b980b8abe3f8d3a792c59d607d20f897de52fc7fa442d4454"
+      },
+      "text": "REVENUES"
+    },
+    "earnings": {
+      "locator": {
+        "table": 177,
+        "row": 16,
+        "cell": 1,
+        "column": 1,
+        "line": 14901,
+        "character": 5
+      },
+      "span": {
+        "byte_start": 1356792,
+        "byte_end": 1356855,
+        "sha256": "ab7e3d376c205190974e1eb4215dd2ef8e1531c8149cfd00cadd163b1b22cf2d"
+      },
+      "text": "NET INCOME"
+    },
+    "revenue_values": [
+      {
+        "locator": {
+          "table": 177,
+          "row": 2,
+          "cell": 4,
+          "column": 4,
+          "line": 14832,
+          "character": 58
+        },
+        "span": {
+          "byte_start": 1337121,
+          "byte_end": 1337429,
+          "sha256": "30710a7253d91a67b8627405340974ae9a7adf4c31d1583a3b7556d74f76386b"
+        },
+        "text": "1,231,495"
+      },
+      {
+        "locator": {
+          "table": 177,
+          "row": 2,
+          "cell": 8,
+          "column": 8,
+          "line": 14833,
+          "character": 51
+        },
+        "span": {
+          "byte_start": 1337564,
+          "byte_end": 1337796,
+          "sha256": "9a28e6fc35ce5f94f769a565c9c46d0cc90964210517b9ef6af7ecb630e26c03"
+        },
+        "text": "1,205,778"
+      },
+      {
+        "locator": {
+          "table": 177,
+          "row": 2,
+          "cell": 12,
+          "column": 12,
+          "line": 14834,
+          "character": 51
+        },
+        "span": {
+          "byte_start": 1337931,
+          "byte_end": 1338163,
+          "sha256": "5c711ac7dab038731e7d23cce1930e65ce43c63d97b94d1310c46d95ce0c25e7"
+        },
+        "text": "1,238,854"
+      }
+    ],
+    "earnings_values": [
+      {
+        "locator": {
+          "table": 177,
+          "row": 16,
+          "cell": 4,
+          "column": 4,
+          "line": 14902,
+          "character": 52
+        },
+        "span": {
+          "byte_start": 1356922,
+          "byte_end": 1357217,
+          "sha256": "db2cc668bdefd796502a5c54d18f76a9b8fc1d13eb353f7358ae01312cb89d07"
+        },
+        "text": "81,139"
+      },
+      {
+        "locator": {
+          "table": 177,
+          "row": 16,
+          "cell": 8,
+          "column": 8,
+          "line": 14903,
+          "character": 45
+        },
+        "span": {
+          "byte_start": 1357317,
+          "byte_end": 1357536,
+          "sha256": "95d5a0a472c8fc9255435cd0b3f09b46d48fd277633ff90d25e13e9bc53257a2"
+        },
+        "text": "68,264"
+      },
+      {
+        "locator": {
+          "table": 177,
+          "row": 16,
+          "cell": 12,
+          "column": 12,
+          "line": 14904,
+          "character": 45
+        },
+        "span": {
+          "byte_start": 1357636,
+          "byte_end": 1357855,
+          "sha256": "9b3cd80e2d9f37f0bbf13e0a393218f6518fc75200ca38d55351eab11a23d735"
+        },
+        "text": "44,366"
+      }
+    ]
+  },
+  {
+    "case": "IDT-2025",
+    "capture_sha256": "eb93fb549a28398a7241a48566a31e894c0c8896b695b778362883367a45e254",
+    "original_sha256": "ff4dc2610bc34e82a53cab0e21a2f4e01aba0d6fc5a33c247fa8623bd2d87e0e",
+    "provenance": "offline supplied correction reply",
+    "live_initial_claim": {
+      "heading_id": "table-177/heading-2",
+      "revenue_row_id": "table-177/row-2",
+      "earnings_row_id": "table-177/row-18"
+    },
+    "offline_correction_claim": {
+      "heading_id": "table-177/heading-2",
+      "revenue_row_id": "table-177/row-2",
+      "earnings_row_id": "table-177/row-16"
+    },
+    "identical_initial_requests": [
+      "statement-177",
+      "statement-review-177",
+      "statement-217",
+      "statement-review-217"
+    ],
+    "unavailable_downstream_requests": [
+      "period-headers",
+      "period-names-1",
+      "period-names-2",
+      "period-names-3",
+      "period-scoped-interval-chains"
+    ],
+    "first_stop": "extraction_gap",
+    "lookup_status": "evidence_unavailable",
+    "heading": {
+      "locator": {
+        "line": 14820,
+        "character": 1
+      },
+      "span": {
+        "byte_start": 1335330,
+        "byte_end": 1335572,
+        "sha256": "a77eca782dee8ea096025e97ee24d5bd7ee8f98ba3ef1879b5c8538cd504f370"
+      },
+      "text": "CONSOLIDATED STATEMENTS OF INCOME"
+    },
+    "revenue": {
+      "locator": {
+        "table": 177,
+        "row": 2,
+        "cell": 1,
+        "column": 1,
+        "line": 14831,
+        "character": 5
+      },
+      "span": {
+        "byte_start": 1336975,
+        "byte_end": 1337030,
+        "sha256": "9eaea90c99138c7b980b8abe3f8d3a792c59d607d20f897de52fc7fa442d4454"
+      },
+      "text": "REVENUES"
+    },
+    "earnings": {
+      "locator": {
+        "table": 177,
+        "row": 16,
+        "cell": 1,
+        "column": 1,
+        "line": 14901,
+        "character": 5
+      },
+      "span": {
+        "byte_start": 1356792,
+        "byte_end": 1356855,
+        "sha256": "ab7e3d376c205190974e1eb4215dd2ef8e1531c8149cfd00cadd163b1b22cf2d"
+      },
+      "text": "NET INCOME"
+    },
+    "revenue_values": [
+      {
+        "locator": {
+          "table": 177,
+          "row": 2,
+          "cell": 4,
+          "column": 4,
+          "line": 14832,
+          "character": 58
+        },
+        "span": {
+          "byte_start": 1337121,
+          "byte_end": 1337429,
+          "sha256": "30710a7253d91a67b8627405340974ae9a7adf4c31d1583a3b7556d74f76386b"
+        },
+        "text": "1,231,495"
+      },
+      {
+        "locator": {
+          "table": 177,
+          "row": 2,
+          "cell": 8,
+          "column": 8,
+          "line": 14833,
+          "character": 51
+        },
+        "span": {
+          "byte_start": 1337564,
+          "byte_end": 1337796,
+          "sha256": "9a28e6fc35ce5f94f769a565c9c46d0cc90964210517b9ef6af7ecb630e26c03"
+        },
+        "text": "1,205,778"
+      },
+      {
+        "locator": {
+          "table": 177,
+          "row": 2,
+          "cell": 12,
+          "column": 12,
+          "line": 14834,
+          "character": 51
+        },
+        "span": {
+          "byte_start": 1337931,
+          "byte_end": 1338163,
+          "sha256": "5c711ac7dab038731e7d23cce1930e65ce43c63d97b94d1310c46d95ce0c25e7"
+        },
+        "text": "1,238,854"
+      }
+    ],
+    "earnings_values": [
+      {
+        "locator": {
+          "table": 177,
+          "row": 16,
+          "cell": 4,
+          "column": 4,
+          "line": 14902,
+          "character": 52
+        },
+        "span": {
+          "byte_start": 1356922,
+          "byte_end": 1357217,
+          "sha256": "db2cc668bdefd796502a5c54d18f76a9b8fc1d13eb353f7358ae01312cb89d07"
+        },
+        "text": "81,139"
+      },
+      {
+        "locator": {
+          "table": 177,
+          "row": 16,
+          "cell": 8,
+          "column": 8,
+          "line": 14903,
+          "character": 45
+        },
+        "span": {
+          "byte_start": 1357317,
+          "byte_end": 1357536,
+          "sha256": "95d5a0a472c8fc9255435cd0b3f09b46d48fd277633ff90d25e13e9bc53257a2"
+        },
+        "text": "68,264"
+      },
+      {
+        "locator": {
+          "table": 177,
+          "row": 16,
+          "cell": 12,
+          "column": 12,
+          "line": 14904,
+          "character": 45
+        },
+        "span": {
+          "byte_start": 1357636,
+          "byte_end": 1357855,
+          "sha256": "9b3cd80e2d9f37f0bbf13e0a393218f6518fc75200ca38d55351eab11a23d735"
+        },
+        "text": "44,366"
+      }
+    ]
+  }
+]
