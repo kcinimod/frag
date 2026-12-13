@@ -125,6 +125,7 @@ def replay_breakdown(
         include_selection_evidence=True, interval_header_chains=True, recover_fiscal_year_names=True,
         note_discovery_cache=NoteDiscoveryCache(), planner_alias="frag-qwen25-15b-q4km",
         validate_primary_statement=True, match_fiscal_calendar_evidence=True, ground_period_absence=True,
+        semantic_statement_review=False,
         scoped_interval_headers=True, match_tagged_fiscal_year_names=True,
         **({"allow_rounded_breakdown": True} if allow_rounded_breakdown else {}),
     )[case_id]

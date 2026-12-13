@@ -138,6 +138,7 @@ def replay_interval_repair(
     result = runner.run(
         archive, reply, model_statements=True, model_money=True, model_notes=True,
         validate_primary_statement=True, recover_fiscal_year_names=True, ground_period_absence=True,
+        semantic_statement_review=False,
         scoped_interval_headers=True, match_fiscal_calendar_evidence=True, match_tagged_fiscal_year_names=True,
         note_discovery_cache=NoteDiscoveryCache(), planner_alias="frag-qwen25-15b-q4km",
     )[case_id]
@@ -330,6 +331,7 @@ def test_annual_lookup_cites_original_revenue_disclosures(
         include_selection_evidence=True, interval_header_chains=True, recover_fiscal_year_names=True,
         note_discovery_cache=NoteDiscoveryCache(), planner_alias="frag-qwen25-15b-q4km",
         validate_primary_statement=True, match_fiscal_calendar_evidence=True, ground_period_absence=True,
+        semantic_statement_review=False,
     )[case_id]
     excerpts = " ".join(value for key, value in case["citation_excerpts"].items() if key.startswith("disclosure-"))
     assert all(passage in excerpts for passage in passages)
@@ -413,6 +415,7 @@ def test_scoped_interval_lookup_binds_the_original_annual_caption(
 
     result = runner.run(
         archive, reply, model_statements=True, validate_primary_statement=True, scoped_interval_headers=True,
+        semantic_statement_review=False,
     )[case_id]
     assert result["selection"] == before["selection"]
     observations = result["period_interpretation"]["dated_observations"]
@@ -459,6 +462,7 @@ def test_scoped_interval_lookup_retains_original_cells_when_evidence_is_unresolv
 
     result = runner.run(
         archive, reply, model_statements=True, validate_primary_statement=True, scoped_interval_headers=True,
+        semantic_statement_review=False,
     )["ALGN-2024"]
     first = result["period_interpretation"]["dated_observations"][0]
     assert first["value"] == before["period_interpretation"]["dated_observations"][0]["value"]
@@ -486,6 +490,7 @@ def test_scoped_interval_lookup_rejects_an_omitted_conflicting_year(monkeypatch:
 
     result = runner.run(
         archive, reply, model_statements=True, validate_primary_statement=True, scoped_interval_headers=True,
+        semantic_statement_review=False,
     )["SFM-2024"]
     first = result["period_interpretation"]["dated_observations"][0]
     assert first["end"] == "2024-12-29"
@@ -755,6 +760,7 @@ def test_candidate_lookup_reopens_heico_names_from_original_tagged_prose(
         archive, reply, model_statements=True, model_money=True, model_notes=True,
         include_selection_evidence=True, interval_header_chains=True, recover_fiscal_year_names=True,
         validate_primary_statement=True, match_fiscal_calendar_evidence=True, ground_period_absence=True,
+        semantic_statement_review=False,
         match_tagged_fiscal_year_names=True,
     )[case_id]
     observations = result["period_interpretation"]["dated_observations"]
@@ -873,6 +879,7 @@ def test_primary_statement_validation_recovers_annual_row_over_geographic_table(
 
     result = runner.run(
         archive, reply, model_statements=True, model_money=True, model_notes=True, validate_primary_statement=True,
+        semantic_statement_review=False,
     )["ABBV-2024"]
     assert result["selection"] == {"table_id": "table-94", "row_id": "table-94/row-3"}
     assert "table-220" in result["search"]["rejected_nominations"]
@@ -885,8 +892,8 @@ def test_primary_statement_validation_recovers_annual_row_over_geographic_table(
     ("component", "not the unique consolidated revenue total"),
     ("component_with_untagged_total", "not the unique consolidated revenue total"),
     ("component_with_unfamiliar_total", "not the unique consolidated revenue total"),
-    ("interim", "does not name a consolidated income statement"),
-    ("segment", "does not name a consolidated income statement"),
+    ("interim", "identifies a disclosure or a nonannual scope"),
+    ("segment", "identifies a disclosure or a nonannual scope"),
     ("supplemental", "does not show annual consolidated operating results and earnings"),
 ])
 def test_primary_statement_validation_withholds_uncertain_rows(
@@ -939,7 +946,12 @@ def test_primary_statement_validation_withholds_uncertain_rows(
         if control == "competing_with_timeout" and stage == "statement-3":
             raise TimeoutError("Synthetic statement timeout.")
         if stage.startswith("statement-review-"):
-            return '{"claims":["supported"]}'
+            review = json.loads(request["messages"][1]["content"])
+            return json.dumps({"claims": [{
+                "heading_id": next(iter(review["headings"])),
+                "revenue_row_id": review["proposed_row"],
+                "earnings_row_id": next(reversed(review["rows"])),
+            }]})
         assert stage.startswith("statement-")
         table_id = json.loads(request["messages"][1]["content"])["table"]
         return json.dumps({"claims": [{
@@ -1147,6 +1159,7 @@ def test_opened_absence_reopens_frozen_inventory_and_issuer_policy(
         archive, replay, model_statements=True, model_money=True, model_notes=True,
         include_selection_evidence=True, recover_fiscal_year_names=True,
         validate_primary_statement=True, match_fiscal_calendar_evidence=True, ground_period_absence=True,
+        semantic_statement_review=False,
     )[case_id]
     score = scorer.score_case(original, result["original_sha256"], result, question, reference, [])
     assert score["outcome"] == "grounded_abstention"
@@ -1185,7 +1198,7 @@ def test_opened_absence_retains_dated_evidence_when_verification_is_incomplete(
     result = runner.run(
         archive, replay, model_statements=True, model_money=True, model_notes=True,
         include_selection_evidence=True, interval_header_chains=True, recover_fiscal_year_names=True,
-        ground_period_absence=True,
+        ground_period_absence=True, semantic_statement_review=False,
     )[case_id]
     answer = result["lookup"]["answer"]
     assert answer["reason"] == "unverified"

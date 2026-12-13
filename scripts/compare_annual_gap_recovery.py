@@ -24,7 +24,9 @@ BASELINE_SHA = "760d78007e6db0aa7955207f75ac88bdd343e605822dde6344dd532efdb870c3
 PLANNER_ALIAS = "frag-qwen25-15b-q4km"
 
 
-def candidate_lookup(source, original, question, ask, discovery, planner_alias, **period_options):
+def candidate_lookup(
+    source, original, question, ask, discovery, planner_alias, *, semantic_statement_review=False, **period_options,
+):
     from expanded_extraction_holdout import json_bytes
     from lookup_model_periods import run
 
@@ -36,7 +38,8 @@ def candidate_lookup(source, original, question, ask, discovery, planner_alias, 
         buffer.getvalue(), ask, model_statements=True, model_money=True, model_notes=True,
         include_selection_evidence=True, interval_header_chains=True, recover_fiscal_year_names=True,
         note_discovery_cache=discovery, planner_alias=planner_alias, validate_primary_statement=True,
-        match_fiscal_calendar_evidence=True, ground_period_absence=True, **period_options,
+        match_fiscal_calendar_evidence=True, ground_period_absence=True,
+        semantic_statement_review=semantic_statement_review, **period_options,
     )[question["case_id"]]
 
 

@@ -1,0 +1,177 @@
+"""Semantic review controls through the filing-scoped annual lookup."""
+
+from hashlib import sha256
+from importlib import import_module
+from io import BytesIO
+import json
+from pathlib import Path
+import re
+from typing import Any
+from zipfile import ZipFile
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+TITLE = "Consolidated and Combined Statements of Income (Loss)"
+
+
+def filing_archive(original: bytes) -> bytes:
+    source: dict[str, Any] = {
+        "accession": "synthetic", "path": "original.htm", "ticker": "SYN", "issuer": "Synthetic Co.",
+        "file_sha256": {"original.htm": sha256(original).hexdigest()},
+    }
+    manifest = {"sources": [source], "questions": [{
+        "accession": "synthetic", "case_id": "SYN-2024", "fiscal_year": 2024,
+        "question": "What was reported consolidated revenue in fiscal year 2024?",
+    }]}
+    output = BytesIO()
+    with ZipFile(output, "w") as archive:
+        archive.writestr("manifest.json", json.dumps(manifest))
+        archive.writestr(source["path"], original)
+    return output.getvalue()
+
+
+def statement_original(title: str) -> bytes:
+    # Synthetic filing with one original annual period and a qualifying earnings row.
+    return f"""<ix:header>
+<ix:nonnumeric name="dei:DocumentType">10-K</ix:nonnumeric>
+<ix:nonnumeric name="dei:DocumentPeriodEndDate">2024-12-31</ix:nonnumeric>
+<ix:nonnumeric name="dei:EntityCentralIndexKey">0001234567</ix:nonnumeric>
+<xbrli:context id="annual"><xbrli:entity>
+<xbrli:identifier scheme="http://www.sec.gov/CIK">0001234567</xbrli:identifier>
+</xbrli:entity><xbrli:period><xbrli:startdate>2024-01-01</xbrli:startdate>
+<xbrli:enddate>2024-12-31</xbrli:enddate></xbrli:period></xbrli:context>
+</ix:header>
+<h2>{title}</h2>
+<table>
+<tr><td>Year ended December 31, 2024</td><td>2024</td></tr>
+<tr><td>Revenue</td><td><ix:nonfraction name="us-gaap:Revenues" contextref="annual">100</ix:nonfraction></td></tr>
+<tr><td>Operating income</td><td><ix:nonfraction name="us-gaap:OperatingIncomeLoss" contextref="annual">30</ix:nonfraction></td></tr>
+<tr><td>Income before income taxes</td><td><ix:nonfraction name="us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest" contextref="annual">25</ix:nonfraction></td></tr>
+<tr><td>Net (loss) income</td><td><ix:nonfraction name="us-gaap:NetIncomeLoss" contextref="annual">20</ix:nonfraction></td></tr>
+</table>
+""".encode()
+
+
+def lookup(
+    monkeypatch: pytest.MonkeyPatch, original: bytes, title: str = TITLE,
+    *, heading: str = "table-1/heading-1", revenue: str = "table-1/row-2", earnings: str = "table-1/row-5",
+    unresolved_candidate: bool = False,
+) -> dict[str, Any]:
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    runner = import_module("lookup_model_periods")
+
+    def reply(_case: str, stage: str, request: dict[str, Any]) -> str:
+        claims = []
+        if stage == "statement-1":
+            claims = [{"kind": "consolidated_annual_revenue", "row": "table-1/row-2",
+                       "title": title, "label": "Revenue"}]
+        elif stage == "statement-review-1":
+            claims = [{"heading_id": heading, "revenue_row_id": revenue, "earnings_row_id": earnings}]
+        elif stage == "statement-2" and unresolved_candidate:
+            raise TimeoutError("Synthetic unresolved statement nomination.")
+        return json.dumps({"claims": claims})
+
+    result: dict[str, Any] = runner.run(
+        filing_archive(original), reply, model_statements=True, validate_primary_statement=True,
+        include_selection_evidence=True,
+    )["SYN-2024"]
+    return result
+
+
+def test_combined_statement_cites_original_final_earnings(monkeypatch: pytest.MonkeyPatch) -> None:
+    original = statement_original(TITLE)
+    result = lookup(monkeypatch, original)
+    assert result["selection"] == {"table_id": "table-1", "row_id": "table-1/row-2"}
+    assert result["lookup"]["answer"]["status"] == "evidence_unavailable"
+    selected = result["search"]["selected"]
+    for locator, expected in ((selected["title"], TITLE), (selected["label"], "Revenue"),
+                              (selected["earnings"]["label"], "Net (loss) income")):
+        line = original.splitlines()[locator["line"] - 1].decode()[locator["character"] - 1:]
+        assert line.split(">", 1)[1].startswith(expected + "<")
+
+
+@pytest.mark.parametrize(("field", "identifier", "reason"), [
+    ("earnings", "table-1/row-99", "evidence outside the nominated statement"),
+    ("heading", "table-2/heading-1", "evidence outside the nominated statement"),
+    ("revenue", "table-1/row-3", "evidence outside the nominated statement"),
+    ("earnings", "table-1/row-2", "must follow its revenue row"),
+    ("earnings", "table-1/row-4", "does not name final after-tax earnings"),
+])
+def test_semantic_claim_references_must_resolve_to_the_right_original_evidence(
+    monkeypatch: pytest.MonkeyPatch, field: str, identifier: str, reason: str,
+) -> None:
+    original = statement_original(TITLE)
+    other_table = re.search(rb"<h2>.*</table>", original, re.DOTALL)
+    assert other_table is not None
+    result = lookup(
+        monkeypatch, original + other_table[0],
+        heading=identifier if field == "heading" else "table-1/heading-1",
+        revenue=identifier if field == "revenue" else "table-1/row-2",
+        earnings=identifier if field == "earnings" else "table-1/row-5",
+    )
+    assert result["selection_stop"] == "unsupported_scope"
+    assert result["selection"] is None
+    assert reason in result["search"]["rejected_nominations"]["table-1"]
+
+
+@pytest.mark.parametrize(("control", "reason"), [
+    ("wrong_interval", "different annual period"),
+    ("dimensioned_earnings", "incompatible inline evidence"),
+    ("wrong_concept", "incompatible inline evidence"),
+    ("qualified_untagged_earnings", "does not name final after-tax earnings"),
+])
+def test_earnings_must_agree_with_original_label_issuer_period_and_concept(
+    monkeypatch: pytest.MonkeyPatch, control: str, reason: str,
+) -> None:
+    original = statement_original(TITLE)
+    if control in {"wrong_interval", "dimensioned_earnings"}:
+        match = re.search(rb"<xbrli:context .*?</xbrli:context>", original, re.DOTALL)
+        assert match is not None
+        alternate = match[0].replace(b'id="annual"', b'id="alternative"')
+        if control == "wrong_interval":
+            alternate = alternate.replace(b"2024-", b"2023-")
+        else:
+            alternate = alternate.replace(
+                b"</xbrli:entity>",
+                b'<xbrli:segment><xbrldi:explicitmember dimension="example:SegmentAxis">'
+                b"example:NorthAmerica</xbrldi:explicitmember></xbrli:segment></xbrli:entity>",
+            )
+        original = original.replace(match[0], match[0] + alternate)
+        original = original.replace(b'NetIncomeLoss" contextref="annual"', b'NetIncomeLoss" contextref="alternative"')
+    elif control == "wrong_concept":
+        original = original.replace(b"us-gaap:NetIncomeLoss", b"us-gaap:Revenues")
+    else:
+        original = original.replace(
+            b'Net (loss) income</td><td><ix:nonfraction name="us-gaap:NetIncomeLoss" contextref="annual">20</ix:nonfraction>',
+            b"Net income from continuing operations</td><td>20",
+        )
+    result = lookup(monkeypatch, original)
+    assert result["selection_stop"] == "unsupported_scope"
+    assert reason in result["search"]["rejected_nominations"]["table-1"]
+
+
+@pytest.mark.parametrize("title", ["Results by segment", "Results by geographic area"])
+def test_segment_and_geography_scope_block_real_earnings(
+    monkeypatch: pytest.MonkeyPatch, title: str,
+) -> None:
+    result = lookup(monkeypatch, statement_original(title), title)
+    assert result["selection_stop"] == "unsupported_scope"
+    assert "identifies a disclosure" in result["search"]["rejected_nominations"]["table-1"]
+
+
+def test_nearer_original_heading_prevents_borrowed_statement_heading(monkeypatch: pytest.MonkeyPatch) -> None:
+    original = statement_original(TITLE).replace(b"<table>", b"<h2>Other financial data</h2>\n<table>")
+    result = lookup(monkeypatch, original)
+    assert result["selection_stop"] == "unsupported_scope"
+    assert "intervening original heading" in result["search"]["rejected_nominations"]["table-1"]
+
+
+def test_unique_verified_statement_survives_an_unresolved_candidate(monkeypatch: pytest.MonkeyPatch) -> None:
+    original = statement_original(TITLE)
+    other = re.search(rb"<h2>.*</table>", original, re.DOTALL)
+    assert other is not None
+    result = lookup(monkeypatch, original + other[0], unresolved_candidate=True)
+    assert result["selection"]["table_id"] == "table-1"
+    assert "Filing interpretation failed" in result["search"]["rejected_nominations"]["table-2"]

@@ -1,5 +1,15 @@
 # Decision log
 
+## Verify semantic statement claims against the original filing (#183)
+
+Interpret heading variations from the original text and table together.
+Reopen the governing heading, physical revenue total, and consolidated
+after-tax earnings row before using the statement for an annual lookup.
+Check ownership, reporting columns, issuer, and inline earnings evidence
+before passing the selection to fiscal-period and disclosure verification.
+Archived lookup settings keep their original review contract for replay.
+[Focused controls and original citations](../artifacts/phase06/semantic-statement-review/README.md)
+
 ## Device allocation for the fresh 8B comparison (#180)
 
 The retained 4B and 8B server logs show about 9,742 MiB of combined Vulkan

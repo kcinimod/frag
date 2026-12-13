@@ -56,6 +56,7 @@ def run(
     scoped_interval_headers: bool = False, match_tagged_fiscal_year_names: bool = False,
     infer_fiscal_year_names: bool = False,
     allow_rounded_breakdown: bool = False, bounded_disclosure_review: bool = False,
+    semantic_statement_review: bool = True,
 ) -> Record:
     if model_money and not model_statements:
         raise ValueError("Monetary interpretation requires model-led statement selection.")
@@ -110,7 +111,8 @@ def run(
                                                 match_tagged_fiscal_year_names=match_tagged_fiscal_year_names,
                                                 infer_fiscal_year_names=infer_fiscal_year_names,
                                                 allow_rounded_breakdown=allow_rounded_breakdown,
-                                                bounded_disclosure_review=bounded_disclosure_review)
+                                                bounded_disclosure_review=bounded_disclosure_review,
+                                                semantic_statement_review=semantic_statement_review)
                 nomination = selection["statement_interpretation"]
             else:
                 nomination = search(inventory, REVENUE_ROW_QUESTION, ask, expanded_inventory=True)
@@ -259,6 +261,9 @@ def main() -> None:
         match_fiscal_calendar_evidence = saved["inputs"].get("match_fiscal_calendar_evidence", False)
         match_tagged_fiscal_year_names = saved["inputs"].get("match_tagged_fiscal_year_names", False)
         validate_primary_statement = saved["inputs"].get("validate_primary_statement", False)
+        semantic_statement_review = saved["inputs"].get("semantic_statement_review", False)
+        if semantic_statement_review:
+            identity["semantic_statement_review"] = True
         ground_period_absence = saved["inputs"].get("ground_period_absence", False)
         if args.ground_period_absence and not ground_period_absence:
             raise ValueError("The retained lookup did not ground period absence.")
@@ -307,7 +312,8 @@ def main() -> None:
                     match_tagged_fiscal_year_names=match_tagged_fiscal_year_names,
                     infer_fiscal_year_names=infer_fiscal_year_names,
                     allow_rounded_breakdown=allow_rounded_breakdown,
-                    bounded_disclosure_review=bounded_disclosure_review)
+                    bounded_disclosure_review=bounded_disclosure_review,
+                    semantic_statement_review=semantic_statement_review)
     else:
         if args.bounded_disclosure_review:
             identity["bounded_disclosure_review"] = True
@@ -332,6 +338,8 @@ def main() -> None:
             identity["validate_primary_statement"] = True
         if args.ground_period_absence:
             identity["ground_period_absence"] = True
+        if args.validate_primary_statement or args.ground_period_absence or infer_fiscal_year_names or args.allow_rounded_breakdown:
+            identity["semantic_statement_review"] = True
 
         def capture(model: Model) -> Record:
             def live(case_id: str, stage: str, request: Record) -> str:

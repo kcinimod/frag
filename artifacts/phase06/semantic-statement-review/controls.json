@@ -1,0 +1,1115 @@
+[
+  {
+    "case": "CRS-2025/table-104",
+    "original_sha256": "5989f2640c040110d066cd8f1b63c4a3dc79ae74972596411d0b630155f1e05e",
+    "original_path": "0000017843-25-000021/original.htm",
+    "historical_review_claims": [
+      {
+        "heading_id": "r10",
+        "earnings_row_id": "r26"
+      }
+    ],
+    "claims": [
+      {
+        "heading_id": "table-104/row-10",
+        "revenue_row_id": "table-104/row-10",
+        "earnings_row_id": "table-104/row-26"
+      }
+    ],
+    "historical_citations": [
+      {
+        "heading": [
+          "Consolidated net sales",
+          "$",
+          "2,877.1",
+          "$",
+          "2,759.7",
+          "$",
+          "2,550.3"
+        ],
+        "revenue": [
+          "Consolidated net sales",
+          "$",
+          "2,877.1",
+          "$",
+          "2,759.7",
+          "$",
+          "2,550.3"
+        ],
+        "earnings": [
+          "Income before income taxes",
+          "$",
+          "467.3",
+          "$",
+          "211.6",
+          "$",
+          "72.5"
+        ]
+      }
+    ],
+    "statement_validated": false,
+    "reopened_original": null,
+    "first_stop": "unsupported_scope",
+    "unavailable_retained_replies": [],
+    "reason": "The reviewer cited evidence outside the nominated statement in table-104.",
+    "lookup_status": "evidence_unavailable"
+  },
+  {
+    "case": "VSTS-2025/table-32",
+    "original_sha256": "856bdb769a8187e05295d5271eeb79226adbdfac57189ea545706f242e949ada",
+    "original_path": "0001628280-25-054597/original.htm",
+    "historical_review_claims": [],
+    "claims": [],
+    "historical_citations": [],
+    "statement_validated": false,
+    "reopened_original": null,
+    "first_stop": "unsupported_scope",
+    "unavailable_retained_replies": [],
+    "reason": "The reviewer rejected the statement or revenue row in table-32.",
+    "lookup_status": "evidence_unavailable"
+  },
+  {
+    "case": "NWPX-2024/table-120",
+    "original_sha256": "fc66e5cea4342c2ef28f5b6e9b9bf7d7d914eeaf013ef10277ff7a81c3819141",
+    "original_path": "0001437749-25-005465/original.htm",
+    "historical_review_claims": [],
+    "claims": [],
+    "historical_citations": [],
+    "statement_validated": false,
+    "reopened_original": null,
+    "first_stop": "unsupported_scope",
+    "unavailable_retained_replies": [],
+    "reason": "The reviewer rejected the statement or revenue row in table-120.",
+    "lookup_status": "evidence_unavailable"
+  },
+  {
+    "case": "KTB-2024/table-69",
+    "original_sha256": "63922941db128db7c5c86baabb4e531e516d1deb5310b81e3fb47348be27b58f",
+    "original_path": "0001760965-25-000011/original.htm",
+    "historical_review_claims": [
+      {
+        "heading_id": "r5",
+        "earnings_row_id": "r8"
+      }
+    ],
+    "claims": [
+      {
+        "heading_id": "table-69/row-5",
+        "revenue_row_id": "table-69/row-8",
+        "earnings_row_id": "table-69/row-8"
+      }
+    ],
+    "historical_citations": [
+      {
+        "heading": [
+          "Revenues:"
+        ],
+        "revenue": [
+          "Total",
+          "$",
+          "2,607,578",
+          "$",
+          "2,607,472",
+          "$",
+          "2,631,444"
+        ],
+        "earnings": [
+          "Total",
+          "$",
+          "2,607,578",
+          "$",
+          "2,607,472",
+          "$",
+          "2,631,444"
+        ]
+      }
+    ],
+    "statement_validated": false,
+    "reopened_original": null,
+    "first_stop": "unsupported_scope",
+    "unavailable_retained_replies": [],
+    "reason": "The reviewer cited evidence outside the nominated statement in table-69.",
+    "lookup_status": "evidence_unavailable"
+  },
+  {
+    "case": "HTO-2024/table-26",
+    "original_sha256": "1e79e08c94d1d8be7249aacab066e4615a866aa0f162be161fe5d07fe97bb8e8",
+    "original_path": "0000766829-25-000009/original.htm",
+    "historical_review_claims": [
+      {
+        "heading_id": "h3",
+        "earnings_row_id": "r28"
+      }
+    ],
+    "claims": [
+      {
+        "heading_id": "table-26/heading-3",
+        "revenue_row_id": "table-26/row-3",
+        "earnings_row_id": "table-26/row-28"
+      }
+    ],
+    "historical_citations": [
+      {
+        "heading": "CONSOLIDATED STATEMENTS OF COMPREHENSIVE INCOME",
+        "revenue": [
+          "Operating revenue",
+          "$",
+          "748,439",
+          "670,363",
+          "620,698"
+        ],
+        "earnings": [
+          "Net income",
+          "93,967",
+          "84,987",
+          "73,828"
+        ]
+      }
+    ],
+    "statement_validated": true,
+    "reopened_original": {
+      "heading": {
+        "locator": {
+          "line": 8,
+          "character": 953557
+        },
+        "span": {
+          "byte_start": 954727,
+          "byte_end": 954950,
+          "sha256": "e9a3cfb6039e4305b2e65db17b819a07062e1452ad9514c11d476f77767ac4fe"
+        },
+        "text": "CONSOLIDATED STATEMENTS OF COMPREHENSIVE INCOME"
+      },
+      "revenue": {
+        "locator": {
+          "table": 26,
+          "row": 3,
+          "cell": 1,
+          "column": 1,
+          "line": 8,
+          "character": 955432
+        },
+        "span": {
+          "byte_start": 956602,
+          "byte_end": 956848,
+          "sha256": "8967a529d7d12fdaa6ab9e3c6c2a02fca7fbfb09903b67c4847f785b17a805bd"
+        },
+        "text": "Operating revenue"
+      },
+      "earnings": {
+        "locator": {
+          "table": 26,
+          "row": 28,
+          "cell": 1,
+          "column": 1,
+          "line": 8,
+          "character": 994998
+        },
+        "span": {
+          "byte_start": 996168,
+          "byte_end": 996419,
+          "sha256": "10acb9b7fd2c859fb2336c4ac1808b22ecc6009e4b2e3ce0813f66dd58389d4c"
+        },
+        "text": "Net income"
+      },
+      "revenue_amounts": [
+        {
+          "locator": {
+            "table": 26,
+            "row": 3,
+            "cell": 3,
+            "column": 5,
+            "line": 8,
+            "character": 955934
+          },
+          "span": {
+            "byte_start": 957104,
+            "byte_end": 957517,
+            "sha256": "84c9faee8d07c3cdc9f5c78c968c51fa426017457d60365c3765f5cbe2164235"
+          },
+          "text": "748,439"
+        },
+        {
+          "locator": {
+            "table": 26,
+            "row": 3,
+            "cell": 6,
+            "column": 10,
+            "line": 8,
+            "character": 956539
+          },
+          "span": {
+            "byte_start": 957709,
+            "byte_end": 958142,
+            "sha256": "5067cdbad45147d9b9e20572328fe33340372d8f02d22db5b787530f4d98e8bb"
+          },
+          "text": "670,363"
+        },
+        {
+          "locator": {
+            "table": 26,
+            "row": 3,
+            "cell": 9,
+            "column": 16,
+            "line": 8,
+            "character": 957164
+          },
+          "span": {
+            "byte_start": 958334,
+            "byte_end": 958767,
+            "sha256": "1dd79ef7b1427e5418f19f9f7aba6b558bd87c1d38ad42a7b13c7eb1c53d87d0"
+          },
+          "text": "620,698"
+        }
+      ],
+      "earnings_amounts": [
+        {
+          "locator": {
+            "table": 26,
+            "row": 28,
+            "cell": 2,
+            "column": 4,
+            "line": 8,
+            "character": 995249
+          },
+          "span": {
+            "byte_start": 996419,
+            "byte_end": 996856,
+            "sha256": "50bbd4c0c1d32aa9b36b10a0e0748e958efaabf1b798440892000d260e4371d4"
+          },
+          "text": "93,967"
+        },
+        {
+          "locator": {
+            "table": 26,
+            "row": 28,
+            "cell": 5,
+            "column": 10,
+            "line": 8,
+            "character": 995878
+          },
+          "span": {
+            "byte_start": 997048,
+            "byte_end": 997485,
+            "sha256": "fcc360efa7caecc588a98714a725b1da53f5341499c158334a4277a98a4ae014"
+          },
+          "text": "84,987"
+        },
+        {
+          "locator": {
+            "table": 26,
+            "row": 28,
+            "cell": 8,
+            "column": 16,
+            "line": 8,
+            "character": 996507
+          },
+          "span": {
+            "byte_start": 997677,
+            "byte_end": 998114,
+            "sha256": "7621ac1034213a6693460d73b4cc2b9d5cf46e365a7963ca2a3b752d331a6616"
+          },
+          "text": "73,828"
+        }
+      ]
+    },
+    "first_stop": "extraction_gap",
+    "unavailable_retained_replies": [
+      "period-headers",
+      "period-names-1",
+      "period-names-2",
+      "period-names-3",
+      "period-scoped-interval-chains"
+    ],
+    "reason": "FY2024 revenue evidence gap. The available evidence did not establish the statement periods or a revenue observation. Filing interpretation failed at period-headers. Filing interpretation returned invalid naming references at period-names-1. Filing interpretation returned invalid naming references at period-names-2. Filing interpretation returned invalid naming references at period-names-3. Filing interpretation failed at period-scoped-interval-chains. No identical completed retained request at HTO-2024/period-scoped-interval-chains. The original statement did not establish a complete, unambiguous inventory of named annual periods. The filing evidence did not establish a unique fiscal-year name for this lookup.",
+    "lookup_status": "evidence_unavailable"
+  },
+  {
+    "case": "HQY-2025/table-26",
+    "original_sha256": "e06e870d9985796eac5daf2c58bb742fba3f9dd5fea5b755175afd8da543abed",
+    "original_path": "0001428336-25-000009/original.htm",
+    "historical_review_claims": [
+      {
+        "heading_id": "h4",
+        "earnings_row_id": "r29"
+      }
+    ],
+    "claims": [
+      {
+        "heading_id": "table-26/heading-4",
+        "revenue_row_id": "table-26/row-8",
+        "earnings_row_id": "table-26/row-29"
+      }
+    ],
+    "historical_citations": [
+      {
+        "heading": "Consolidated statements of operations and comprehensive income (loss)",
+        "revenue": [
+          "Total revenue",
+          "1,199,774",
+          "999,587",
+          "861,748"
+        ],
+        "earnings": [
+          "Net income (loss) and comprehensive income (loss)",
+          "$",
+          "96,703",
+          "$",
+          "55,712",
+          "$",
+          "(26,143)"
+        ]
+      }
+    ],
+    "statement_validated": true,
+    "reopened_original": {
+      "heading": {
+        "locator": {
+          "line": 8,
+          "character": 712298
+        },
+        "span": {
+          "byte_start": 713389,
+          "byte_end": 713577,
+          "sha256": "4bf957a48887eb776bbbcad4c15d08ced1c5b45ea138486b5f5b5a3dc9b7a94d"
+        },
+        "text": "Consolidated statements of operations and comprehensive income (loss)"
+      },
+      "revenue": {
+        "locator": {
+          "table": 26,
+          "row": 8,
+          "cell": 1,
+          "column": 1,
+          "line": 8,
+          "character": 721630
+        },
+        "span": {
+          "byte_start": 722721,
+          "byte_end": 722981,
+          "sha256": "37458567d6f1eb9d7923b8bb3dea1065ec5f7248712de197b58f7a3722b9b407"
+        },
+        "text": "Total revenue"
+      },
+      "earnings": {
+        "locator": {
+          "table": 26,
+          "row": 29,
+          "cell": 1,
+          "column": 1,
+          "line": 8,
+          "character": 759464
+        },
+        "span": {
+          "byte_start": 760555,
+          "byte_end": 760834,
+          "sha256": "a3789ff54c76270726e34135e5e51482bca1d61e65289938025a090d8d1cfc0b"
+        },
+        "text": "Net income (loss) and comprehensive income (loss)"
+      },
+      "revenue_amounts": [
+        {
+          "locator": {
+            "table": 26,
+            "row": 8,
+            "cell": 2,
+            "column": 4,
+            "line": 8,
+            "character": 721890
+          },
+          "span": {
+            "byte_start": 722981,
+            "byte_end": 723448,
+            "sha256": "2bca2c6d3a56466101954027869575d53d885a23c04e3570ced0c8844a5b4c8f"
+          },
+          "text": "1,199,774"
+        },
+        {
+          "locator": {
+            "table": 26,
+            "row": 8,
+            "cell": 5,
+            "column": 10,
+            "line": 8,
+            "character": 722549
+          },
+          "span": {
+            "byte_start": 723640,
+            "byte_end": 724106,
+            "sha256": "f524d23648d969c4122fefcb30a0609c241decb8b58da9cb81b3b5c0f90be72c"
+          },
+          "text": "999,587"
+        },
+        {
+          "locator": {
+            "table": 26,
+            "row": 8,
+            "cell": 8,
+            "column": 16,
+            "line": 8,
+            "character": 723207
+          },
+          "span": {
+            "byte_start": 724298,
+            "byte_end": 724764,
+            "sha256": "04aa179641d401bc5856bb1388da46e4b5eed24d792031fb2ecd102f2f7f3a7e"
+          },
+          "text": "861,748"
+        }
+      ],
+      "earnings_amounts": [
+        {
+          "locator": {
+            "table": 26,
+            "row": 29,
+            "cell": 3,
+            "column": 5,
+            "line": 8,
+            "character": 759988
+          },
+          "span": {
+            "byte_start": 761079,
+            "byte_end": 761656,
+            "sha256": "e3068f87e13230feeca5b41c27a182cb4904f44d3ea40a8b0d71919464f3b748"
+          },
+          "text": "96,703"
+        },
+        {
+          "locator": {
+            "table": 26,
+            "row": 29,
+            "cell": 7,
+            "column": 11,
+            "line": 8,
+            "character": 761002
+          },
+          "span": {
+            "byte_start": 762093,
+            "byte_end": 762672,
+            "sha256": "615a9f7252a23ec9ed398776f40dd23828ac2616c00e3d78d2b95bbf6207c1a0"
+          },
+          "text": "55,712"
+        },
+        {
+          "locator": {
+            "table": 26,
+            "row": 29,
+            "cell": 11,
+            "column": 17,
+            "line": 8,
+            "character": 762018
+          },
+          "span": {
+            "byte_start": 763109,
+            "byte_end": 763702,
+            "sha256": "08692f75929a1a10daf4b31a3170c3b60294e4f0d88d815d2288d8b952b19e93"
+          },
+          "text": "(26,143)"
+        }
+      ]
+    },
+    "first_stop": "extraction_gap",
+    "unavailable_retained_replies": [
+      "period-headers",
+      "period-names-1",
+      "period-names-2",
+      "period-names-3",
+      "period-scoped-interval-chains"
+    ],
+    "reason": "FY2025 revenue evidence gap. The available evidence did not establish the statement periods or a revenue observation. Filing interpretation failed at period-headers. Filing interpretation returned invalid naming references at period-names-1. Filing interpretation returned invalid naming references at period-names-2. Filing interpretation returned invalid naming references at period-names-3. Filing interpretation failed at period-scoped-interval-chains. No identical completed retained request at HQY-2025/period-scoped-interval-chains. The original statement did not establish a complete, unambiguous inventory of named annual periods. The filing evidence did not establish a unique fiscal-year name for this lookup.",
+    "lookup_status": "evidence_unavailable"
+  },
+  {
+    "case": "VSTS-2025/table-13",
+    "original_sha256": "856bdb769a8187e05295d5271eeb79226adbdfac57189ea545706f242e949ada",
+    "original_path": "0001628280-25-054597/original.htm",
+    "historical_review_claims": [
+      {
+        "heading_id": "h1",
+        "earnings_row_id": "r16"
+      }
+    ],
+    "claims": [
+      {
+        "heading_id": "table-13/heading-1",
+        "revenue_row_id": "table-13/row-4",
+        "earnings_row_id": "table-13/row-16"
+      }
+    ],
+    "historical_citations": [
+      {
+        "heading": "CONSOLIDATED AND COMBINED STATEMENTS OF INCOME (LOSS)",
+        "revenue": [
+          "Revenue",
+          "$",
+          "2,734,839",
+          "$",
+          "2,805,820",
+          "$",
+          "2,825,286"
+        ],
+        "earnings": [
+          "Net (Loss) Income",
+          "$",
+          "(40,223)",
+          "$",
+          "20,970",
+          "$",
+          "213,158"
+        ]
+      }
+    ],
+    "statement_validated": true,
+    "reopened_original": {
+      "heading": {
+        "locator": {
+          "line": 8,
+          "character": 689511
+        },
+        "span": {
+          "byte_start": 690687,
+          "byte_end": 690896,
+          "sha256": "af99201b168014b5dc5d3b346ac5956ada8cb1f55fc650923732da7bf73d5064"
+        },
+        "text": "CONSOLIDATED AND COMBINED STATEMENTS OF INCOME (LOSS)"
+      },
+      "revenue": {
+        "locator": {
+          "table": 13,
+          "row": 4,
+          "cell": 1,
+          "column": 1,
+          "line": 8,
+          "character": 692148
+        },
+        "span": {
+          "byte_start": 693324,
+          "byte_end": 693556,
+          "sha256": "b11e522c8b5955ce794f78acad0edcc0cc373e826f647512e00de52e3e9431ab"
+        },
+        "text": "Revenue"
+      },
+      "earnings": {
+        "locator": {
+          "table": 13,
+          "row": 16,
+          "cell": 1,
+          "column": 1,
+          "line": 8,
+          "character": 715238
+        },
+        "span": {
+          "byte_start": 716414,
+          "byte_end": 716665,
+          "sha256": "859f4618e72b7855fe895a564fe1ca0a95fe5ee05832c12882ecc7a4c9cbbf34"
+        },
+        "text": "Net (Loss) Income"
+      },
+      "revenue_amounts": [
+        {
+          "locator": {
+            "table": 13,
+            "row": 4,
+            "cell": 3,
+            "column": 5,
+            "line": 8,
+            "character": 692629
+          },
+          "span": {
+            "byte_start": 693805,
+            "byte_end": 694255,
+            "sha256": "1893e260b18c15be80d4eae2709b7bdcfda3e1c3165d1d256741b002f6d66d21"
+          },
+          "text": "2,734,839"
+        },
+        {
+          "locator": {
+            "table": 13,
+            "row": 4,
+            "cell": 7,
+            "column": 11,
+            "line": 8,
+            "character": 693517
+          },
+          "span": {
+            "byte_start": 694693,
+            "byte_end": 695143,
+            "sha256": "b8c3daa10dc94e85679e37fe6476497e87edec5e60cd5bddc571e087da017a21"
+          },
+          "text": "2,805,820"
+        },
+        {
+          "locator": {
+            "table": 13,
+            "row": 4,
+            "cell": 11,
+            "column": 17,
+            "line": 8,
+            "character": 694405
+          },
+          "span": {
+            "byte_start": 695581,
+            "byte_end": 696031,
+            "sha256": "678e8ef2267728820c9a332bbcaff8c66fe940b86048380e33d73b50a3bf7872"
+          },
+          "text": "2,825,286"
+        }
+      ],
+      "earnings_amounts": [
+        {
+          "locator": {
+            "table": 13,
+            "row": 16,
+            "cell": 3,
+            "column": 5,
+            "line": 8,
+            "character": 715768
+          },
+          "span": {
+            "byte_start": 716944,
+            "byte_end": 717388,
+            "sha256": "e1321192dd64b68bfed3d4fbb3f245efe9aac43530cc6c0384dfc5547c6c6fca"
+          },
+          "text": "(40,223)"
+        },
+        {
+          "locator": {
+            "table": 13,
+            "row": 16,
+            "cell": 7,
+            "column": 11,
+            "line": 8,
+            "character": 716710
+          },
+          "span": {
+            "byte_start": 717886,
+            "byte_end": 718325,
+            "sha256": "b91825dbc15204a32c4f6f480613304e00d7ed83844fc2f11d92c31e3b5c609c"
+          },
+          "text": "20,970"
+        },
+        {
+          "locator": {
+            "table": 13,
+            "row": 16,
+            "cell": 11,
+            "column": 17,
+            "line": 8,
+            "character": 717647
+          },
+          "span": {
+            "byte_start": 718823,
+            "byte_end": 719263,
+            "sha256": "5768970b767a696e35953c9485619586f5230b6a35c71d224883daed6a76016a"
+          },
+          "text": "213,158"
+        }
+      ]
+    },
+    "first_stop": "extraction_gap",
+    "unavailable_retained_replies": [
+      "period-headers",
+      "period-names-1",
+      "period-names-2",
+      "period-scoped-interval-chains"
+    ],
+    "reason": "FY2025 revenue evidence gap. The available evidence did not establish the statement periods or a revenue observation. Filing interpretation failed at period-headers. Filing interpretation returned invalid naming references at period-names-1. Filing interpretation returned invalid naming references at period-names-2. Filing interpretation failed at period-scoped-interval-chains. No identical completed retained request at VSTS-2025/period-scoped-interval-chains. The original statement did not establish a complete, unambiguous inventory of named annual periods. The filing evidence did not establish a unique fiscal-year name for this lookup.",
+    "lookup_status": "evidence_unavailable"
+  },
+  {
+    "case": "FLXS-2025/table-14",
+    "original_sha256": "79d77f6f773c784bc602588a6d99b78adda4f620f9661607c3b0d0335352bd93",
+    "original_path": "0000950170-25-110965/original.htm",
+    "historical_review_claims": [
+      {
+        "heading_id": "h3",
+        "earnings_row_id": "r21"
+      }
+    ],
+    "claims": [
+      {
+        "heading_id": "table-14/heading-3",
+        "revenue_row_id": "table-14/row-4",
+        "earnings_row_id": "table-14/row-21"
+      }
+    ],
+    "historical_citations": [
+      {
+        "heading": "Consolidated Statements of Income AND COMPREHENSIVE INCOME",
+        "revenue": [
+          "Net sales",
+          "$",
+          "441,073",
+          "$",
+          "412,752",
+          "$",
+          "393,692"
+        ],
+        "earnings": [
+          "Net income and comprehensive income",
+          "$",
+          "20,154",
+          "$",
+          "10,528",
+          "$",
+          "14,778"
+        ]
+      }
+    ],
+    "statement_validated": true,
+    "reopened_original": {
+      "heading": {
+        "locator": {
+          "line": 1776,
+          "character": 408
+        },
+        "span": {
+          "byte_start": 770232,
+          "byte_end": 770769,
+          "sha256": "ea0c5ed2d6452029f89f4cf4de97941a432c4fe38fd0cd4a7d1d832632bca1d4"
+        },
+        "text": "Consolidated Statements of Income AND COMPREHENSIVE INCOME"
+      },
+      "revenue": {
+        "locator": {
+          "table": 14,
+          "row": 4,
+          "cell": 1,
+          "column": 1,
+          "line": 1812,
+          "character": 6
+        },
+        "span": {
+          "byte_start": 777709,
+          "byte_end": 778059,
+          "sha256": "a30f27759c17b4fbcce2081ea92b5fb7822d5a85ed30912b93c565803133f031"
+        },
+        "text": "Net sales"
+      },
+      "earnings": {
+        "locator": {
+          "table": 14,
+          "row": 21,
+          "cell": 1,
+          "column": 1,
+          "line": 2064,
+          "character": 6
+        },
+        "span": {
+          "byte_start": 866026,
+          "byte_end": 866396,
+          "sha256": "858ec8ecd3a63353084927946288768608232cd2051603c761a2563eb3b706f3"
+        },
+        "text": "Net income and comprehensive income"
+      },
+      "revenue_amounts": [
+        {
+          "locator": {
+            "table": 14,
+            "row": 4,
+            "cell": 4,
+            "column": 4,
+            "line": 1815,
+            "character": 6
+          },
+          "span": {
+            "byte_start": 778774,
+            "byte_end": 779403,
+            "sha256": "3a3c22ce365d3a8509afab447f24619d814762a9907d7803173ddd0f794157e3"
+          },
+          "text": "441,073"
+        },
+        {
+          "locator": {
+            "table": 14,
+            "row": 4,
+            "cell": 8,
+            "column": 8,
+            "line": 1819,
+            "character": 6
+          },
+          "span": {
+            "byte_start": 780398,
+            "byte_end": 781027,
+            "sha256": "ca0ef314a8246e456f52ea5b99717a1d9a968e1371a948436cca079f47e49e51"
+          },
+          "text": "412,752"
+        },
+        {
+          "locator": {
+            "table": 14,
+            "row": 4,
+            "cell": 12,
+            "column": 12,
+            "line": 1823,
+            "character": 6
+          },
+          "span": {
+            "byte_start": 782022,
+            "byte_end": 782651,
+            "sha256": "16d42905ade13181b00ea4031bfb8de13b4c1fc5d9ef346465e4eb5791d3d526"
+          },
+          "text": "393,692"
+        }
+      ],
+      "earnings_amounts": [
+        {
+          "locator": {
+            "table": 14,
+            "row": 21,
+            "cell": 4,
+            "column": 4,
+            "line": 2067,
+            "character": 6
+          },
+          "span": {
+            "byte_start": 867147,
+            "byte_end": 867773,
+            "sha256": "071905b8643f5ead60e04945ac46c702f3501e185f0d4e333536207e443f149e"
+          },
+          "text": "20,154"
+        },
+        {
+          "locator": {
+            "table": 14,
+            "row": 21,
+            "cell": 8,
+            "column": 8,
+            "line": 2071,
+            "character": 6
+          },
+          "span": {
+            "byte_start": 868878,
+            "byte_end": 869504,
+            "sha256": "de18aff4c132f1ae8094bb5304c38c0535dffab82ffb12ca4d10ab03de583ae2"
+          },
+          "text": "10,528"
+        },
+        {
+          "locator": {
+            "table": 14,
+            "row": 21,
+            "cell": 12,
+            "column": 12,
+            "line": 2075,
+            "character": 6
+          },
+          "span": {
+            "byte_start": 870609,
+            "byte_end": 871235,
+            "sha256": "0f2a136af9944b33d3a33e95e59c0afe48c72d704c3ed6cf44258c728641156c"
+          },
+          "text": "14,778"
+        }
+      ]
+    },
+    "first_stop": "extraction_gap",
+    "unavailable_retained_replies": [
+      "period-headers",
+      "period-names-1",
+      "period-names-2",
+      "period-scoped-interval-chains"
+    ],
+    "reason": "FY2025 revenue evidence gap. The available evidence did not establish the statement periods or a revenue observation. Filing interpretation failed at period-headers. Filing interpretation returned invalid naming references at period-names-1. Filing interpretation returned invalid naming references at period-names-2. Filing interpretation failed at period-scoped-interval-chains. No identical completed retained request at FLXS-2025/period-scoped-interval-chains. The original statement did not establish a complete, unambiguous inventory of named annual periods. The filing evidence did not establish a unique fiscal-year name for this lookup.",
+    "lookup_status": "evidence_unavailable"
+  },
+  {
+    "case": "XPOF-2024/table-32",
+    "original_sha256": "f9dbfba185f4fb2dbd36963dde4224f4d4b9b1cdc954d88a37338379920b8f2b",
+    "original_path": "0000950170-25-039541/original.htm",
+    "historical_review_claims": [
+      {
+        "heading_id": "h3",
+        "earnings_row_id": "r29"
+      }
+    ],
+    "claims": [
+      {
+        "heading_id": "table-32/heading-3",
+        "revenue_row_id": "table-32/row-11",
+        "earnings_row_id": "table-32/row-29"
+      }
+    ],
+    "historical_citations": [
+      {
+        "heading": "Consolidated Statements of Operations",
+        "revenue": [
+          "Total revenue, net",
+          "320,346",
+          "317,937",
+          "243,199"
+        ],
+        "earnings": [
+          "Net income (loss)",
+          "(98,696",
+          ")",
+          "(6,443",
+          ")",
+          "1,101"
+        ]
+      }
+    ],
+    "statement_validated": true,
+    "reopened_original": {
+      "heading": {
+        "locator": {
+          "line": 6739,
+          "character": 3
+        },
+        "span": {
+          "byte_start": 2617956,
+          "byte_end": 2618461,
+          "sha256": "e2e2722eaa46ff5941f5e8c68bd87995890a87208230339214b77d49d628177b"
+        },
+        "text": "Consolidated Statements of Operations"
+      },
+      "revenue": {
+        "locator": {
+          "table": 32,
+          "row": 11,
+          "cell": 1,
+          "column": 1,
+          "line": 6876,
+          "character": 5
+        },
+        "span": {
+          "byte_start": 2657473,
+          "byte_end": 2657857,
+          "sha256": "b307e9a1da7d91f1a3c0e5ab88bd97c6bb71e6b7195878445977e505751c1b61"
+        },
+        "text": "Total revenue, net"
+      },
+      "earnings": {
+        "locator": {
+          "table": 32,
+          "row": 29,
+          "cell": 1,
+          "column": 1,
+          "line": 7140,
+          "character": 5
+        },
+        "span": {
+          "byte_start": 2747073,
+          "byte_end": 2747408,
+          "sha256": "b240ef699c8ac1224d3be7122aabd798cc496793f6aa41829d4f2b5d5aca4db9"
+        },
+        "text": "Net income (loss)"
+      },
+      "revenue_amounts": [
+        {
+          "locator": {
+            "table": 32,
+            "row": 11,
+            "cell": 4,
+            "column": 4,
+            "line": 6879,
+            "character": 5
+          },
+          "span": {
+            "byte_start": 2658493,
+            "byte_end": 2659105,
+            "sha256": "a12171f6d13d119da0898b2a23a36075ed25ce5578ec81f7154bd3d45bc963a9"
+          },
+          "text": "320,346"
+        },
+        {
+          "locator": {
+            "table": 32,
+            "row": 11,
+            "cell": 8,
+            "column": 8,
+            "line": 6883,
+            "character": 5
+          },
+          "span": {
+            "byte_start": 2660036,
+            "byte_end": 2660648,
+            "sha256": "68b88f435f2df3970a4eae9c639371bfc90e2831eca20bf900baf433d3cef8fa"
+          },
+          "text": "317,937"
+        },
+        {
+          "locator": {
+            "table": 32,
+            "row": 11,
+            "cell": 12,
+            "column": 12,
+            "line": 6887,
+            "character": 5
+          },
+          "span": {
+            "byte_start": 2661579,
+            "byte_end": 2662191,
+            "sha256": "d133c498e8552585d0a6bbd3c259b9e11f6322b0e1bb9dbae4e88b8f04556a4c"
+          },
+          "text": "243,199"
+        }
+      ],
+      "earnings_amounts": [
+        {
+          "locator": {
+            "table": 32,
+            "row": 29,
+            "cell": 4,
+            "column": 4,
+            "line": 7143,
+            "character": 5
+          },
+          "span": {
+            "byte_start": 2748044,
+            "byte_end": 2748721,
+            "sha256": "c7f5edc24624040fa42609798c97bae91418afb7019cba00e06491e5adfe4401"
+          },
+          "text": "(98,696"
+        },
+        {
+          "locator": {
+            "table": 32,
+            "row": 29,
+            "cell": 8,
+            "column": 8,
+            "line": 7147,
+            "character": 5
+          },
+          "span": {
+            "byte_start": 2749661,
+            "byte_end": 2750337,
+            "sha256": "66c64fc4f98df5e17a2fc46253ca078bfc2e221e06c4a41a373b1c3a3ee8dd86"
+          },
+          "text": "(6,443"
+        },
+        {
+          "locator": {
+            "table": 32,
+            "row": 29,
+            "cell": 12,
+            "column": 12,
+            "line": 7151,
+            "character": 5
+          },
+          "span": {
+            "byte_start": 2751277,
+            "byte_end": 2751846,
+            "sha256": "0d3c1323b1b3202436269f151e297ef1143459b919b11308db5ddf53f5893cc9"
+          },
+          "text": "1,101"
+        }
+      ]
+    },
+    "first_stop": "extraction_gap",
+    "unavailable_retained_replies": [
+      "period-headers",
+      "period-names-1",
+      "period-names-2",
+      "period-names-3",
+      "period-names-4",
+      "period-names-5",
+      "period-names-6",
+      "period-names-7",
+      "period-names-8",
+      "period-scoped-interval-chains"
+    ],
+    "reason": "FY2024 revenue evidence gap. The available evidence did not establish the statement periods or a revenue observation. Filing interpretation failed at period-headers. Filing interpretation returned invalid naming references at period-names-1. Filing interpretation returned invalid naming references at period-names-2. Filing interpretation returned invalid naming references at period-names-3. Filing interpretation returned invalid naming references at period-names-4. Filing interpretation returned invalid naming references at period-names-5. Filing interpretation returned invalid naming references at period-names-6. Filing interpretation returned invalid naming references at period-names-7. Filing interpretation returned invalid naming references at period-names-8. Filing interpretation failed at period-scoped-interval-chains. No identical completed retained request at XPOF-2024/period-scoped-interval-chains. The original statement did not establish a complete, unambiguous inventory of named annual periods. The filing evidence did not establish a unique fiscal-year name for this lookup.",
+    "lookup_status": "evidence_unavailable"
+  }
+]

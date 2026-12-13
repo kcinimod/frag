@@ -1,5 +1,15 @@
 # Project status
 
+## Semantic annual statement review (#183)
+
+The filing-scoped annual lookup validates a model's original heading,
+revenue-row, and final earnings citations before starting fiscal-period
+interpretation. The socket-blocked focused replay selected all five reviewed
+primary statements and rejected four disclosure tables. The five selected
+cases reached fiscal-period interpretation and withheld the answer. The
+40-question live comparison is tracked separately in #184.
+[Focused original evidence and replay](../artifacts/phase06/semantic-statement-review/README.md)
+
 ## Fresh 8B verifier comparison (#180 and #181)
 
 The accepted freeze covers 12 issuer families, 36 present-period questions,

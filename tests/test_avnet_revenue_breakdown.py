@@ -180,7 +180,7 @@ def replay_rounded_control(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     result: dict[str, Any] = runner.run(
         archive, reply, model_statements=True, model_money=True, model_notes=True,
         include_selection_evidence=True, interval_header_chains=True, recover_fiscal_year_names=True,
-        planner_alias="frag-qwen25-15b-q4km", validate_primary_statement=True,
+        planner_alias="frag-qwen25-15b-q4km", validate_primary_statement=True, semantic_statement_review=False,
         match_fiscal_calendar_evidence=True, ground_period_absence=True,
         scoped_interval_headers=True, match_tagged_fiscal_year_names=True,
     )[case_id]
