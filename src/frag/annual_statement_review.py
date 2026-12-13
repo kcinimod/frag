@@ -1,6 +1,7 @@
 """Review and reopen original evidence for a nominated consolidated income statement."""
 
 from collections.abc import Callable
+from copy import deepcopy
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
@@ -327,7 +328,7 @@ def review_statement(
             "proposed_row": revenue_row, "proposed_label": match.label.cell.text,
         }, ensure_ascii=False)},
     ]
-    request = {
+    request: dict[str, Any] = {
         "temperature": 0, "seed": 42, "cache_prompt": False, "max_tokens": 150,
         "messages": messages,
         "response_format": {"type": "json_object", "schema": {
@@ -352,16 +353,19 @@ def review_statement(
             raise
     validate_primary(candidate)
 
-    correction_messages = [
+    candidate_row_id = f"{table_id}/row-{candidate.label.row}"
+    correction_request = deepcopy(request)
+    correction_request["messages"] = [
         {"role": "system", "content": REVIEW_SYSTEM + " "
          f"The earlier citation {table_id}/row-{row_number} is a parent-attribution amount. "
-         "For consolidated earnings, use the original annual net income or loss before allocation to "
-         "the parent and noncontrolling interests. Reassess the original table and return all three references."},
+         f"Review {candidate_row_id}, the candidate row before allocation to the parent and noncontrolling "
+         "interests. Cite it with the heading and revenue row if the table supports all three references. "
+         'Otherwise return {"claims":[]}. '},
         messages[-1],
     ]
-    correction = calls.request(
-        f"statement-earnings-correction-{match.table.number}", request | {"messages": correction_messages},
-    )
+    schema = correction_request["response_format"]["schema"]
+    schema["properties"]["claims"]["items"]["properties"]["earnings_row_id"]["enum"] = [candidate_row_id]
+    correction = calls.request(f"statement-earnings-correction-{match.table.number}", correction_request)
     confirmed_row = _validated_review_row(correction, match, headings, rows, context)
     if confirmed_row != candidate.label.row:
         raise RejectedNomination(f"The correction did not cite the consolidated earnings row in {table_id}.")

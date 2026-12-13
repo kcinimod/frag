@@ -105,6 +105,8 @@ def test_parent_attribution_requires_an_explicit_corrected_consolidated_earnings
     calls = result["search"]["calls"]
     assert "statement-earnings-correction-1" in calls
     assert json.loads(calls["statement-review-1"]["reply"])["claims"][0]["earnings_row_id"] == "table-1/row-6"
+    schema = calls["statement-earnings-correction-1"]["request"]["response_format"]["schema"]
+    assert schema["properties"]["claims"]["items"]["properties"]["earnings_row_id"]["enum"] == ["table-1/row-5"]
     assert result["lookup"]["answer"]["status"] == "evidence_unavailable"
     if accepted:
         selected = result["search"]["selected"]["earnings"]["label"]
