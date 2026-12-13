@@ -173,8 +173,16 @@ def _reviewed_earnings(
         if first is None:
             continue
         first_text = first.cell.text
-        if DISCLOSURE_SCOPE.search(first_text):
-            raise RejectedNomination(f"The cited rows in {table_id} are under a disclosure or nonannual subsection.")
+        scope_markers = {marker[0].casefold() for marker in DISCLOSURE_SCOPE.finditer(first_text)}
+        if scope_markers:
+            concepts = {
+                (tag.attrs.get("name") or "").casefold()
+                for cell in other_row for tag in cell.cell.inline_facts
+            }
+            # A line for equity in unconsolidated affiliates can be part of consolidated earnings.
+            if not (index > match.label.row and scope_markers == {"unconsolidated"}
+                    and concepts == {"us-gaap:incomelossfromequitymethodinvestments"}):
+                raise RejectedNomination(f"The cited rows in {table_id} are under a disclosure or nonannual subsection.")
         if index > match.label.row and not first.cell.inline_facts and (
             ANNUAL_DURATION.match(first_text) or SUBANNUAL_CAPTION.search(first_text)
             or PERIOD_CAPTION.fullmatch(first_text) or first_text.casefold().startswith("as of ")

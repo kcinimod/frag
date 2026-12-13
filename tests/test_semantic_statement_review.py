@@ -235,6 +235,17 @@ def test_new_period_header_blocks_inheritance_for_untagged_earnings(monkeypatch:
     assert "separate reporting header" in result["search"]["rejected_nominations"]["table-1"]
 
 
+def test_equity_method_line_does_not_change_statement_scope(monkeypatch: pytest.MonkeyPatch) -> None:
+    original = statement_original(TITLE).replace(
+        b"<tr><td>Net (loss) income",
+        b'<tr><td>Equity in net income of unconsolidated affiliates</td><td><ix:nonfraction '
+        b'name="us-gaap:IncomeLossFromEquityMethodInvestments" contextref="annual">5</ix:nonfraction></td></tr>\n'
+        b"<tr><td>Net (loss) income",
+    )
+    result = lookup(monkeypatch, original, earnings="table-1/row-6")
+    assert result["selection"] == {"table_id": "table-1", "row_id": "table-1/row-2"}
+
+
 def test_nearer_original_heading_prevents_borrowed_statement_heading(monkeypatch: pytest.MonkeyPatch) -> None:
     original = statement_original(TITLE).replace(b"<table>", b"<h2>Other financial data</h2>\n<table>")
     result = lookup(monkeypatch, original)
