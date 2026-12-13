@@ -6,7 +6,7 @@ Does the evidence-citing statement review reduce statement-scope stops while pre
 
 The baseline is the retained Intel 4B and RTX 8B no-deadline correctness capture at `build/intel-4b-residency-probe/filings-8fc5c1db` in the runtime checkout. It contains 40 completed questions across 12 opened filings. The historical workflow source is `358604ab63e42f6d7bcf3b486c9d0a626b7b2721`. The retained score SHA-256 is `25fe0a1f49bc5fb403de4840b32991b55fbbb7ac79c4909324403c4e94e81e37`.
 
-The candidate changes the filing-scoped statement review as defined in #183. Use the reviewed #183 commit based on `a7868268db000710f61d75fd17f25973db0f3444`. Record the full candidate commit SHA in the run receipt before starting the model servers.
+The live protocol was approved on December 13, 2026. The candidate changes the filing-scoped statement review as defined in #183. Use reviewed revision `144a1dce47aca322a0610c29beec7e5ebfb60a6b` based on `a7868268db000710f61d75fd17f25973db0f3444`. The run receipt records the candidate revision before starting the model servers.
 
 The baseline returned 40 evidence gaps. It matched 21 exact revenue cells and three exact issuer fiscal-year links. Its first stops were statement scope (17), extraction (20), and disclosure verification (3). It reopened all 186 emitted citations.
 
@@ -21,7 +21,7 @@ Use Python 3.12.14, zlib 1.3.2, and the pinned llama.cpp Vulkan build `b6500-a7a
 | Statement and period | `Qwen3-4B-Instruct-2507-Q4_K_M.gguf` | Intel Vulkan0 | `3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597` |
 | Disclosure review | `Qwen3-8B-Q4_K_M.gguf` | NVIDIA RTX Vulkan1 | `d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785` |
 
-Use the default upstream template and the verifier's pinned Jinja template with thinking disabled. Keep temperature 0, seed 42, prompt caching disabled, and the pinned downstream stage budgets. Reuse completed valid upstream responses for identical requests within a filing and keep verifier responses uncached. Retain the candidate statement review's prompt, schema, and response budget in each request.
+Use the default upstream template and the verifier's pinned Jinja template with thinking disabled. Keep temperature 0, seed 42, prompt caching disabled, and the pinned downstream stage budgets. Reuse completed valid upstream responses for identical requests within a filing and keep verifier responses uncached. The candidate statement review uses a 150-token response budget. Retain its exact prompt and schema with each request.
 
 ## Scoring and decision
 
