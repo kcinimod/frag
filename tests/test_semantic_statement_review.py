@@ -152,8 +152,11 @@ def test_earnings_must_agree_with_original_label_issuer_period_and_concept(
     assert reason in result["search"]["rejected_nominations"]["table-1"]
 
 
-@pytest.mark.parametrize("title", ["Results by segment", "Results by geographic area"])
-def test_segment_and_geography_scope_block_real_earnings(
+@pytest.mark.parametrize("title", [
+    "Results by segment", "Results by geographic area", "Selected Consolidated Financial Data",
+    "Financial Highlights", "Management’s Discussion and Analysis of Financial Condition and Results of Operations",
+])
+def test_disclosure_scope_blocks_real_earnings(
     monkeypatch: pytest.MonkeyPatch, title: str,
 ) -> None:
     result = lookup(monkeypatch, statement_original(title), title)

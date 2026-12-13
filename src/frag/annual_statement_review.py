@@ -29,6 +29,8 @@ DISCLOSURE_SCOPE = re.compile(
     r"\b(?:reportable segments?|by (?:business |reportable )?segments?|"
     r"segment (?:results|summary|information|revenue)|"
     r"by geograph\w*|geographic(?:al)? (?:areas?|breakdown|information)|"
+    r"(?:selected|summary of) (?:consolidated )?financial (?:data|information|results)|financial highlights|"
+    r"management(?:['’]s)? discussion and analysis|"
     r"disaggregation|disaggregated|supplemental|reconciliation|quarterly|unaudited|unconsolidated)\b"
     r"|^notes?\s+(?:\d|to\s)",
     re.I,
