@@ -1,14 +1,20 @@
 # Project status
 
-## Semantic annual statement review (#183)
+## Semantic annual statement review (#183 and #184)
 
 The filing-scoped annual lookup validates a model's original heading,
 revenue-row, and final earnings citations before starting fiscal-period
 interpretation. The socket-blocked focused replay selected all five reviewed
 primary statements and rejected four disclosure tables. The five selected
-cases reached fiscal-period interpretation and withheld the answer. The
-40-question live comparison is tracked separately in #184.
+cases reached fiscal-period interpretation and withheld the answer.
 [Focused original evidence and replay](../artifacts/phase06/semantic-statement-review/README.md)
+
+The final opened-cohort comparison passed all #182 gates. All 40 questions
+cleared the statement stage. Exact revenue cells increased from 21 to 36
+and exact issuer fiscal-year links from three to eight, with every baseline
+match preserved. The final candidate returned one grounded abstention,
+39 evidence gaps, and zero unsupported releases.
+[Opened comparison and per-case evidence](../artifacts/phase06/semantic-statement-review/MEASUREMENT.md)
 
 ## Fresh 8B verifier comparison (#180 and #181)
 

@@ -39,10 +39,10 @@ $python = '../issues-180-181-integration/.venv/Scripts/python.exe'
 $env:PYTHONPATH = 'src'
 $testTemp = Join-Path build ('suite-final-' + [guid]::NewGuid())
 & $python -B -m mypy
-& $python -B -m pytest -q -p no:cacheprovider --basetemp $testTemp
+& $python -B -m pytest -q -p no:cacheprovider --tb=short --basetemp $testTemp
 ```
 
-At the corrected revision, typechecking passed for 111 source files. The full suite finished with 996 passed, six skipped, and eight failures. The same eight tests also failed in the unchanged `a786826` worktree. They cover older disclosure replay fixtures and a parametrized Phase 6 end-to-end replay fixture.
+At the final revision, typechecking passed for 111 source files. The full suite finished with 1,006 passed, six skipped, and eight failures. The same eight tests also failed in the unchanged `a786826` worktree. They cover older disclosure replay fixtures and a parametrized Phase 6 end-to-end replay fixture.
 
 Both original #181 arms also replayed from the retained archive at their pinned revisions. All 80 case records matched byte for byte with sockets blocked. [Historical replay commands](../8b-verifier-holdout/MEASUREMENT.md#replay-with-sockets-blocked)
 
@@ -96,15 +96,6 @@ request requires a live call.
 if ($LASTEXITCODE -ne 0) { throw 'Targeted follow-up capture failed.' }
 ```
 
-After the usual socket-blocked replay, audit the journal against the verified
-second capture. The audit reads the follow-up's reuse policy from its receipt
-and checks the saved requests, reply outcomes, and replay bytes.
-
-```powershell
-& $python -B scripts/semantic_statement_provenance.py $runner $verifiedMixedCapture $candidate --replay $replay
-if ($LASTEXITCODE -ne 0) { throw 'Targeted follow-up transport audit failed.' }
-```
-
 After capture, run the scorer against both arms. Replay the candidate with sockets blocked, then score the replay using the same historical baseline. Setting `$candidate` to the retained capture directory allows these PowerShell commands to run separately from live capture.
 
 ```powershell
@@ -130,4 +121,13 @@ For the repeat, audit the first capture and the corrected capture against the sa
 ```powershell
 & $python -B scripts/semantic_statement_provenance.py $runner $firstCapture $candidate --replay $replay
 if ($LASTEXITCODE -ne 0) { throw 'Corrected capture provenance failed verification.' }
+```
+
+For the targeted follow-up, use the verified second capture as the prior run.
+The audit reads the follow-up's reuse policy from its receipt and checks the
+saved requests, reply outcomes, and replay bytes.
+
+```powershell
+& $python -B scripts/semantic_statement_provenance.py $runner $verifiedMixedCapture $candidate --replay $replay
+if ($LASTEXITCODE -ne 0) { throw 'Targeted follow-up transport audit failed.' }
 ```

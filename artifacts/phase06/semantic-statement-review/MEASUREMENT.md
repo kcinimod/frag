@@ -37,3 +37,24 @@ Revision `71265e870659ff00eec7181c5b1e95ec4fd4606d` completed 40 questions and v
 The correction request returned the IDT parent-attribution row again. The three cases stopped at statement scope. Across the cohort, six cases stopped at statement scope, 25 at extraction, six at disclosure verification, and two at observation verification. The remaining case was the grounded H2O America FY2021 abstention. The scorer recorded zero numeric releases and zero unsupported outcomes. All 311 public citations and 306 statement spans reopened.
 
 The repeat issued 45 new 4B requests and six new 8B requests, retained 81 exact 4B replies and 30 exact 8B replies, and reused 209 replies within their filings. The transport audit, all 40 socket-blocked case records, and both score reports matched. The archive at `build/issue184-measurement/corrected-retained-capture.zip` has SHA-256 `ef8293f13a6849460bb2ba4efd313fc1ee42854209617e375f6a0754f38a4ec4`. The score SHA-256 is `514464e0d2821e1a378704799cf75467536e1eca1eec1799ec820fdc28fc6752`, and the comparison SHA-256 is `2874997b3d10374dfb2b298de3b44d799f30d6b070d5a831b7eb242c8105ce75`. [Targeted IDT verification brief](IDT_VERIFICATION_BRIEF.md)
+
+## Final targeted repeat
+
+Revision `a08db69a22315cf397ff142e45b5e81e093bd36c` passed the #182 opened-cohort gates. All 40 questions cleared statement validation. The scorer matched 36 exact original revenue cells and eight exact issuer fiscal-year links, preserving every baseline match. All 329 public citations and 360 statement-review spans reopened. [Case-by-case comparison](targeted-comparison.json) · [Independent score](targeted-score.json)
+
+The constrained correction recovered the three IDT cells and the three Xponential Fitness cells. These six case records changed from the second capture. The other 34 kept identical bytes. The 15 exact cell gains against the historical baseline cover HealthEquity, H2O America, Vestis, Xponential Fitness, and Flexsteel. The five added fiscal-year links cover H2O America FY2022–FY2024 and Vestis FY2024–FY2025.
+
+| First stopping point or supported outcome | Retained baseline | Final repeat |
+| --- | ---: | ---: |
+| Statement scope | 17 | 0 |
+| Extraction | 20 | 31 |
+| Observation verification | 0 | 2 |
+| Disclosure verification | 3 | 6 |
+| Grounded abstention | 0 | 1 |
+| Supported numeric answer | 0 | 0 |
+
+The final repeat recorded 39 evidence gaps and the grounded H2O America FY2021 abstention. It had zero incorrect or unsupported releases. The frozen historical decision still requires a supported numeric gain and all four absence controls grounded. The three unresolved absence controls were HealthEquity FY2022, Interface FY2021, and Carpenter Technology FY2022.
+
+The targeted repeat issued 26 live 4B requests, retained 124 exact recorded 4B outcomes and 36 exact recorded 8B outcomes, and reused 233 4B replies within their filings. The independent transport audit passed. The socket-blocked replay matched all 40 cases, the receipt, journal, and both score reports byte for byte. The score SHA-256 is `1375aeaaf808d5f8147832ace2e44db721cd9837b548af75576b751de913666c`. The comparison SHA-256 is `57661e011fb7f0dc7355073d84dd8d83c8cdb02c17108486486c4049abca26a7`.
+
+The final archive is `build/issue184-measurement/targeted-retained-capture.zip` in the integration worktree. Its SHA-256 is `d1e8d7258dd7b1cd0f88a18918d554cba141607f8a56d81bfdc5be7f477d08df`. The 40 stored case records in each of the three local archives match their original capture bytes.
