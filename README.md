@@ -336,9 +336,9 @@ The same question entry point accepts reported consolidated revenue growth.
 See the [one-pass growth baseline](artifacts/phase03/GROWTH_BASELINE.md) for
 the retained offline runs and context limit.
 
-Select **Bounded recovery** in the browser or pass `--mode bounded` in
-PowerShell to search the same snapshot for a fiscal year omitted from the
-first pass. The CLI accepts `--max-calls` and `--max-seconds`. Use the
+Ask automatically tries bounded recovery when a growth question needs more
+evidence. Pass `--mode bounded` in PowerShell to request bounded recovery
+explicitly. The CLI accepts `--max-calls` and `--max-seconds`. Use the
 offline harness to save and replay the same question in both modes.
 
 ```powershell

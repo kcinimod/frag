@@ -909,11 +909,22 @@ def _answer_bounded_growth(
     return answer, ids, context
 
 
+def _recovery_clock(trace: QuestionTrace | None) -> Callable[[], int]:
+    started = perf_counter_ns()
+    initial_overhead = trace.overhead_ns if trace is not None else 0
+
+    def elapsed() -> int:
+        overhead = trace.overhead_ns - initial_overhead if trace is not None else 0
+        return perf_counter_ns() - started - overhead
+
+    return elapsed
+
+
 def ask_collection(
     index: CollectionIndex | SourceStore, question: str, *, record: dict[str, Any] | None = None,
     context_limit: int = GROWTH_CONTEXT_LIMIT,
     initial_fact_limit: int | None = None, initial_context_limit: int | None = None,
-    mode: Literal["one-pass", "bounded"] = "one-pass",
+    mode: Literal["one-pass", "bounded", "auto"] = "one-pass",
     budget: RecoveryBudget | None = None, trace: QuestionTrace | None = None,
     intent_model: Planner | None = None, acquire: AcquireFiling | None = None,
     clarification_context: Sequence[ClarificationTurn] = (),
@@ -958,7 +969,7 @@ def _ask_collection(
     if initial_context_limit is not None and (type(initial_context_limit) is not int
                                               or not 1 <= initial_context_limit <= context_limit):
         raise SourceError("The initial context limit must be between one and the collection context limit.")
-    if mode not in ("one-pass", "bounded"):
+    if mode not in ("one-pass", "bounded", "auto"):
         raise SourceError("Choose one-pass or bounded collection retrieval.")
     selected_source = None
     interpretation_outcome = None
@@ -988,12 +999,7 @@ def _ask_collection(
         assert isinstance(collection, CollectionIndex)
         index = collection
     if elapsed is None:
-        started = perf_counter_ns()
-        initial_overhead = trace.overhead_ns if trace is not None else 0
-
-        def elapsed() -> int:
-            overhead = trace.overhead_ns - initial_overhead if trace is not None else 0
-            return perf_counter_ns() - started - overhead
+        elapsed = _recovery_clock(trace)
 
     resolve_stage = ""
     if intent is None:
@@ -1081,6 +1087,14 @@ def _ask_collection(
             pinned_citations = _PinnedCitations(index.store, legacy_dated_comparison=index.legacy_dated_comparison)
             citations = None if search_version in (LEGACY_GROWTH_VERSION, LEGACY_BOUNDED_VERSION) else pinned_citations
             retain_partial_context = search_version in (None, GROWTH_SEARCH_VERSION, BOUNDED_SEARCH_VERSION)
+            if mode != "bounded":
+                answer, selected, context = _answer_growth(index, request, initial, context_limit,
+                                                           initial_context_limit=initial_context_limit, citations=citations,
+                                                           retain_partial_context=retain_partial_context,
+                                                           trace=trace, parent_id=check_stage)
+                if mode == "auto" and answer["status"] == "evidence_unavailable":
+                    mode = "bounded"
+                    elapsed = _recovery_clock(trace)
             if mode == "bounded":
                 actions = _GrowthActions(index, request, eligible, budget, elapsed, pinned_citations, trace=trace)
                 answer, selected, context = _answer_bounded_growth(
@@ -1088,11 +1102,6 @@ def _ask_collection(
                     initial_context_limit=initial_context_limit, citations=citations,
                     retain_partial_context=retain_partial_context, parent_id=check_stage,
                 )
-            else:
-                answer, selected, context = _answer_growth(index, request, initial, context_limit,
-                                                           initial_context_limit=initial_context_limit, citations=citations,
-                                                           retain_partial_context=retain_partial_context,
-                                                           trace=trace, parent_id=check_stage)
             result.update(answer)
         elif not eligible:
             result.update(status="evidence_unavailable", message=(

@@ -144,7 +144,7 @@ def create_app(
             raise SourceError(str(exc)) from exc
         if clarification_context and intent_model is None:
             raise SourceError("A local question model is required to continue a clarification.")
-        if trace_mode and mode not in ("one-pass", "bounded"):
+        if trace_mode and mode not in ("one-pass", "bounded", "auto"):
             raise SourceError("Choose one-pass or bounded collection retrieval.")
 
         user_agent = os.environ.get("SEC_USER_AGENT")

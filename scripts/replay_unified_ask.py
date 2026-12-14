@@ -27,9 +27,10 @@ FILING = f"{sec.ARCHIVES_URL}/1045810/{ACCESSION.replace('-', '')}/nvda-20250126
 def interpret(payload: dict[str, Any]) -> str:
     question = " ".join(item["content"] for item in payload["messages"] if item["role"] == "user")
     issuer = next((name for name in ("NVIDIA", "NVDA") if name in question), None)
+    years = list(dict.fromkeys(int(year) for year in re.findall(r"FY(\d{4})", question)))
     return json.dumps({
-        "operation": "lookup" if issuer else "clarify",
-        "issuer": issuer, "years": [2025 if "FY2025" in question else 2023] if issuer else [],
+        "operation": "clarify" if not issuer else "growth" if len(years) == 2 else "lookup",
+        "issuer": issuer, "years": (years or [2023]) if issuer else [],
         "equal_length": False, "clarification": None if issuer else "issuer",
     })
 
@@ -82,6 +83,7 @@ def main() -> None:
                     desktop = browser.new_page(viewport={"width": 1440, "height": 900})
                     desktop.goto(origin)
                     expect(desktop.get_by_role("button", name="Ask", exact=True)).to_have_count(1)
+                    expect(desktop.get_by_role("combobox", name="Retrieval mode")).to_have_count(0)
                     left = desktop.locator("#ask-trace-panel").bounding_box()
                     right = desktop.locator("#ask-chat-panel").bounding_box()
                     assert left and right and left["x"] + left["width"] <= right["x"]
@@ -175,6 +177,10 @@ def main() -> None:
                     expect(mobile.get_by_role("textbox", name="Question")).to_have_value("NVIDIA FY2024 revenue")
                     expect(answer).to_be_visible()
                     assert mobile.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                    submit(mobile, "How did NVIDIA revenue grow from FY2021 to FY2023?")
+                    expect(mobile.locator(".ask-turn").last.get_by_text("lacks verified FY2021 revenue", exact=False)).to_be_visible()
+                    mobile.get_by_role("button", name="Trace", exact=True).tap()
+                    expect(mobile.get_by_role("button", name=re.compile("Recover context Finished"))).to_be_visible()
                     assert len(transport) == 3
                     legacy_source = app.test_client().get('/api/sources').get_json()["sources"][0]["source_id"]
                     legacy = browser.new_page()

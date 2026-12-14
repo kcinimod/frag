@@ -26,7 +26,7 @@ const stageStatuses = {
 const runStatuses = { running: 'Running', completed: 'Completed', failed: 'Failed', interrupted: 'Interrupted' };
 const titleFor = (stage: TraceStage) => stageTitles[stage.kind] ?? fieldLabel(stage.kind);
 const modeLabel = (mode: TraceQuestion['mode']) => ({ filing: 'Selected filing',
-  'one-pass': 'One pass', bounded: 'Bounded recovery' })[mode];
+  'one-pass': 'One pass', bounded: 'Bounded recovery', auto: 'Collection' })[mode];
 
 function timeLabel(value: number) {
   if (value > 0 && value < .001) return '<0.001 ms';
@@ -169,15 +169,15 @@ function TraceFlow({ run, visible, sourceLinks }: { run: TraceRun; visible: bool
   const reposition = useRef<(() => void) | undefined>(undefined);
   const current = run.stages.find(stage => stage.id === run.currentStageId);
   const outcome = object(run.outcome);
+  const answered = outcome?.status === 'answered' || outcome?.status === 'calculated' ||
+    outcome?.status === 'undefined_zero_baseline';
   const reversed = [...run.stages].reverse();
   const lastExecuted = reversed.find(stage => stage.status !== 'skipped' && stage.kind !== 'return_outcome');
-  const stopped = run.status === 'completed'
+  const stopped = run.status === 'completed' && !answered
     ? run.stages.find(stage => stage.status === 'skipped' && stage.kind !== 'return_outcome')
     : undefined;
   const stopStage = stopped && (run.stages.find(stage => stage.id === stopped.parent_id) ??
     reversed.find(stage => stage.status === 'finished' && stage.kind !== 'return_outcome'));
-  const answered = outcome?.status === 'answered' || outcome?.status === 'calculated' ||
-    outcome?.status === 'undefined_zero_baseline';
   const finalStage = reversed.find(stage => stage.status === 'failed') ?? stopStage ??
     reversed.find(stage => stage.kind === (answered ? 'return_outcome' : 'check_evidence') && stage.status === 'finished') ?? lastExecuted;
   const selected = run.stages.find(stage => stage.id === (hovered ?? inspected)) ??
@@ -342,7 +342,7 @@ function TraceFlow({ run, visible, sourceLinks }: { run: TraceRun; visible: bool
         <span className="trace-status" role="status">{runStatuses[run.status]}
           {isRunning && current && ` · ${titleFor(current)}`}</span>
       </div>
-      <p className="muted trace-run-meta">{run.scope === 'collection' && 'Collection · '}{modeLabel(run.mode)}
+      <p className="muted trace-run-meta">{run.scope === 'collection' && run.mode !== 'auto' && 'Collection · '}{modeLabel(run.mode)}
         {run.totalMs !== undefined && ` · ${timeLabel(run.totalMs)} total server time`}
         {typeof outcome?.status === 'string' && ` · ${fieldLabel(outcome.status)}`}</p>
       {sourceLinks}
@@ -414,7 +414,6 @@ export function TraceExplorer({ visible, trace, runId, navigate, openLiveTrace, 
 }) {
   const [view, setView] = useState<'chat' | 'trace'>('chat');
   const [question, setQuestion] = useState('');
-  const [mode, setMode] = useState<'one-pass' | 'bounded'>('one-pass');
   const conversation = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLInputElement>(null);
   const latest = trace.runs[0];
@@ -483,7 +482,7 @@ export function TraceExplorer({ visible, trace, runId, navigate, openLiveTrace, 
       <form className="ask-composer" onSubmit={event => {
         event.preventDefault();
         if (!question.trim() || trace.pending) return;
-        const request: TraceQuestion = { question: question.trim(), scope: 'collection', mode,
+        const request: TraceQuestion = { question: question.trim(), scope: 'collection', mode: 'auto',
           clarification_context: clarification.length ? clarification : undefined };
         navigate('/traces');
         void trace.stream(request, id => { setQuestion(''); openLiveTrace(id); });
@@ -492,11 +491,6 @@ export function TraceExplorer({ visible, trace, runId, navigate, openLiveTrace, 
         <input id="ask-question" ref={composer} value={question}
           placeholder={clarification.length ? 'Reply to the clarification' : 'NVIDIA FY2023 revenue'} required
           autoComplete="off" disabled={!!trace.pending} onChange={event => setQuestion(event.target.value)} />
-        <label className="visually-hidden" htmlFor="ask-mode">Retrieval mode</label>
-        <select id="ask-mode" value={mode} disabled={!!trace.pending}
-          onChange={event => setMode(event.target.value as typeof mode)}>
-          <option value="one-pass">One pass</option><option value="bounded">Bounded recovery</option>
-        </select>
         <button className="primary" type="submit" disabled={!!trace.pending || !question.trim()}>Ask</button>
       </form>
     </section>

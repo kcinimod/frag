@@ -1,5 +1,11 @@
 # Project status
 
+## Automatic growth recovery in Ask (#196)
+
+Ask tries bounded recovery when a growth question's first evidence check
+leaves a gap. The trace shows each recovery attempt. Single-year revenue
+continues through the direct lookup flow.
+
 ## Sources in Ask (#195)
 
 Ask includes an on-demand Sources panel for preserved filings, metadata,

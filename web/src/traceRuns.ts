@@ -5,7 +5,7 @@ type ClarificationTurn = { question: string; reason: 'issuer' | 'year' | 'operat
 export type TraceQuestion = {
   question: string;
 } & ({ scope: 'filing'; source_id: string; mode: 'filing' } |
-  { scope: 'collection'; mode: 'one-pass' | 'bounded'; clarification_context?: ClarificationTurn[] });
+  { scope: 'collection'; mode: 'auto' | 'one-pass' | 'bounded'; clarification_context?: ClarificationTurn[] });
 
 export type TraceStage = {
   id: string;

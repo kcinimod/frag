@@ -13,11 +13,13 @@ from frag.store import SourceMetadata, SourceStore
 from frag.web import create_app
 
 
-def _ask_bounded(store: SourceStore, assets: Path, question: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+def _ask_bounded(
+    store: SourceStore, assets: Path, question: str, *, mode: str = "bounded",
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     ticks = count(step=2)
     client = create_app(store, assets, intent_model=None, trace_clock=lambda: next(ticks) / 1000).test_client()
     headers = {"X-Frag-Ask": "1"}
-    data = {"question": question, "mode": "bounded"}
+    data = {"question": question, "mode": mode}
     ordinary = client.post("/api/collection/lookup", json=data, headers=headers)
     traced = client.post("/api/collection/lookup", json=data | {"trace": "completed"}, headers=headers)
     assert traced.status_code == ordinary.status_code == 200
@@ -36,6 +38,29 @@ def _recovery_stages(events: list[dict[str, Any]]) -> tuple[dict[str, Any], list
     recovery = next(stage for stage in stages.values() if stage["kind"] == "recover_context")
     assert stages[recovery["parent_id"]]["kind"] == "check_evidence"
     return recovery, [stage for stage in stages.values() if stage.get("parent_id") == recovery["id"]]
+
+
+@pytest.mark.parametrize(("question", "status", "recovers"), [
+    (GROWTH_QUESTION, "calculated", False),
+    ("How did Microsoft revenue change from FY2021 to FY2023?", "evidence_unavailable", True),
+    ("What was Microsoft's revenue in FY2023?", "answered", False),
+])
+def test_automatic_recovery_runs_only_when_growth_needs_more_evidence(
+    tmp_path: Path, question: str, status: str, recovers: bool,
+) -> None:
+    store = SourceStore(tmp_path / "store")
+    store.ingest_bytes(gzip.decompress(ANCHOR.read_bytes()), provenance="local_original")
+    client = create_app(store, tmp_path, intent_model=None).test_client()
+    response = client.post("/api/collection/lookup", headers={"X-Frag-Ask": "1"},
+                           json={"question": question, "mode": "auto", "trace": "completed"})
+    assert response.status_code == 200
+    answer = response.get_json()
+    assert answer["status"] == status
+    events = answer["explorer_trace"]["events"]
+    stage_kinds = [event["stage"]["kind"] for event in events if event["type"] == "stage-start"]
+    assert ("recover_context" in stage_kinds) is recovers
+    if recovers:
+        assert "recovery_search" in stage_kinds
 
 
 def test_bounded_collection_trace_preserves_evidence_when_search_makes_no_progress(tmp_path: Path) -> None:
@@ -86,7 +111,8 @@ def test_trace_projection_does_not_consume_the_recovery_time_budget(
     assert [stage["kind"] for stage in children] == ["recovery_search"]
 
 
-def test_bounded_collection_trace_links_recovered_fiscal_year_to_calculation(tmp_path: Path) -> None:
+@pytest.mark.parametrize("mode", ["bounded", "auto"])
+def test_bounded_collection_trace_links_recovered_fiscal_year_to_calculation(tmp_path: Path, mode: str) -> None:
     store = SourceStore(tmp_path / "store")
     filing = store.ingest_bytes(gzip.decompress(ANCHOR.read_bytes()), provenance="local_original")
     original = (ROOT / "tests/fixtures/synthetic_growth_zero.html").read_bytes()
@@ -109,7 +135,7 @@ def test_bounded_collection_trace_links_recovered_fiscal_year_to_calculation(tmp
             store.ingest_bytes(original + f"\n<!-- Synthetic copy {copy} -->\n".encode(), provenance="local_original",
                                metadata=SourceMetadata(company="Microsoft Corporation"))
 
-    answer, events = _ask_bounded(store, tmp_path, GROWTH_QUESTION)
+    answer, events = _ask_bounded(store, tmp_path, GROWTH_QUESTION, mode=mode)
     assert answer["percent"] == {"unit": "percent", "value": "6.88"}
     assert {citation["source_id"] for citation in answer["citations"]} == {filing["source_id"]}
     operand_ids = {operand["role"]: operand["fact_id"] for operand in answer["operands"]}
