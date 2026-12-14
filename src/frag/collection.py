@@ -13,9 +13,13 @@ from frag import store as source_store
 from frag.citations import citation_lines, citation_text, has_citable_amount, revenue_cell_citation
 from frag.dated_revenue import ORIGINAL_EVIDENCE_PARSERS, legacy_comparison
 from frag.dated_revenue import PARSER_VERSION as DATED_PARSER_VERSION
+from frag.filing_acquisition import FilingAcquisitionError, validate_acquired_filing
 from frag.growth import calculate_growth, disclosure_citations, note_citation_id
-from frag.lookup import METRIC, resolve_request
+from frag.lookup import METRIC, Planner, filing_lookup_gap, resolve_request
+from frag.revenue_intent import QuestionIntent, filing_issuer_aliases, interpret_question, replay_question
+from frag.sec import issuer_name_key
 from frag.store import SourceError, SourceNotFound, SourceStore, StoreMissing
+from frag.trace import MAX_ITEMS, QuestionTrace
 
 INDEX_VERSION = "collection-index-v2"
 LEGACY_LOOKUP_VERSION = "annual-revenue-search-v1"
@@ -35,6 +39,8 @@ DEFAULT_MAX_SECONDS = 1.0
 LOOKUP_CLARIFICATION = "Ask for annual reported consolidated revenue for one fiscal year."
 MICROSOFT = "microsoft corporation"
 MICROSOFT_ALIASES = {"microsoft", "microsoft corp", "msft", "0000789019", "789019"}
+TRACE_CANDIDATE_LIMIT = 12
+AcquireFiling = Callable[[SourceStore, str, int], dict[str, Any]]
 
 
 def _fingerprint(value: object) -> str:
@@ -183,6 +189,41 @@ def _resolve(index: CollectionIndex, question: str) -> tuple[dict[str, Any] | No
     return {**request, "company": index.companies[company_key], "company_key": company_key}, ""
 
 
+def _intent_company(index: CollectionIndex, issuer: str) -> str | None:
+    key = issuer_name_key(issuer)
+    matches = {company for company, name in index.companies.items() if key == issuer_name_key(name)}
+    if MICROSOFT in index.companies and _company_key(issuer) == MICROSOFT:
+        matches.add(MICROSOFT)
+    if not matches:
+        for identity in index.manifest["sources"]:
+            if identity["provenance"] == "synthetic":
+                continue
+            source, original = index.store.inspect_with_original(identity["source_id"])
+            if key in filing_issuer_aliases(original):
+                names = {fact["company"] for fact in source["facts"] if fact["company"]}
+                if source["company"]:
+                    names.add(source["company"])
+                matches.update(_company_key(name) for name in names)
+    return next(iter(matches)) if len(matches) == 1 else None
+
+
+def _interpreted_request(
+    index: CollectionIndex, intent: QuestionIntent, selected_source: dict[str, Any] | None,
+) -> tuple[dict[str, Any] | None, dict[str, str] | None]:
+    if intent.outcome is not None:
+        return None, intent.outcome
+    assert intent.request is not None and intent.issuer is not None
+    if selected_source is not None:
+        company = selected_source.get("company") or next(
+            (fact["company"] for fact in selected_source["facts"] if fact["company"]), intent.issuer,
+        )
+        return {**intent.request, "company": company, "company_key": _company_key(company)}, None
+    key = _intent_company(index, intent.issuer)
+    if key is None:
+        return None, {"status": "clarify", "message": "Name one company that can be identified in the preserved filings."}
+    return {**intent.request, "company": index.companies[key], "company_key": key}, None
+
+
 def _ineligible(entry: IndexedFact) -> list[str]:
     fact = entry.fact
     exclusions = []
@@ -250,6 +291,73 @@ def _observation_signature(entry: IndexedFact) -> str:
     return _fingerprint({key: entry.fact[key] for key in (
         "reporting_period", "normalized_amount", "currency", "basis",
     )})
+
+
+def _trace_evidence(entry: IndexedFact) -> dict[str, Any]:
+    fact = entry.fact
+    citation = _citation(entry)
+    return {
+        **{key: fact[key] for key in (
+            "fact_id", "source_id", "company", "scope", "status", "reporting_period",
+            "raw_amount", "normalized_amount", "currency", "scale", "basis", "parent_table_id",
+        )},
+        "verification": "preserved",
+        "source": {key: entry.source[key] for key in ("source_id", "source_hash", "accession", "provenance")},
+        "citation": {key: citation[key] for key in ("id", "title", "href", "locator")},
+    }
+
+
+def _trace_retrieval(
+    trace: QuestionTrace, stage: str, ranked: list[tuple[dict[str, Any], IndexedFact]],
+    selected: list[IndexedFact],
+) -> None:
+    selected_ids = [entry.fact["fact_id"] for entry in selected]
+    candidates = [candidate for candidate, _ in ranked[:TRACE_CANDIDATE_LIMIT]]
+    omitted = len(ranked) - len(candidates)
+    trace.finish(stage, {
+        "selected_evidence_ids": selected_ids,
+        "total_candidates": len(ranked),
+        "omitted_candidates": omitted,
+        "truncated": bool(omitted),
+        "selected_evidence": [_trace_evidence(entry) for entry in selected],
+        "ranked_candidates": candidates,
+    }, evidence_refs=selected_ids)
+
+
+def _trace_checks(
+    trace: QuestionTrace, stage: str, result: dict[str, Any], eligible: list[IndexedFact],
+    selected: list[str], context: list[dict[str, Any]] | None, lookup_notes: list[str],
+) -> None:
+    selected_set = set(selected)
+    evidence = [entry for entry in eligible if entry.fact["fact_id"] in selected_set]
+    selected_context = [
+        {key: item[key] for key in ("kind", "id", "source_id")}
+        for item in (context or []) if item["kind"] != "fact"
+    ]
+    comparisons = [
+        {key: item["value"].get(key) for key in ("status", "basis", "detail", "fact_ids", "unresolved_requirements")}
+        | {"source_id": item["source_id"], "verification": "preserved"}
+        for item in (context or []) if item["kind"] == "comparison"
+    ]
+    citations = [
+        {key: item[key] for key in ("id", "title", "source_id", "href")} for item in result.get("citations", [])
+    ]
+    trace.finish(stage, {
+        "status": result["status"],
+        "message": result.get("message"),
+        "stop_reason": result.get("stop_reason"),
+        "used_evidence_ids": selected,
+        "comparison_basis": result.get("comparison_basis"),
+        "comparison_checks": result.get("comparisons", []),
+        "scope_caveats": result.get("scope_caveats", []),
+        "issues": result.get("issues", []),
+        "unresolved_requirements": result.get("unresolved_requirements", []),
+        "selected_evidence": [_trace_evidence(entry) for entry in evidence],
+        "preserved_comparisons": comparisons,
+        "selected_context": selected_context,
+        "note_ids": lookup_notes + [item["id"] for item in selected_context if item["kind"] == "note"],
+        "citations": citations,
+    }, evidence_refs=[*selected, *(item["id"] for item in selected_context), *(item["id"] for item in citations)])
 
 
 @dataclass(frozen=True)
@@ -343,6 +451,7 @@ class _GrowthActions:
     def __init__(
         self, index: CollectionIndex, request: dict[str, Any], eligible: list[IndexedFact],
         budget: RecoveryBudget, elapsed: Callable[[], int], citations: _PinnedCitations,
+        *, trace: QuestionTrace | None = None,
     ) -> None:
         self.index = index
         self.request = request
@@ -354,6 +463,8 @@ class _GrowthActions:
         self.limit: str | None = None
         self.context_stalled = False
         self.citations = citations
+        self.trace = trace
+        self.trace_parent_id: str | None = None
 
     def _within_time(self) -> bool:
         elapsed = self.elapsed()
@@ -368,16 +479,45 @@ class _GrowthActions:
             return False
         return self._within_time()
 
+    def _start_span(
+        self, operation: str,
+        action: SearchAction | SearchPairAction | GetParentAction | GetSourceAction | CalculateAction,
+        reason: str,
+    ) -> str | None:
+        if self.trace is None:
+            return None
+        with self.trace.instrumentation():
+            arguments = asdict(action)
+            return self.trace.start(
+                "recovery_" + operation,
+                {"operation": operation, "arguments": arguments, "reason": reason},
+                parent_id=self.trace_parent_id, evidence_refs=_recovery_refs(arguments),
+            )
+
     def _finish(
         self, operation: str,
         action: SearchAction | SearchPairAction | GetParentAction | GetSourceAction | CalculateAction,
-        result: dict[str, Any],
+        result: dict[str, Any], span: str | None,
     ) -> bool:
         accepted = self._within_time()
+        arguments = asdict(action)
         self.actions.append({
-            "operation": operation, "arguments": asdict(action),
+            "operation": operation, "arguments": arguments,
             "result": result, "accepted": accepted,
         })
+        if self.trace is not None and span is not None:
+            with self.trace.instrumentation():
+                details = result.copy()
+                for key in ("fact_ids", "context_ids"):
+                    ids = details.get(key, ())
+                    if len(ids) > MAX_ITEMS:
+                        details[key] = ids[:MAX_ITEMS]
+                        details[f"{key}_omitted"] = len(ids) - MAX_ITEMS
+                        details["truncated"] = True
+                output = {"accepted": accepted, "result": details}
+                if not accepted:
+                    output["budget_limit"] = self.limit
+                self.trace.finish(span, output, evidence_refs=_recovery_refs(arguments) + _recovery_refs(details))
         return accepted
 
     def search(self, action: SearchAction, selected: list[IndexedFact]) -> list[IndexedFact]:
@@ -389,11 +529,12 @@ class _GrowthActions:
             raise SourceError("The bounded search does not match the missing fiscal year in the pinned request.")
         if not self._start():
             return []
+        span = self._start_span("search", action, "Find verified revenue for the missing fiscal year.")
         matches = [
             entry for entry in self.eligible.values()
             if entry.fact["reporting_period"]["fiscal_year"] == action.fiscal_year
         ]
-        accepted = self._finish("search", action, {"fact_ids": [entry.fact["fact_id"] for entry in matches]})
+        accepted = self._finish("search", action, {"fact_ids": [entry.fact["fact_id"] for entry in matches]}, span)
         return matches if accepted else []
 
     def search_pair(self, action: SearchPairAction) -> list[IndexedFact]:
@@ -404,6 +545,7 @@ class _GrowthActions:
             raise SourceError("The pair search does not match the pinned request.")
         if not self._start():
             return []
+        span = self._start_span("search", action, "Find a compatible pair from one filing.")
         matches = []
         for source_id, entries in _facts_by_source(self.eligible.values()).items():
             verification = self.index.comparisons[source_id]
@@ -411,7 +553,7 @@ class _GrowthActions:
                     and {entry.fact["reporting_period"]["fiscal_year"] for entry in entries} == set(years)
                     and {entry.fact["fact_id"] for entry in entries} == set(verification["fact_ids"])):
                 matches.extend(entries)
-        accepted = self._finish("search", action, {"fact_ids": [entry.fact["fact_id"] for entry in matches]})
+        accepted = self._finish("search", action, {"fact_ids": [entry.fact["fact_id"] for entry in matches]}, span)
         return matches if accepted else []
 
     def get_parent(self, action: GetParentAction) -> bool:
@@ -423,8 +565,9 @@ class _GrowthActions:
             raise SourceError("The parent action does not match a table reference in the pinned request.")
         if not self._start():
             return False
+        span = self._start_span("get_parent", action, "Retrieve the omitted statement table excerpt.")
         found = self.citations.valid_ids(parent["source_id"], {action.parent_id: _parent_citation(entry.fact)})
-        accepted = self._finish("get_parent", action, {"context_ids": found})
+        accepted = self._finish("get_parent", action, {"context_ids": found}, span)
         self.context_stalled = accepted and not found
         return accepted and bool(found)
 
@@ -440,8 +583,9 @@ class _GrowthActions:
             raise SourceError("The source action requires known disclosure references from the pinned source.")
         if not self._start():
             return []
+        span = self._start_span("get_source", action, "Retrieve omitted applicable notes and comparison disclosures.")
         found = self.citations.valid_ids(action.source_id, {key: citations[key] for key in action.citation_ids})
-        accepted = self._finish("get_source", action, {"context_ids": found})
+        accepted = self._finish("get_source", action, {"context_ids": found}, span)
         self.context_stalled = accepted and not found
         return found if accepted else []
 
@@ -459,11 +603,19 @@ class _GrowthActions:
             raise SourceError("The bounded calculation does not match eligible evidence for the pinned request.")
         if not self._start():
             return None
+        span = self._start_span("calculate", action, "Check the verified pair and calculate reported revenue growth.")
         evidence = operands[0].source | {"facts": facts, "comparison": selected_comparison}
         growth = calculate_growth(evidence, action.prior_year, action.current_year,
                                   equal_length=self.request.get("equal_length", False))
         result = {key: growth[key] for key in ("status", "percent", "absolute_change", "trace", "issues")}
-        return growth if self._finish("calculate", action, result) else None
+        return growth if self._finish("calculate", action, result, span) else None
+
+
+def _recovery_refs(payload: dict[str, Any]) -> list[str]:
+    refs: list[str] = [payload[key] for key in ("fact_id", "parent_id") if key in payload]
+    for key in ("fact_ids", "citation_ids", "context_ids"):
+        refs.extend(payload.get(key, ()))
+    return refs
 
 
 def _calculation_ids(facts: list[dict[str, Any]]) -> tuple[str, ...]:
@@ -510,7 +662,8 @@ def _recover_context(
 def _answer_growth(
     index: CollectionIndex, request: dict[str, Any], selected: list[IndexedFact], context_limit: int,
     actions: _GrowthActions | None = None, *, initial_context_limit: int | None = None,
-    citations: _PinnedCitations | None, retain_partial_context: bool,
+    citations: _PinnedCitations | None, retain_partial_context: bool, trace: QuestionTrace | None = None,
+    parent_id: str | None = None,
 ) -> tuple[dict[str, Any], list[str], list[dict[str, Any]]]:
     prior, current = request["prior_year"], request["current_year"]
     fact_ids = [entry.fact["fact_id"] for entry in selected]
@@ -536,6 +689,7 @@ def _answer_growth(
         for entry in actions.eligible.values()
     )
     calculations: list[tuple[str, dict[str, Any]]] = []
+    attempted_calculation = False
     deferred = False
     if not partial or retain_partial_context:
         def has_both_years(entries: list[IndexedFact]) -> bool:
@@ -631,7 +785,24 @@ def _answer_growth(
                 break
             if actions is None:
                 evidence = entry.source | {"facts": facts, "comparison": selected_comparison}
+                if trace is not None:
+                    operand_ids = _calculation_ids(facts)
+                    calculation_stage = trace.start("validate_execute", {
+                        "request": request, "source_id": source_id,
+                        "operand_ids": operand_ids, "comparison_basis": selected_comparison.get("basis"),
+                    }, evidence_refs=operand_ids, parent_id=parent_id)
+                attempted_calculation = True
                 growth = calculate_growth(evidence, prior, current, equal_length=request.get("equal_length", False))
+                if trace is not None:
+                    trace.finish(calculation_stage, {
+                        "status": growth["status"], "issues": growth.get("issues", []),
+                        "percent": growth["percent"], "absolute_change": growth["absolute_change"],
+                        "calculation": growth["trace"],
+                        "operands": [
+                            {key: operand[key] for key in ("fact_id", "role", "currency", "scale")}
+                            for operand in growth["operands"]
+                        ],
+                    })
             else:
                 action = CalculateAction(index.manifest["snapshot_id"], source_id, prior, current,
                                          _calculation_ids(facts))
@@ -656,6 +827,9 @@ def _answer_growth(
             })
             calculations.append((signature, growth))
 
+    if trace is not None and actions is None and not attempted_calculation:
+        trace.skip("validate_execute", "The selected evidence did not establish a usable fiscal-year pair.",
+                   parent_id=parent_id)
     if not deferred and len({signature for signature, _ in calculations}) == 1:
         return calculations[0][1] | {"stop_reason": "sufficient_evidence"}, fact_ids, context
     if calculations and not deferred:
@@ -675,8 +849,19 @@ def _answer_growth(
 def _answer_bounded_growth(
     index: CollectionIndex, request: dict[str, Any], initial: list[IndexedFact], context_limit: int,
     actions: _GrowthActions, *, initial_context_limit: int | None, citations: _PinnedCitations | None,
-    retain_partial_context: bool,
+    retain_partial_context: bool, parent_id: str | None = None,
 ) -> tuple[dict[str, Any], list[str], list[dict[str, Any]]]:
+    trace = actions.trace
+    if trace is not None:
+        with trace.instrumentation():
+            actions.trace_parent_id = trace.start(
+                "recover_context", {
+                    "snapshot_id": index.manifest["snapshot_id"], "budget": asdict(actions.budget),
+                    "prior_year": request["prior_year"], "current_year": request["current_year"],
+                    "initial_evidence_ids": [entry.fact["fact_id"] for entry in initial],
+                },
+                parent_id=parent_id, evidence_refs=[entry.fact["fact_id"] for entry in initial],
+            )
     answer, ids, context = _answer_growth(index, request, initial, context_limit, actions,
                                          initial_context_limit=initial_context_limit, citations=citations,
                                          retain_partial_context=retain_partial_context)
@@ -709,27 +894,52 @@ def _answer_bounded_growth(
         answer.update(stop_reason="budget_exhausted", budget_limit=actions.limit)
     elif answer["stop_reason"] != "sufficient_evidence":
         answer["stop_reason"] = "no_progress"
+    if trace is not None and actions.trace_parent_id is not None:
+        if not any(action["operation"] == "calculate" for action in actions.actions):
+            reason = (f"Recovery reached the {actions.limit} limit." if actions.limit
+                      else "Recovery did not establish a compatible pair with the required filing context.")
+            trace.skip("recovery_calculate", reason, parent_id=actions.trace_parent_id)
+        trace.finish(
+            actions.trace_parent_id,
+            {"stop_reason": answer["stop_reason"], "budget_limit": actions.limit, "calls_used": len(actions.actions)},
+            evidence_refs=[item["id"] for item in context],
+        )
     return answer, ids, context
 
 
 def ask_collection(
-    index: CollectionIndex, question: str, *, record: dict[str, Any] | None = None,
+    index: CollectionIndex | SourceStore, question: str, *, record: dict[str, Any] | None = None,
     context_limit: int = GROWTH_CONTEXT_LIMIT,
     initial_fact_limit: int | None = None, initial_context_limit: int | None = None,
     mode: Literal["one-pass", "bounded"] = "one-pass",
-    budget: RecoveryBudget | None = None,
+    budget: RecoveryBudget | None = None, trace: QuestionTrace | None = None,
+    intent_model: Planner | None = None, acquire: AcquireFiling | None = None,
 ) -> dict[str, Any]:
-    started = perf_counter_ns()
-    return _ask_collection(index, question, record, context_limit, initial_fact_limit, mode,
-                           budget or RecoveryBudget(), lambda: perf_counter_ns() - started,
-                           initial_context_limit=initial_context_limit)
+    resolution_stage = (
+        trace.start("resolve_request", {"question": question, "scope": "collection"})
+        if trace is not None and intent_model is not None else ""
+    )
+    intent = interpret_question(question, intent_model, filing_scope=False) if intent_model is not None else None
+    if trace is not None and intent is not None:
+        payload = intent.receipt.get("request") or {}
+        trace.finish(resolution_stage, {
+            "model": payload.get("model"), "issuer": intent.issuer,
+            "request": intent.request, **(intent.outcome or {}),
+        }, failed=intent.outcome is not None and intent.outcome["status"] not in ("clarify", "question_too_long"))
+    return _ask_collection(
+        index, question, record, context_limit, initial_fact_limit, mode,
+        budget or RecoveryBudget(), None,
+        initial_context_limit=initial_context_limit, intent=intent, acquire=acquire, trace=trace,
+    )
 
 
 def _ask_collection(
-    index: CollectionIndex, question: str, record: dict[str, Any] | None,
+    collection: CollectionIndex | SourceStore, question: str, record: dict[str, Any] | None,
     context_limit: int, initial_fact_limit: int | None, mode: str,
-    budget: RecoveryBudget, elapsed: Callable[[], int], *,
+    budget: RecoveryBudget, elapsed: Callable[[], int] | None, *,
     initial_context_limit: int | None = None, search_version: str | None = None,
+    trace: QuestionTrace | None = None,
+    intent: QuestionIntent | None = None, acquire: AcquireFiling | None = None,
 ) -> dict[str, Any]:
     if type(context_limit) is not int or context_limit < 1:
         raise SourceError("The collection context limit must be a positive integer.")
@@ -741,13 +951,63 @@ def _ask_collection(
         raise SourceError("The initial context limit must be between one and the collection context limit.")
     if mode not in ("one-pass", "bounded"):
         raise SourceError("Choose one-pass or bounded collection retrieval.")
-    request, clarification = _resolve(index, question)
+    selected_source = None
+    interpretation_outcome = None
+    acquisition: dict[str, Any] | None = None
+    store = collection if isinstance(collection, SourceStore) else collection.store
+    if acquire is not None and intent is not None and intent.request and intent.request["operation"] == "lookup":
+        assert intent.issuer is not None
+        try:
+            selected_source = acquire(store, intent.issuer, intent.request["fiscal_year"])
+        except FilingAcquisitionError as exc:
+            interpretation_outcome = {"status": exc.status, "message": str(exc)}
+            acquisition = {"outcome": interpretation_outcome}
+        else:
+            acquisition = {"source_id": selected_source["source_id"]}
+    should_build_index = isinstance(collection, SourceStore) or (selected_source is not None and search_version is None)
+    if should_build_index:
+        scope_stage = trace.start("load_scope", {"scope": "collection"}) if trace is not None else ""
+        index = CollectionIndex.build(store)
+        if trace is not None:
+            with trace.instrumentation():
+                trace.finish(scope_stage, {
+                    "snapshot_id": index.manifest["snapshot_id"], "index_version": index.manifest["index_version"],
+                    "source_count": len(index.manifest["sources"]), "fact_count": len(index.facts),
+                    "parent_count": len(index.manifest["parents"]), "company_count": len(index.companies),
+                })
+    else:
+        assert isinstance(collection, CollectionIndex)
+        index = collection
+    if elapsed is None:
+        started = perf_counter_ns()
+        initial_overhead = trace.overhead_ns if trace is not None else 0
+
+        def elapsed() -> int:
+            overhead = trace.overhead_ns - initial_overhead if trace is not None else 0
+            return perf_counter_ns() - started - overhead
+
+    resolve_stage = ""
+    if intent is None:
+        if trace is not None:
+            with trace.instrumentation():
+                resolve_stage = trace.start("resolve_request", {"question": question, "scope": "collection"})
+        request, clarification = _resolve(index, question)
+    else:
+        clarification = ""
+        if interpretation_outcome is None:
+            request, interpretation_outcome = _interpreted_request(index, intent, selected_source)
+        else:
+            request = None
     if index.manifest["index_version"] == "collection-index-v1":
         if request and request["operation"] == "growth":
             request = None
             clarification = LOOKUP_CLARIFICATION
         elif clarification.startswith(LOOKUP_CLARIFICATION):
             clarification = LOOKUP_CLARIFICATION
+    if trace is not None:
+        with trace.instrumentation():
+            trace.finish(resolve_stage, {"request": request, "message": clarification} if request is None
+                         else {"request": request})
     result: dict[str, Any] = {"snapshot_id": index.manifest["snapshot_id"], "request": request}
     ranked = []
     selected: list[str] = []
@@ -756,15 +1016,25 @@ def _ask_collection(
     actions = None
     initial: list[IndexedFact] = []
     if request is None:
-        result.update(status="clarify", message=clarification)
+        result.update(interpretation_outcome or {"status": "clarify", "message": clarification})
+        if trace is not None:
+            reason = result["message"]
+            trace.skip("retrieve_evidence", reason)
+            trace.skip("check_evidence", reason)
+            trace.skip("validate_execute", reason)
     else:
+        if trace is not None:
+            with trace.instrumentation():
+                retrieval_stage = trace.start("retrieve_evidence", {"request": request, "context_limit": context_limit})
         growth = request["operation"] == "growth"
         years = (request["prior_year"], request["current_year"]) if growth else (request["fiscal_year"],)
         words = _words(question)
         for entry in index.facts:
             fact = entry.fact
             reasons = _ineligible(entry)
-            if entry.company != request["company_key"]:
+            if selected_source is not None and entry.source["source_id"] != selected_source["source_id"]:
+                reasons.append("different_filing")
+            elif selected_source is None and entry.company != request["company_key"]:
                 reasons.append("different_company")
             period = fact["reporting_period"]
             if period["kind"] != "annual" or period["fiscal_year"] not in years:
@@ -786,29 +1056,48 @@ def _ask_collection(
             item[1].fact["comparative"], item[0]["fact_id"],
         ))
         eligible = [entry for candidate, entry in ranked if not candidate["exclusions"]]
+        bases = set() if growth else {_observation_signature(entry) for entry in eligible}
+        if growth:
+            initial = eligible[:min(initial_fact_limit or context_limit, initial_context_limit or context_limit)]
+        if trace is not None:
+            with trace.instrumentation():
+                initial_selection = initial if growth else eligible if len(bases) > 1 else eligible[:1]
+                _trace_retrieval(trace, retrieval_stage, ranked, initial_selection)
+                check_stage = trace.start("check_evidence", {
+                    "request": request, "checks_requested": "Pinned filing excerpts and comparison requirements",
+                }, evidence_refs=[entry.fact["fact_id"] for entry in initial_selection])
+        else:
+            check_stage = None
         if growth:
             pinned_citations = _PinnedCitations(index.store, legacy_dated_comparison=index.legacy_dated_comparison)
             citations = None if search_version in (LEGACY_GROWTH_VERSION, LEGACY_BOUNDED_VERSION) else pinned_citations
             retain_partial_context = search_version in (None, GROWTH_SEARCH_VERSION, BOUNDED_SEARCH_VERSION)
-            initial = eligible[:min(initial_fact_limit or context_limit, initial_context_limit or context_limit)]
             if mode == "bounded":
-                actions = _GrowthActions(index, request, eligible, budget, elapsed, pinned_citations)
+                actions = _GrowthActions(index, request, eligible, budget, elapsed, pinned_citations, trace=trace)
                 answer, selected, context = _answer_bounded_growth(
                     index, request, initial, context_limit, actions,
                     initial_context_limit=initial_context_limit, citations=citations,
-                    retain_partial_context=retain_partial_context,
+                    retain_partial_context=retain_partial_context, parent_id=check_stage,
                 )
             else:
                 answer, selected, context = _answer_growth(index, request, initial, context_limit,
                                                            initial_context_limit=initial_context_limit, citations=citations,
-                                                           retain_partial_context=retain_partial_context)
+                                                           retain_partial_context=retain_partial_context,
+                                                           trace=trace, parent_id=check_stage)
             result.update(answer)
         elif not eligible:
             result.update(status="evidence_unavailable", message=(
                 f'No verified annual consolidated revenue for {request["company"]} FY{request["fiscal_year"]}.'
             ))
+            if selected_source is not None and (gap := filing_lookup_gap(selected_source, request["fiscal_year"])):
+                source_path = quote(selected_source["source_id"], safe="")
+                year = request["fiscal_year"]
+                result.update(gap)
+                result["citations"] = [
+                    citation | {"href": f'/api/sources/{source_path}/lookup/citations/{year}/{quote(citation["id"], safe="")}'}
+                    for citation in gap["citations"]
+                ]
         else:
-            bases = {_observation_signature(entry) for entry in eligible}
             if len(bases) > 1:
                 selected = [entry.fact["fact_id"] for entry in eligible]
                 result.update(status="conflicting_evidence", message=(
@@ -825,6 +1114,8 @@ def _ask_collection(
                     result["citations"].extend(_citation(entry, notes[key]) for key in lookup_notes)
                     if missing_notes := notes.keys() - set(lookup_notes):
                         result["unresolved_requirements"] = sorted(missing_notes)
+        if trace is not None and check_stage is not None:
+            _trace_checks(trace, check_stage, result, eligible, selected, context, lookup_notes)
     if record is not None:
         record.update(
             record_version=RECORD_VERSION,
@@ -849,6 +1140,10 @@ def _ask_collection(
                           actions=actions.actions if actions else [], elapsed_ns=actions.elapsed_ns if actions else [])
         if initial_context_limit is not None:
             record["initial_context_limit"] = initial_context_limit
+        if intent is not None:
+            record["question_interpretation"] = intent.receipt
+        if acquisition is not None:
+            record["filing_acquisition"] = acquisition
     return result
 
 
@@ -881,6 +1176,31 @@ def replay_collection(store: SourceStore, record: object) -> dict[str, Any]:
                                           legacy_original_comparison=True)
     if _fingerprint(index.manifest) != _fingerprint(manifest):
         raise SourceError("The saved collection snapshot does not match the reproduced index or versions.")
+    intent = None
+    acquire = None
+    if "question_interpretation" in record:
+        try:
+            intent = replay_question(record["question"], record["question_interpretation"], filing_scope=False)
+        except ValueError as exc:
+            raise SourceError(str(exc)) from exc
+        if "filing_acquisition" in record:
+            saved_acquisition = record["filing_acquisition"]
+
+            def acquire(store: SourceStore, issuer: str, fiscal_year: int) -> dict[str, Any]:
+                if isinstance(saved_acquisition, dict):
+                    source_id = saved_acquisition.get("source_id")
+                    if isinstance(source_id, str) and source_id in source_ids:
+                        if source := validate_acquired_filing(store, source_id, issuer, fiscal_year):
+                            return source
+                        raise SourceError("The saved filing does not match the replayed issuer and fiscal year.")
+                    outcome = saved_acquisition.get("outcome")
+                    if isinstance(outcome, dict) and isinstance(outcome.get("message"), str):
+                        if outcome.get("status") == "clarify":
+                            raise FilingAcquisitionError("clarify", outcome["message"])
+                        if outcome.get("status") == "evidence_unavailable":
+                            raise FilingAcquisitionError("evidence_unavailable", outcome["message"])
+                raise SourceError("The saved collection record has invalid filing acquisition evidence.")
+
     reproduced: dict[str, Any] = {}
     initial_fact_limit = record.get("initial_fact_limit")
     initial_context_limit = record.get("initial_context_limit")
@@ -904,11 +1224,12 @@ def replay_collection(store: SourceStore, record: object) -> dict[str, Any]:
 
         budget = RecoveryBudget(budget_data["max_calls"], budget_data["max_seconds"])
         result = _ask_collection(index, record["question"], reproduced, limit, initial_fact_limit, "bounded", budget,
-                                 elapsed, initial_context_limit=initial_context_limit, search_version=version)
+                                 elapsed, initial_context_limit=initial_context_limit, search_version=version,
+                                 intent=intent, acquire=acquire)
     else:
         result = _ask_collection(index, record["question"], reproduced, limit, initial_fact_limit, "one-pass",
                                  RecoveryBudget(), lambda: 0, initial_context_limit=initial_context_limit,
-                                 search_version=version)
+                                 search_version=version, intent=intent, acquire=acquire)
     if _fingerprint(reproduced) != _fingerprint(record):
         raise SourceError("The saved collection validation record does not match the replayed run.")
     return result

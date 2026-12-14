@@ -21,7 +21,7 @@ def main() -> None:
     freeze = read_json(ROOT / "freeze.json")
     manifest = read_json(ROOT / "artifacts/phase05/inputs.json")
     filings = {filing["source_id"]: filing for filing in manifest["sources"]}
-    client = create_app(SourceStore(args.store), ROOT / "web/dist").test_client()
+    client = create_app(SourceStore(args.store), ROOT / "web/dist", intent_model=None).test_client()
     rows: list[dict[str, Any]] = []
     for case in manifest["cases"]:
         if not case["case_id"].endswith("-lookup"):

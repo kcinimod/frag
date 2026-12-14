@@ -1,0 +1,133 @@
+"""Open the unified Ask workspace in desktop and mobile Chromium."""
+
+import gzip
+import json
+import os
+import re
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Event, Thread
+from typing import Any
+from unittest.mock import patch
+
+from playwright.sync_api import Page, expect, sync_playwright
+from werkzeug.serving import make_server
+
+from frag import sec
+from frag.store import SourceStore
+from frag.web import create_app
+
+ROOT = Path(__file__).resolve().parents[1]
+ACCESSION = "0001045810-25-000023"
+SUBMISSIONS = f"{sec.SUBMISSIONS_URL}/CIK0001045810.json"
+FILING = f"{sec.ARCHIVES_URL}/1045810/{ACCESSION.replace('-', '')}/nvda-20250126.htm"
+
+
+def interpret(payload: dict[str, Any]) -> str:
+    question = payload["messages"][-1]["content"]
+    issuer = next((name for name in ("NVIDIA", "NVDA") if name in question), None)
+    return json.dumps({
+        "operation": "lookup" if issuer else "clarify",
+        "issuer": issuer, "years": [2025 if "FY2025" in question else 2023] if issuer else [],
+        "equal_length": False, "clarification": None if issuer else "issuer",
+    })
+
+
+def submit(page: Page, question: str) -> None:
+    page.get_by_role("textbox", name="Question", exact=True).fill(question)
+    page.get_by_role("button", name="Ask", exact=True).click()
+
+
+def main() -> None:
+    original = gzip.decompress((ROOT / "artifacts/phase06/originals/nvda-20250126.htm.gz").read_bytes())
+    release = Event()
+    transport: list[str] = []
+    routes = {
+        sec.TICKER_INDEX_URL: json.dumps({"0": {"ticker": "NVDA", "title": "NVIDIA CORP", "cik_str": 1045810}}).encode(),
+        SUBMISSIONS: json.dumps({"name": "NVIDIA CORP", "filings": {"recent": {
+            "form": ["10-K"], "filingDate": ["2025-02-26"], "reportDate": ["2025-01-26"],
+            "accessionNumber": [ACCESSION], "primaryDocument": ["nvda-20250126.htm"],
+        }}}).encode(),
+        FILING: original,
+    }
+
+    def fetch(url: str, _agent: str, _content_types: frozenset[str]) -> bytes:
+        transport.append(url)
+        if url == FILING and not release.wait(20):
+            raise TimeoutError("Browser did not release the controlled filing response.")
+        return routes[url]
+
+    with TemporaryDirectory(dir=ROOT / "build") as directory, \
+            patch.object(sec, "_fetch_response", fetch), \
+            patch.dict(os.environ, {"SEC_USER_AGENT": "FRAG browser fixture test@example.invalid"}):
+        app = create_app(SourceStore(Path(directory) / "store"), ROOT / "web/dist", intent_model=interpret)
+        with make_server("127.0.0.1", 0, app, threaded=True) as server:
+            origin = f"http://127.0.0.1:{server.server_port}"
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with sync_playwright() as playwright:
+                    browser = playwright.chromium.launch(channel=os.environ.get("FRAG_BROWSER", "chrome"),
+                                                           args=["--disable-background-networking"])
+                    desktop = browser.new_page(viewport={"width": 1440, "height": 900})
+                    desktop.goto(origin)
+                    expect(desktop.get_by_role("button", name="Ask", exact=True)).to_have_count(1)
+                    left = desktop.locator("#ask-trace-panel").bounding_box()
+                    right = desktop.locator("#ask-chat-panel").bounding_box()
+                    assert left and right and left["x"] + left["width"] <= right["x"]
+                    assert left["x"] < 40 and 1440 - right["x"] - right["width"] < 40
+                    submit(desktop, "NVIDIA FY2025 revenue")
+                    expect(desktop.get_by_role("button", name=re.compile("Find or acquire filing Running"))).to_be_visible()
+                    release.set()
+                    first = desktop.get_by_role("link", name=re.compile("130,497.*Open original evidence"))
+                    expect(first).to_be_visible()
+                    cold_trace = desktop.url
+                    assert transport == [sec.TICKER_INDEX_URL, SUBMISSIONS, FILING]
+                    submit(desktop, "What was revenue in FY2023?")
+                    expect(desktop.get_by_text("Name one company or ticker", exact=False)).to_be_visible()
+                    assert len(transport) == 3
+                    desktop.get_by_role("link", name="View trace for NVIDIA FY2025 revenue").click()
+                    assert desktop.url == cold_trace
+                    desktop.get_by_role("link", name="Source inspector").click()
+                    expect(desktop.get_by_role("heading", name="Source inspector")).to_be_visible()
+                    expect(desktop.get_by_role("button", name="Ask", exact=True)).to_have_count(0)
+
+                    mobile = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+                    mobile.goto(origin)
+                    expect(mobile.get_by_role("button", name="Chat", exact=True)).to_have_attribute("aria-pressed", "true")
+                    expect(mobile.locator("#ask-trace-panel")).to_be_hidden()
+                    submit(mobile, "NVDA FY2023 revenue")
+                    answer = mobile.get_by_role("link", name=re.compile("26,974.*Open original evidence"))
+                    expect(answer).to_be_visible()
+                    mobile.get_by_role("textbox", name="Question").fill("NVIDIA FY2024 revenue")
+                    answer.tap()
+                    evidence = mobile.get_by_role("region", name="Evidence for this answer")
+                    expect(evidence).to_be_visible()
+                    with mobile.expect_popup() as opened:
+                        evidence.get_by_role("link", name=re.compile("FY2023.*revenue cell", re.I)).tap()
+                    excerpt = opened.value
+                    expect(excerpt.locator("body")).to_contain_text("26,974")
+                    excerpt.close()
+                    evidence.get_by_role("button", name="Close evidence").tap()
+                    mobile.get_by_role("button", name="Trace", exact=True).tap()
+                    stage = mobile.get_by_role("button", name=re.compile("Find or acquire filing Finished"))
+                    stage.tap()
+                    panel = mobile.get_by_role("region", name="Stage details")
+                    expect(panel).to_contain_text("reused")
+                    panel.get_by_role("button", name="Close stage details").tap()
+                    mobile.get_by_role("button", name="Chat", exact=True).tap()
+                    expect(mobile.get_by_role("textbox", name="Question")).to_have_value("NVIDIA FY2024 revenue")
+                    expect(answer).to_be_visible()
+                    assert mobile.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                    assert len(transport) == 3
+                    print("Desktop and mobile Ask passed. One cold acquisition, offline reuse, and original evidence reopened.")
+                    browser.close()
+            finally:
+                release.set()
+                server.shutdown()
+                thread.join(timeout=5)
+
+
+if __name__ == "__main__":
+    (ROOT / "build").mkdir(exist_ok=True)
+    main()

@@ -1,5 +1,27 @@
 # Project status
 
+## Unified Ask workspace (#188 through #190)
+
+The browser exposes one issuer-driven Ask composer. The desktop workspace
+places the live React Flow trace alongside the conversation. Mobile opens to
+Chat and offers a Trace tab. A verified answer opens its own original evidence.
+The collection stream records the interpretation and filing acquisition or
+reuse from the same execution that supplies the answer. Session issuer memory
+is tracked as #191. [Approved workspace spec](UNIFIED_ASK_SPEC.md)
+
+## Model-led questions and on-demand annual filings (#186 and #187)
+
+The browser and CLI interpret revenue questions with the local model and
+validate the issuer and fiscal-year references before lookup. Collection
+lookup reuses a matching original or acquires the applicable SEC 10-K. A
+live cold collection request selected NVIDIA accession
+`0001045810-23-000017` and returned FY2023 revenue of USD 26,974,000,000.
+All five citations reopened. The ticker-based repeat used the same original
+with EDGAR access blocked. The default model still misclassified some
+held-back questions, including a quarterly request, and matched four of 12
+expected interpretations. Qwen3-4B matched all 12 on a separate local
+endpoint configured for question interpretation. [Recorded replies and replay](../artifacts/phase06/question-interpretation/README.md)
+
 ## Semantic annual statement review (#183 and #184)
 
 The filing-scoped annual lookup validates a model's original heading,
@@ -81,6 +103,16 @@ all 17 verified numeric answers and four grounded abstentions. All
 1,675 answer citations reopened and error counts stayed at zero. The
 graph opened context in 15 gap cases, and all 19 evidence gaps remained.
 The pilot missed the required gain gate. [Evaluation record and replay](../artifacts/phase06/annual-lookup-evaluation/bounded-disclosure-review/README.md)
+## Trace Explorer (#171–#174, #176, #178)
+
+This release introduced Trace Explorer for live filing and collection questions.
+The React Flow canvas shows live progress and measured stage durations, wrapping
+onto alternating rows as needed. Select a stage to open its details panel and
+inspect the planner request, ranked collection evidence, or bounded recovery
+attempts as applicable. Each
+Source inspector question links to the trace from its original request. The
+browser retains up to ten traces per tab and keeps received stages available
+after an interruption. [Local browser replay](../README.md#frag)
 
 ## Annual revenue breakdown rounding (#164)
 

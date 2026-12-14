@@ -5,7 +5,8 @@ import re
 from collections.abc import Callable
 from decimal import Decimal
 from time import perf_counter
-from typing import Any, Literal, NotRequired, TypedDict
+from typing import Any, Literal, NotRequired, TypedDict, cast
+from urllib.parse import quote
 
 from frag import dated_revenue
 from frag.citations import (
@@ -15,8 +16,11 @@ from frag.filing_claims import unique_json_keys
 from frag.growth import METRIC as METRIC
 from frag.growth import annual_revenue_facts, assess_growth, calculate_growth, disclosure_citations, observation_gap
 from frag.local_model import MODEL_ALIAS, MODEL_SETTINGS, InvalidModelResponse, ModelUnavailable
+from frag.revenue_intent import QuestionIntent, filing_issuer_aliases, interpret_question, replay_question
 from frag.revenue import PARSER_VERSION as LEGACY_STATEMENT_PARSER
+from frag.sec import issuer_name_key
 from frag.store import SourceError
+from frag.trace import QuestionTrace, result_details
 
 Planner = Callable[[dict[str, Any]], str]
 RECORD_VERSION = 1
@@ -449,6 +453,10 @@ def _lookup_gap(source: dict[str, Any], eligible: list[dict[str, Any]], year: in
     return gap
 
 
+def filing_lookup_gap(source: dict[str, Any], year: int) -> dict[str, Any] | None:
+    return _lookup_gap(source, _eligible_facts(source), year)
+
+
 def _question_gap(
     source: dict[str, Any], facts: list[dict[str, Any]], request: ResolvedRequest,
     *, legacy: bool = False,
@@ -464,22 +472,130 @@ def _question_gap(
     return None
 
 
+def _fact_details(fact: dict[str, Any]) -> dict[str, Any]:
+    fields = ("fact_id", "source_id", "status", "raw_amount", "normalized_amount", "currency", "scale", "scope",
+              "basis", "unresolved_requirements")
+    locator = fact["locators"].get("value")
+    return {
+        **{key: fact[key] for key in fields if key in fact},
+        "reporting_period": {key: fact["reporting_period"].get(key) for key in ("kind", "fiscal_year", "start", "end")},
+        "value_locator": ({key: value for key, value in locator.items()
+                           if key in ("table", "row", "cell", "element", "start", "end")} if locator else None),
+        "applicable_notes": [{key: note[key] for key in ("id", "title", "interpretation") if key in note}
+                             for note in fact.get("applicable_notes", [])],
+    }
+
+
+def _proposed_plan_details(proposal: str) -> dict[str, Any]:
+    plan = _parse_plan(proposal)
+    if not isinstance(plan, dict):
+        return {"proposal_status": "not_a_plan_object"}
+    def show(value: object) -> object:
+        return value if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_.:-]{1,160}", value) else "Unrecognized value"
+
+    details: dict[str, Any] = {}
+    if "operation" in plan:
+        details["operation"] = show(plan["operation"])
+    if "fact_id" in plan:
+        details["fact_id"] = show(plan["fact_id"])
+    if isinstance(steps := plan.get("steps"), list):
+        details["steps"] = [{
+            "operation": show(step.get("operation")),
+            "inputs": [show(value) for value in step["inputs"]]
+            if isinstance(step.get("inputs"), list) else None,
+        } if isinstance(step, dict) else {"invalid_step": True} for step in steps]
+    return {"proposal": details, **({"omitted_fields": True} if plan != details else {})}
+
+
+def _filing_intent_outcome(intent: QuestionIntent, original: bytes | None) -> dict[str, str] | None:
+    if intent.outcome is not None:
+        return intent.outcome
+    if intent.issuer is None or (original is not None and issuer_name_key(intent.issuer) in filing_issuer_aliases(original)):
+        return None
+    return {
+        "status": "clarify",
+        "message": (f"The selected filing could not be matched to {intent.issuer}. Ask about the selected "
+                    f"issuer or use Ask the collection to look up {intent.issuer}."),
+    }
+
+
 def ask_revenue(
     source: dict[str, Any], question: str, planner: Planner, *, record: dict[str, Any] | None = None,
+    trace: QuestionTrace | None = None,
+    intent_model: Planner | None = None, original: bytes | None = None,
 ) -> dict[str, Any]:
     start = perf_counter()
-    request = resolve_request(question)
+    resolution_stage = trace.start("resolve_request", {"question": question}) if trace else ""
+    if intent_model is None:
+        request = resolve_request(question)
+    else:
+        intent = interpret_question(question, intent_model, filing_scope=True)
+        if record is not None:
+            record["question_interpretation"] = intent.receipt
+        if interpretation_outcome := _filing_intent_outcome(intent, original):
+            identity = _identity(source)
+            response = {**identity, **interpretation_outcome}
+            if record is not None:
+                record.update(question=question, source=identity, result=response)
+            if trace is not None:
+                trace.finish(resolution_stage, interpretation_outcome,
+                             failed=interpretation_outcome["status"] != "clarify")
+                for kind in ("retrieve_evidence", "check_evidence", "propose_plan", "validate_execute"):
+                    trace.skip(kind, interpretation_outcome["message"])
+            return response
+        request = cast(ResolvedRequest, intent.request)
     if request is None:
+        if trace is not None:
+            trace.finish(resolution_stage, {"status": "clarify", "message": CLARIFICATION})
+            for kind in ("retrieve_evidence", "check_evidence", "propose_plan", "validate_execute"):
+                trace.skip(kind, "The question requires clarification.")
         if record is not None:
             raise SourceError("Validation runs require a supported annual revenue lookup or growth question.")
         return {"status": "clarify", "message": CLARIFICATION}
+    if trace is not None:
+        trace.finish(resolution_stage, {"request": request})
 
+    retrieval_stage = trace.start("retrieve_evidence", {"request": request}) if trace else ""
     facts = _eligible_facts(source)
     evidence, payload = _planner_input(source, facts, request)
+    selected: list[dict[str, Any]] = []
+    selected_ids: list[str] = []
+    check_stage = ""
+    if trace is not None:
+        roles = ({request["fiscal_year"]: "requested"} if request["operation"] == "lookup"
+                 else {request["prior_year"]: "prior", request["current_year"]: "current"})
+        selected = [{"role": roles[year], **_fact_details(fact)} for fact in annual_revenue_facts(source)
+                    if (year := fact["reporting_period"]["fiscal_year"]) in roles]
+        for item in selected:
+            year = item["reporting_period"]["fiscal_year"]
+            if (item["status"] == "verified" and
+                    (citation := lookup_citation(source, year, "revenue")) is not None):
+                source_id = quote(source["source_id"], safe=":")
+                item["citation"] = {"title": citation["title"],
+                                    "href": f"/api/sources/{source_id}/lookup/citations/{year}/revenue"}
+        selected_ids = [item["fact_id"] for item in selected]
+        trace.finish(retrieval_stage, {
+            "matching_observations": selected, "verification_origin": "preserved evidence",
+            "planner_context": evidence,
+        }, evidence_refs=selected_ids)
+        check_stage = trace.start("check_evidence", {"request": request, "operands": selected},
+                                  evidence_refs=selected_ids)
     proposal = None
     model_ms = None
     execution_start: float | None = perf_counter()
     outcome = _question_gap(source, facts, request)
+    if trace is not None:
+        if outcome is None:
+            checked = {"status": "ready", "check": "comparison compatibility" if request["operation"] == "growth"
+                       else "unique verified revenue with a citable amount"}
+            references = selected_ids
+        else:
+            checked, references = result_details(outcome)
+        trace.finish(check_stage, {"verification_origin": "checks performed during this run", **checked},
+                     evidence_refs=references)
+        if outcome is not None:
+            trace.skip("propose_plan", "The available evidence does not support the requested answer.")
+            trace.skip("validate_execute", "The evidence check stopped the question before planning.")
     if outcome is None:
         version = _record_version(source, request)
     elif any(citation["id"] == FISCAL_CALENDAR_CITATION for citation in outcome["citations"]):
@@ -489,6 +605,8 @@ def ask_revenue(
     if outcome is None:
         execution_start = None
         model_start = perf_counter()
+        planner_stage = trace.start("propose_plan", {"model": payload["model"], "request": payload},
+                                    evidence_refs=(item["fact_id"] for item in evidence)) if trace else ""
         try:
             proposal = planner(payload)
         except ModelUnavailable:
@@ -499,7 +617,25 @@ def ask_revenue(
             outcome = {"status": "invalid_plan", "message": MODEL_FAILURE_MESSAGES["invalid_plan"]}
         else:
             execution_start = perf_counter()
+            execution_stage = ""
+            if trace is not None:
+                proposed = _proposed_plan_details(proposal)
+                trace.finish(planner_stage, proposed)
+                execution_stage = trace.start("validate_execute", {
+                    "request": request, "operands": selected, **proposed,
+                }, evidence_refs=selected_ids)
             outcome = _execute(source, facts, request, proposal)
+            if trace is not None:
+                executed, references = result_details(outcome)
+                calculation = [{key: step[key] for key in ("operation", "inputs", "result", "fact_id",
+                                                           "normalized_amount", "currency") if key in step}
+                               for step in outcome.get("trace", [])]
+                trace.finish(execution_stage, {**executed, "calculation": calculation}, evidence_refs=references,
+                             failed=outcome["status"] == "invalid_plan")
+        if trace is not None and execution_start is None:
+            failure, _ = result_details(outcome)
+            trace.finish(planner_stage, failure, failed=True)
+            trace.skip("validate_execute", "The local planner did not return a usable plan.")
         model_ms = round(((execution_start or perf_counter()) - model_start) * 1000, 3)
     end = perf_counter()
     result = {**_identity(source), **outcome}
@@ -538,11 +674,28 @@ def _matches_legacy_dated_payload(saved: dict[str, Any], expected: dict[str, Any
     return saved | {"messages": normalized} == expected
 
 
-def replay_revenue(source: dict[str, Any], record: dict[str, Any]) -> dict[str, Any]:
+def replay_revenue(
+    source: dict[str, Any], record: dict[str, Any], *, original: bytes | None = None,
+) -> dict[str, Any]:
     question, proposal = record.get("question"), record.get("proposed_plan")
     if not isinstance(question, str):
         raise SourceError("The validation record must contain a supported saved question.")
-    request = resolve_request(question)
+    request: ResolvedRequest | None
+    if "question_interpretation" in record:
+        try:
+            intent = replay_question(question, record["question_interpretation"], filing_scope=True)
+        except ValueError as exc:
+            raise SourceError(str(exc)) from exc
+        if interpretation_outcome := _filing_intent_outcome(intent, original):
+            identity = _identity(source)
+            response = {**identity, **interpretation_outcome}
+            if record != {"question": question, "source": identity, "result": response,
+                          "question_interpretation": intent.receipt}:
+                raise SourceError("The saved filing question does not match the replayed interpretation.")
+            return response
+        request = cast(ResolvedRequest, intent.request)
+    else:
+        request = resolve_request(question)
     if request is None or record.get("resolved_request") != request:
         raise SourceError("The saved request does not match its question.")
     version = record.get("version")

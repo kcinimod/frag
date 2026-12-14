@@ -44,7 +44,7 @@ def replay(
     def invoke(*args: str) -> dict[str, Any]:
         store_options = () if "--store" in args else ("--store", str(store))
         with redirect_stdout(StringIO()) as output:
-            assert frag([*args, *store_options]) == 0
+            assert frag([*args, *store_options], intent_model=None) == 0
         result: dict[str, Any] = json.loads(output.getvalue())
         return result
 
@@ -268,7 +268,7 @@ def smoke_browser(work: Path, *, bounded: bool = False) -> None:
 
     assets = ROOT / "web/dist"
     assert (assets / "index.html").is_file(), "Run npm.cmd --prefix web run build first."
-    app = create_app(SourceStore(work / "store"), assets)
+    app = create_app(SourceStore(work / "store"), assets, intent_model=None)
     manifest = json.loads(MANIFEST.read_bytes())
     with make_server("127.0.0.1", 0, app) as server:
         origin = f"http://127.0.0.1:{server.port}"

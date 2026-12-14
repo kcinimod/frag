@@ -148,7 +148,7 @@ def test_opened_filing_answers_and_citations_replay_offline(
         return json.dumps({"operation": "lookup", "fact_id": facts[2024]["fact_id"]})
 
     monkeypatch.setattr(cli, "propose_lookup", propose)
-    client = create_app(store, tmp_path, planner=propose).test_client()
+    client = create_app(store, tmp_path, planner=propose, intent_model=None).test_client()
     base = f'/api/sources/{source["source_id"]}'
     for case in reference["cases"]:
         question = case["question"]
@@ -204,6 +204,6 @@ def test_opened_filing_answers_and_citations_replay_offline(
 
         saved = tmp_path / f'{case["case_id"]}.json'
         assert cli.main(["ask", source["source_id"], question, "--store", str(store.root),
-                         "--record", str(saved)]) == 0
+                         "--record", str(saved)], intent_model=None) == 0
         assert json.loads(capsys.readouterr().out) == result
         assert success("replay-ask", str(saved), "--store", str(store.root)) == result

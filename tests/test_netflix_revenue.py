@@ -130,7 +130,7 @@ def test_netflix_answers_and_citations_replay_offline(
             return json.dumps({"operation": "lookup", "fact_id": facts[2024]["fact_id"]})
         return json.dumps(growth_plan(facts[2023]["fact_id"], facts[2024]["fact_id"]))
 
-    client = create_app(store, tmp_path, planner=propose).test_client()
+    client = create_app(store, tmp_path, planner=propose, intent_model=None).test_client()
     base = f'/api/sources/{source["source_id"]}'
     response = client.post(base + "/lookup", json={"question": case["question"]}, headers={"X-Frag-Ask": "1"})
     assert response.status_code == 200
@@ -181,6 +181,6 @@ def test_netflix_answers_and_citations_replay_offline(
     monkeypatch.setattr(cli, "propose_lookup", propose)
     record = tmp_path / "ask.json"
     assert cli.main(["ask", source["source_id"], case["question"], "--store", str(store.root),
-                     "--record", str(record)]) == 0
+                     "--record", str(record)], intent_model=None) == 0
     assert json.loads(capsys.readouterr().out) == result
     assert success("replay-ask", str(record), "--store", str(store.root)) == result

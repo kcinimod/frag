@@ -2,11 +2,13 @@
 
 import http.client
 import json
+import os
 from typing import Any
 
 HOST = "127.0.0.1"
 PORT = 8087
 TIMEOUT_SECONDS = 30
+CONTEXT_SIZE = 4096
 MODEL_ALIAS = "frag-qwen25-05b-q4km"
 RUNTIME_FINGERPRINT = "b6500-a7a98e0f"
 MODEL_SETTINGS = {
@@ -14,7 +16,7 @@ MODEL_SETTINGS = {
     "weights": "Qwen/Qwen2.5-0.5B-Instruct-GGUF",
     "revision": "9217f5db79a29953eb74d5343926648285ec7e67",
     "quantization": "Q4_K_M",
-    "context_size": 4096,
+    "context_size": CONTEXT_SIZE,
     "threads": 4,
     "gpu_layers": 0,
     "parallel": 1,
@@ -29,6 +31,21 @@ class ModelUnavailable(Exception):
 
 class InvalidModelResponse(Exception):
     pass
+
+
+def question_model_alias() -> str:
+    return os.environ.get("FRAG_QUESTION_MODEL_ALIAS", "").strip() or MODEL_ALIAS
+
+
+def propose_question(payload: dict[str, Any]) -> str:
+    """Send question interpretation to the configured local model endpoint."""
+    try:
+        port = int(os.environ.get("FRAG_QUESTION_MODEL_PORT", str(PORT)))
+    except ValueError as exc:
+        raise ModelUnavailable from exc
+    if not 1 <= port <= 65535:
+        raise ModelUnavailable
+    return propose_lookup(payload, expected_model=payload["model"], port=port)
 
 
 def propose_lookup(

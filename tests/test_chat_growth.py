@@ -50,7 +50,7 @@ def test_chat_calculates_growth_with_original_filing_evidence(
         attempts.append(payload)
         return json.dumps(growth_plan(prior, current))
 
-    client = create_app(store, tmp_path, planner=propose).test_client()
+    client = create_app(store, tmp_path, planner=propose, intent_model=None).test_client()
     base = f'/api/sources/{source["source_id"]}'
     response = client.post(base + "/lookup", json={
         "question": question,
@@ -178,7 +178,7 @@ def test_growth_record_replays_through_cli_with_sockets_disabled(
     prior, current = (fact["fact_id"] for fact in source["facts"])
     record = tmp_path / "growth.json"
     monkeypatch.setattr(cli, "propose_lookup", lambda payload: json.dumps(growth_plan(prior, current)))
-    assert cli.main(["ask", source["source_id"], question, "--store", str(store.root), "--record", str(record)]) == 0
+    assert cli.main(["ask", source["source_id"], question, "--store", str(store.root), "--record", str(record)], intent_model=None) == 0
     result = json.loads(capsys.readouterr().out)
     saved = json.loads(record.read_text(encoding="utf-8"))
     assert saved["resolved_request"] == {

@@ -70,7 +70,7 @@ def check_results(runs):
 def check_browser(store, runs, replays, planner):
     from playwright.sync_api import expect, sync_playwright
 
-    app = create_app(store, ROOT / "web/dist", planner=planner)
+    app = create_app(store, ROOT / "web/dist", planner=planner, intent_model=None)
     with make_server("127.0.0.1", 0, app) as server:
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()

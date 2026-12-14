@@ -28,7 +28,7 @@ def test_apple_growth_question_opens_both_original_cells_and_replays(tmp_path: P
         assert list(by_year) == [2023, 2022]
         return json.dumps(growth_plan(by_year[2022], by_year[2023]))
 
-    client = create_app(store, tmp_path, planner=propose).test_client()
+    client = create_app(store, tmp_path, planner=propose, intent_model=None).test_client()
     base = f'/api/sources/{source["source_id"]}'
     result = client.post(base + "/lookup", json={"question": QUESTION}, headers={"X-Frag-Ask": "1"}).get_json()
     assert result["status"] == "calculated"
@@ -95,7 +95,7 @@ def test_apple_unsupported_growth_keeps_verified_observations_and_replays(
     record = json.loads(saved.read_text(encoding="utf-8"))
     assert record["model_request"] is record["proposed_plan"] is None
     assert success("replay-ask", str(saved), "--store", str(store.root)) == result
-    client = create_app(store, tmp_path).test_client()
+    client = create_app(store, tmp_path, intent_model=None).test_client()
     base = f'/api/sources/{source["source_id"]}/growth/citations'
     query = f"?prior={prior}&current=2023"
     assert "383,285" in client.get(base + "/current" + query).text
@@ -124,7 +124,7 @@ def test_apple_lookup_distinguishes_absent_and_unverified_years(tmp_path: Path) 
         assert result["status"] == "evidence_unavailable"
         assert result["reason"] == code
         assert success("replay-ask", str(saved), "--store", str(store.root)) == result
-        client = create_app(store, tmp_path, planner=lambda _: pytest.fail("Evidence gap reached the planner")).test_client()
+        client = create_app(store, tmp_path, planner=lambda _: pytest.fail("Evidence gap reached the planner"), intent_model=None).test_client()
         base = f'/api/sources/{filing["source_id"]}/lookup'
         assert client.post(base, json={"question": question}, headers={"X-Frag-Ask": "1"}).get_json() == result
         headers = client.get(f"{base}/citations/{year}/statement-periods")
@@ -202,7 +202,7 @@ def test_apple_lookup_opens_the_original_dated_statement_offline(
         assert fact["reporting_period"]["fiscal_year"] == year
         return json.dumps({"operation": "lookup", "fact_id": fact["fact_id"]})
 
-    client = create_app(store, tmp_path, planner=propose).test_client()
+    client = create_app(store, tmp_path, planner=propose, intent_model=None).test_client()
     base = f'/api/sources/{source["source_id"]}/lookup'
     response = client.post(base, json={"question": f"What was revenue in FY{year}?"},
                            headers={"X-Frag-Ask": "1"})
@@ -264,7 +264,7 @@ def test_synthetic_disagreement_returns_a_specific_lookup_gap(
     def propose(payload: dict[str, Any]) -> str:
         pytest.fail("An unsupported dated lookup reached the planner")
 
-    client = create_app(store, tmp_path, planner=propose).test_client()
+    client = create_app(store, tmp_path, planner=propose, intent_model=None).test_client()
     base = f'/api/sources/{source["source_id"]}/lookup'
     response = client.post(base, json={"question": "What was FY2023 revenue?"},
                            headers={"X-Frag-Ask": "1"})

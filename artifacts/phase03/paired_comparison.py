@@ -142,7 +142,7 @@ def worker(command: list[str]) -> None:
         )
         started = perf_counter()
         with redirect_stdout(StringIO()):
-            assert frag(command) == 0
+            assert frag(command, intent_model=None) == 0
         print(json.dumps({"cli_ms": (perf_counter() - started) * 1000,
                           "peak_working_set_bytes": peak_working_set()}), flush=True)
 

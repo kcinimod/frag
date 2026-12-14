@@ -268,7 +268,7 @@ def test_recorded_planner_failure_replays_without_opening_a_socket(
     saved = str(tmp_path / "record.json")
     monkeypatch.setattr("frag.cli.propose_lookup", fail_planner)
     assert frag(["ask", source["source_id"], "What was revenue in FY2023?",
-                 "--store", str(store.root), "--record", saved]) == 0
+                 "--store", str(store.root), "--record", saved], intent_model=None) == 0
     live = json.loads(capsys.readouterr().out)
     assert live["status"] == status
 

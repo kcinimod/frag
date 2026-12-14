@@ -26,7 +26,7 @@ def test_lookup_answers_with_original_filing_citation(tmp_path: Path) -> None:
         attempts.append(payload)
         return json.dumps({"operation": "lookup", "fact_id": fact_id})
 
-    client = create_app(store, tmp_path, planner=propose).test_client()
+    client = create_app(store, tmp_path, planner=propose, intent_model=None).test_client()
     base = f'/api/sources/{source["source_id"]}/lookup'
     response = client.post(
         base, json={"question": "What was reported consolidated revenue in FY2023?"},
@@ -60,7 +60,7 @@ def test_ambiguous_or_unsupported_question_clarifies_without_model(tmp_path: Pat
     def propose(payload: dict[str, Any]) -> str:
         pytest.fail("An unsupported question should never reach the planner.")
 
-    client = create_app(store, tmp_path, planner=propose).test_client()
+    client = create_app(store, tmp_path, planner=propose, intent_model=None).test_client()
     response = client.post(
         f'/api/sources/{source["source_id"]}/lookup',
         json={"question": question}, headers={"X-Frag-Ask": "1"},
@@ -90,7 +90,7 @@ def test_one_attempt_and_distinct_lookup_failures(tmp_path: Path, proposal: str 
             return json.dumps({"operation": "lookup", "fact_id": source["facts"][0]["fact_id"]})
         return proposal.replace("CORRECT_ID", source["facts"][1]["fact_id"])
 
-    client = create_app(store, tmp_path, planner=propose).test_client()
+    client = create_app(store, tmp_path, planner=propose, intent_model=None).test_client()
     base = f'/api/sources/{source["source_id"]}'
     response = client.post(
         base + "/lookup", json={"question": "Revenue for fiscal year 2023"},
@@ -110,7 +110,7 @@ def test_provisional_synthetic_revenue_never_reaches_the_planner_as_evidence(
     def propose(payload: dict[str, Any]) -> str:
         pytest.fail("Provisional evidence reached the planner")
 
-    client = create_app(store, tmp_path, planner=propose).test_client()
+    client = create_app(store, tmp_path, planner=propose, intent_model=None).test_client()
     base = f'/api/sources/{source["source_id"]}/lookup'
     response = client.post(
         base, json={"question": "What was FY2023 revenue?"}, headers={"X-Frag-Ask": "1"},
@@ -133,7 +133,7 @@ def test_explicit_cli_record_replays_with_model_unloaded(
 
     monkeypatch.setattr(cli, "propose_lookup", propose)
     monkeypatch.setattr("sys.stdin", StringIO(question + "\n"))
-    assert cli.main(["ask", source["source_id"], "--store", str(store.root), "--record", str(record)]) == 0
+    assert cli.main(["ask", source["source_id"], "--store", str(store.root), "--record", str(record)], intent_model=None) == 0
     result = json.loads(capsys.readouterr().out)
     saved = json.loads(record.read_text(encoding="utf-8"))
     assert saved["question"] == question

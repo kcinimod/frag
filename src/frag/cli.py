@@ -15,11 +15,12 @@ from frag.collection import (
     CollectionIndex, RecoveryBudget, ask_collection, replay_collection,
 )
 from frag.extraction_examples import ReviewedExample, load_approved_examples
+from frag.filing_acquisition import acquire_annual_filing
 from frag.growth import calculate_growth
 from frag.filing_repair import run_filing_repair
 from frag.filing_repair_model import RUNTIME, WEIGHTS, propose_filing_locators
-from frag.local_model import propose_lookup
-from frag.lookup import ask_revenue, replay_revenue
+from frag.local_model import propose_lookup, propose_question
+from frag.lookup import Planner, ask_revenue, replay_revenue
 from frag.sec import download_microsoft_filing
 from frag.store import SourceError, SourceMetadata, SourceStore
 
@@ -48,7 +49,7 @@ def _read_question(question: str | None) -> str:
         return question
     if sys.stdin.isatty():
         print("Question: ", end="", file=sys.stderr, flush=True)
-    return sys.stdin.readline(301).rstrip("\r\n")
+    return sys.stdin.readline().rstrip("\r\n")
 
 
 def _repair_examples(path: Path | None) -> tuple[ReviewedExample, ...] | None:
@@ -60,7 +61,7 @@ def _repair_examples(path: Path | None) -> tuple[ReviewedExample, ...] | None:
         raise SourceError(f"Invalid reviewed extraction example library: {exc}") from exc
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None, *, intent_model: Planner | None = propose_question) -> int:
     parser = argparse.ArgumentParser(prog="frag")
     commands = parser.add_subparsers(dest="command", required=True)
     ingest = commands.add_parser("ingest", help="Preserve local HTML and extract supported revenue evidence")
@@ -146,8 +147,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             record: dict[str, Any] | None = {} if args.record else None
             if args.record and args.record.exists():
                 raise SourceError("Choose a new validation record path.")
-            source = store.inspect(args.source_id)
-            result = ask_revenue(source, _read_question(args.question), propose_lookup, record=record)
+            source, original = store.inspect_with_original(args.source_id)
+            result = ask_revenue(source, _read_question(args.question), propose_lookup, record=record,
+                                 intent_model=intent_model, original=original)
             if args.record and record is not None:
                 _write_validation_record(args.record, record)
         elif args.command in ("replay-ask", "replay-lookup"):
@@ -155,7 +157,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             identity = saved.get("source") if isinstance(saved, dict) else None
             if not isinstance(identity, dict) or not isinstance(identity.get("source_id"), str):
                 raise SourceError("The validation record must identify its preserved filing.")
-            result = replay_revenue(store.inspect(identity["source_id"]), saved)
+            source, original = store.inspect_with_original(identity["source_id"])
+            result = replay_revenue(source, saved, original=original)
         elif args.command == "index-collection":
             result = CollectionIndex.build(store).manifest
         elif args.command == "ask-collection":
@@ -163,10 +166,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             if args.record and args.record.exists():
                 raise SourceError("Choose a new validation record path.")
             question = _read_question(args.question)
-            result = ask_collection(CollectionIndex.build(store), question, record=collection_record,
+            result = ask_collection(store, question, record=collection_record,
                                     context_limit=args.context_limit, initial_fact_limit=args.initial_fact_limit,
                                     initial_context_limit=args.initial_context_limit,
-                                    mode=args.mode, budget=RecoveryBudget(args.max_calls, args.max_seconds))
+                                    mode=args.mode, budget=RecoveryBudget(args.max_calls, args.max_seconds),
+                                    intent_model=intent_model, acquire=partial(
+                                        acquire_annual_filing, user_agent=os.environ.get("SEC_USER_AGENT"),
+                                    ))
             if args.record and collection_record is not None:
                 _write_validation_record(args.record, collection_record)
         elif args.command == "replay-collection":
@@ -202,7 +208,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raise SourceError("Browser build is missing. Run npm.cmd --prefix web run build.")
             if not 1 <= args.port <= 65535:
                 raise SourceError("Port must be between 1 and 65535.")
-            create_app(store, args.assets).run(host="127.0.0.1", port=args.port)
+            create_app(store, args.assets, intent_model=intent_model).run(host="127.0.0.1", port=args.port)
             return 0
     except (SourceError, OSError, sqlite3.Error, json.JSONDecodeError) as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)

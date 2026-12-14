@@ -26,7 +26,7 @@ npm.cmd --prefix web run build
 uv run --offline frag serve --store artifacts/phase01/local-store/browser
 ```
 
-Open [the local source inspector](http://127.0.0.1:5000). Upload an HTML file,
+Open [the local source inspector](http://127.0.0.1:5000/sources). Upload an HTML file,
 choose its provenance, and preserve the source. Try `tests/fixtures/synthetic.html`
 with the **Synthetic fixture** option. To inspect browser uploads through the CLI,
 run `uv run --offline frag inspect --store artifacts/phase01/local-store/browser`.
@@ -69,6 +69,21 @@ uv run --locked --offline --with playwright python artifacts/phase01/browser-rep
 The check starts its own localhost server, uploads synthetic inputs and the
 retained filing to a temporary store, and blocks page requests to other origins.
 Omit `--offline` on the first run if uv needs to fetch Playwright.
+
+Open **Ask** to see the trace diagram on the left and the conversation on the
+right. Enter an issuer and fiscal year, such as `NVIDIA FY2023 revenue`. The
+live trace records interpretation, filing reuse or acquisition, and evidence
+checks from the same request. **View trace** recalls a prior turn in the current
+tab. **Source inspector** manages and inspects saved filings. On mobile, Ask
+opens to **Chat** and the **Trace** tab opens the diagram. Tap a verified answer
+to open its original filing evidence.
+
+After building the browser workspace, verify desktop and mobile Ask with
+Google Chrome and the controlled SEC transport:
+
+```powershell
+uv run --locked --offline --with playwright python -B scripts/replay_unified_ask.py
+```
 
 The following runnable example uses an explicitly labeled **synthetic document**:
 
@@ -232,11 +247,10 @@ labeled absolute change. [Calculator validation and replay](artifacts/phase02/GR
 
 ## Ask the filing for annual revenue
 
-In the browser, open a preserved filing and use **Ask the filing**. Each
-question is independent. Supported examples include “What was reported
-consolidated revenue in FY2023?”, “Revenue for fiscal year 2023”, and
-“What was FY2022 revenue?”. Specify one fiscal year. The answer uses a
-verified observation in the selected filing and links to the original cell.
+Use the filing-scoped CLI command below to ask about a specific original.
+In the browser, use **Ask** and name one issuer and fiscal year, for example
+“What was Microsoft's reported consolidated revenue in FY2023?”. The answer
+uses verified evidence from the source identified by the lookup.
 
 For reported consolidated revenue growth, provide both fiscal years in
 chronological order. Try “How did revenue change from FY2022 to FY2023?”,
@@ -296,11 +310,20 @@ the same metadata and provenance semantics as the CLI.
 See the [Phase 1 handoff](artifacts/phase01/HANDOFF.md) and
 [project status](docs/PROJECT_STATUS.md) for acceptance evidence and limitations.
 
-## Annual revenue across preserved filings
+## Annual revenue across SEC filings
 
-Use **Ask the collection** on the browser home screen or `ask-collection`
-in PowerShell. Name one company and one fiscal year. The workspace can open
-the exact revenue cell from cached filing HTML without a model or network.
+Use **Ask** on the browser home screen or `ask-collection`
+in PowerShell. Start the local model as described under **Ask the filing for
+annual revenue**, then name one company or ticker and one fiscal year. For
+example, enter `NVIDIA FY2023 revenue`. The model interprets the question and
+the lookup verifies the issuer and fiscal year against original filing evidence.
+If an eligible original is already saved, the lookup reuses it without
+contacting EDGAR. On a cache miss, the application uses the configured
+`SEC_USER_AGENT` to acquire and preserve the matching 10-K and then checks
+its revenue evidence. Use **Saved sources** to inspect the downloaded filing.
+The question interpreter can use a separate local server via
+`FRAG_QUESTION_MODEL_PORT` and `FRAG_QUESTION_MODEL_ALIAS`.
+[Model setup and measured question coverage](artifacts/phase06/question-interpretation/README.md)
 
 Build the reproducible collection and keep its store and validation records.
 
@@ -349,7 +372,8 @@ reopens the cited evidence offline.
 [Phase 3 handoff and measured results](artifacts/phase03/HANDOFF.md)
 
 Omit the question argument to enter it at the prompt. The application creates
-a validation record only when you pass `--record`.
+a validation record only when you pass `--record`. A recorded lookup can be
+replayed with the original saved filings and the model stopped.
 [Corpus, expected results, and browser smoke commands](artifacts/phase03/COLLECTION_HANDOFF.md)
 
 ## FinQA annotated-evidence diagnostic

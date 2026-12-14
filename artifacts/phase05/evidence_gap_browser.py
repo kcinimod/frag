@@ -36,7 +36,7 @@ def check_browser(store: SourceStore, sources: list[dict[str, Any]], results: li
     def offline_planner(_: object) -> str:
         raise AssertionError("An evidence gap reached the planner")
 
-    app = create_app(store, ROOT / "web/dist", planner=offline_planner)
+    app = create_app(store, ROOT / "web/dist", planner=offline_planner, intent_model=None)
     with make_server("127.0.0.1", 0, app) as server:
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()

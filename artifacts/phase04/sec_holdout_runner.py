@@ -150,7 +150,8 @@ def load_bundle(path: Path, run_directory: Path) -> tuple[dict[str, Any], str]:
 def command(*args: str) -> dict[str, Any]:
     output, errors = StringIO(), StringIO()
     with redirect_stdout(output), redirect_stderr(errors):
-        status = frag_cli(args)
+        # The frozen cohort predates model-led question interpretation.
+        status = frag_cli(args, intent_model=None)
     if status:
         return {"command_error": errors.getvalue().strip(), "exit_code": status}
     result: dict[str, Any] = json.loads(output.getvalue())

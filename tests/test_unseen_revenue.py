@@ -35,7 +35,7 @@ def test_unseen_issuer_growth_uses_reported_periods_and_reopens_both_cells(
     monkeypatch.setattr(cli, "propose_lookup", propose)
     saved = tmp_path / "growth.json"
     assert cli.main(["ask", source["source_id"], question, "--store", str(store.root),
-                     "--record", str(saved)]) == 0
+                     "--record", str(saved)], intent_model=None) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["status"] == "calculated"
     assert result["percent"] == {"unit": "percent", "value": "-14.00"}
@@ -47,7 +47,7 @@ def test_unseen_issuer_growth_uses_reported_periods_and_reopens_both_cells(
     ]
     assert any("FY2022 spans 53 weeks" in item and "FY2023 spans 52 weeks" in item for item in result["scope_caveats"])
     assert result["comparison_basis"]
-    client = create_app(store, tmp_path, planner=propose).test_client()
+    client = create_app(store, tmp_path, planner=propose, intent_model=None).test_client()
     base = f'/api/sources/{source["source_id"]}'
     assert client.post(base + "/lookup", json={"question": question}, headers={"X-Frag-Ask": "1"}).get_json() == result
     for citation, phrases in {
@@ -70,7 +70,7 @@ def test_growth_requiring_equal_fiscal_years_keeps_both_cited_lookups(tmp_path: 
         evidence, = json.loads(payload["messages"][1]["content"])["evidence"]
         return json.dumps({"operation": "lookup", "fact_id": evidence["fact_id"]})
 
-    client = create_app(store, tmp_path, planner=propose).test_client()
+    client = create_app(store, tmp_path, planner=propose, intent_model=None).test_client()
     headers = {"X-Frag-Ask": "1"}
     base = f'/api/sources/{source["source_id"]}/lookup'
     for year, amount in [(2022, "63054000000"), (2023, "54228000000")]:
@@ -115,7 +115,7 @@ def test_explicit_comparison_disclosure_withholds_growth_and_remains_citable(tmp
     assert all(fact["status"] == "verified" for fact in result["operands"])
     assert len(result["operands"]) == 2
     assert "not comparable" in result["issues"][0]["detail"]
-    client = create_app(store, tmp_path).test_client()
+    client = create_app(store, tmp_path, intent_model=None).test_client()
     url = f'/api/sources/{source["source_id"]}/growth/citations'
     assert {"comparison_qualification_1", "prior", "current"} <= {item["id"] for item in result["citations"]}
     assert disclosure.decode() in client.get(f"{url}/comparison_qualification_1?prior=2022&current=2023").text
@@ -162,7 +162,7 @@ def test_collection_growth_respects_the_original_comparison_pair(
         "ask-collection", f"What was Intel Corporation revenue growth from FY{prior} to FY2023{suffix}?",
         "--mode", mode, "--store", str(store.root), "--record", str(saved),
     )
-    client = create_app(store, tmp_path).test_client()
+    client = create_app(store, tmp_path, intent_model=None).test_client()
     if percent is None:
         assert result["status"] == "evidence_unavailable"
         assert result["percent"] is None
@@ -204,7 +204,7 @@ def test_lookup_with_a_separate_title_table_opens_statement_and_notes(
     monkeypatch.setattr(cli, "propose_lookup", propose)
     record = tmp_path / "answer.json"
     assert cli.main(["ask", source["source_id"], question, "--store", str(store.root),
-                     "--record", str(record)]) == 0
+                     "--record", str(record)], intent_model=None) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["status"] == "answered"
     fact = result["fact"]
@@ -220,7 +220,7 @@ def test_lookup_with_a_separate_title_table_opens_statement_and_notes(
     assert source["verification_reference"] is None
     assert success("replay-ask", str(record), "--store", str(store.root)) == result
 
-    client = create_app(store, tmp_path, planner=propose).test_client()
+    client = create_app(store, tmp_path, planner=propose, intent_model=None).test_client()
     base = f'/api/sources/{source["source_id"]}/lookup'
     assert client.post(base, json={"question": question}, headers={"X-Frag-Ask": "1"}).get_json() == result
     for citation, phrases in {
@@ -318,7 +318,7 @@ def test_unseen_issuer_lookup_opens_original_evidence_offline(
         assert evidence["reporting_period"]["fiscal_year"] == 2023
         return json.dumps({"operation": "lookup", "fact_id": evidence["fact_id"]})
 
-    client = create_app(store, tmp_path, planner=propose).test_client()
+    client = create_app(store, tmp_path, planner=propose, intent_model=None).test_client()
     base = f'/api/sources/{source["source_id"]}/lookup'
     question = "What was revenue in FY2023?"
     result = client.post(base, json={"question": question}, headers={"X-Frag-Ask": "1"}).get_json()
@@ -347,7 +347,7 @@ def test_unseen_issuer_lookup_opens_original_evidence_offline(
     monkeypatch.setattr(cli, "propose_lookup", propose)
     saved = tmp_path / "answer.json"
     assert cli.main(["ask", source["source_id"], question, "--store", str(store.root),
-                     "--record", str(saved)]) == 0
+                     "--record", str(saved)], intent_model=None) == 0
     assert json.loads(capsys.readouterr().out) == result
     assert success("replay-ask", str(saved), "--store", str(store.root)) == result
 
@@ -409,7 +409,7 @@ def test_statement_citation_skips_hidden_text_and_handles_multiline_cells(tmp_pa
     original = original.replace(cell, cell + b'\n<span hidden>9</span>', 1)
     store = SourceStore(tmp_path)
     source = store.ingest_bytes(original, provenance="local_original")
-    client = create_app(store, tmp_path).test_client()
+    client = create_app(store, tmp_path, intent_model=None).test_client()
     result = client.get(f'/api/sources/{source["source_id"]}/lookup/citations/2023/revenue')
     assert result.status_code == 200
     assert result.text.splitlines()[-1] == "574,785"

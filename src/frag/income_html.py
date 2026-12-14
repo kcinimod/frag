@@ -544,7 +544,7 @@ VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link",
 HIDDEN_STYLE = re.compile(r"(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\b", re.I)
 CONTEXT_FIELDS = {"xbrli:identifier", "xbrli:startdate", "xbrli:enddate"}
 COVER_FACTS = {"dei:documenttype", "dei:documentperiodenddate", "dei:entitycentralindexkey",
-               "dei:entityregistrantname", "dei:entityincorporationstatecountrycode"}
+               "dei:entityregistrantname", "dei:entityincorporationstatecountrycode", "dei:tradingsymbol"}
 POLICY_FACTS = {
     "us-gaap:basisofaccountingpolicypolicytextblock", "us-gaap:consolidationpolicytextblock",
     "us-gaap:revenuerecognitionpolicytextblock", "us-gaap:businesscombinationspolicy",

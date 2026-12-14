@@ -1,0 +1,244 @@
+"""Resolve a requested annual period to a preserved original SEC filing."""
+
+import re
+from dataclasses import asdict, dataclass
+from datetime import date
+from hashlib import sha256
+from typing import Any, Literal
+
+from frag.annual_periods import FISCAL_LABEL, PRINTED_DATE, _dates, _direct_name_pairs, _prose_batches
+from frag.dated_revenue import _cover, _original_cover_end, _statement_fiscal_focus
+from frag.growth import annual_revenue_facts
+from frag.income_html import UnsupportedLayout
+from frag.revenue_selection import filing_inventory
+from frag.sec import (
+    EdgarIssuerAmbiguous, FilingMatch, fetch_edgar_original, filing_metadata, issuer_name_key,
+    resolve_edgar_issuer, search_edgar_annual_filings,
+)
+from frag.store import SourceError, SourceStore, StoreMissing
+from frag.trace import QuestionTrace
+from frag.verification import inspect_revenue
+
+
+_SEPARATOR = r"(?:,\s*(?:and\s+)?|\s+and\s+)"
+_ISSUER_PERIOD_DEFINITION = re.compile(
+    rf"our fiscal years ended ({PRINTED_DATE}(?:{_SEPARATOR}{PRINTED_DATE})+),?\s+"
+    rf"(?:are|were) referred to (?:herein )?as ((?:{FISCAL_LABEL.pattern})"
+    rf"(?:{_SEPARATOR}{FISCAL_LABEL.pattern})+),\s*respectively\.?",
+    re.I,
+)
+
+
+class FilingAcquisitionError(SourceError):
+    def __init__(self, status: Literal["clarify", "evidence_unavailable"], message: str) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+@dataclass(frozen=True)
+class AnnualCover:
+    cik: str
+    issuer: str
+    symbols: frozenset[str]
+    period_end: date
+    tagged_fiscal_year: int | None
+    named_fiscal_years: frozenset[int]
+
+    def matches(self, issuer: str) -> bool:
+        return bool(
+            (issuer.isascii() and issuer.isdecimal() and issuer.zfill(10) == self.cik)
+            or issuer.casefold() in self.symbols
+            or issuer_name_key(issuer) == issuer_name_key(self.issuer)
+        )
+
+
+def _annual_cover(original: bytes) -> AnnualCover | None:
+    try:
+        inventory = filing_inventory(original)
+    except UnicodeDecodeError:
+        return None
+    document = inventory.document
+    cik = _cover(document, "entitycentralindexkey")
+    issuer = _cover(document, "entityregistrantname")
+    period_end = _original_cover_end(document)
+    if (
+        _cover(document, "documenttype") != "10-K" or not re.fullmatch(r"[0-9]{10}", cik)
+        or not int(cik) or not issuer or period_end is None
+    ):
+        return None
+    try:
+        focus = _statement_fiscal_focus(document, cik, period_end)
+    except UnsupportedLayout:
+        focus = None
+    symbols = frozenset(value.text.casefold() for value in document.cover_facts.get("dei:tradingsymbol", ()))
+    names: set[int] = set()
+    for batch in _prose_batches(inventory, {period_end}):
+        for reference in batch.values():
+            if reference.other_entity_scope:
+                continue
+            pairs = _direct_name_pairs(reference.text)
+            if definition := _ISSUER_PERIOD_DEFINITION.fullmatch(reference.text):
+                ends = _dates(definition[1])
+                years = [int(year) for year in FISCAL_LABEL.findall(definition[2])]
+                if len(ends) == len(years) == len(set(ends)) == len(set(years)):
+                    pairs.update(zip(ends, years, strict=True))
+            names.update(year for end, year in pairs if end == period_end)
+    return AnnualCover(cik, issuer, symbols, period_end, int(focus.text) if focus is not None else None, frozenset(names))
+
+
+def _current_year(cover: AnnualCover, facts: list[dict[str, Any]]) -> int | None:
+    named = cover.named_fiscal_years | {
+        fact["reporting_period"]["fiscal_year"] for fact in facts
+        if not fact["comparative"] and fact["status"] == "verified"
+        and fact["reporting_period"]["end"] == cover.period_end.isoformat()
+    }
+    if named:
+        return next(iter(named)) if len(named) == 1 else None
+    return cover.tagged_fiscal_year
+
+
+def _cached_coverages(
+    store: SourceStore,
+) -> list[tuple[AnnualCover, dict[str, Any]]]:
+    try:
+        sources = store.inspect_sources()
+    except StoreMissing:
+        return []
+    coverages = []
+    for source in sources:
+        if source["provenance"]["kind"] == "synthetic" or source["form"] not in (None, "10-K"):
+            continue
+        _, original = store.inspect_with_original(source["source_id"])
+        cover = _annual_cover(original)
+        if cover is not None:
+            coverages.append((cover, source))
+    return coverages
+
+
+def _one_cached(
+    candidates: list[tuple[AnnualCover, dict[str, Any]]], issuer: str, fiscal_year: int,
+) -> dict[str, Any] | None:
+    if len({cover.cik for cover, _ in candidates}) > 1:
+        raise FilingAcquisitionError("clarify", f"More than one preserved issuer matches {issuer}. Provide a ticker or CIK.")
+    current = []
+    comparative = []
+    for cover, source in candidates:
+        facts = annual_revenue_facts(source)
+        if _current_year(cover, facts) == fiscal_year:
+            current.append(source)
+        elif any(
+            fact["comparative"] and fact["status"] == "verified" and fact["reporting_period"]["fiscal_year"] == fiscal_year
+            for fact in facts
+        ):
+            comparative.append(source)
+    if len(current) > 1:
+        raise FilingAcquisitionError(
+            "clarify", f"More than one preserved 10-K reports {issuer} FY{fiscal_year}. Open the intended filing.",
+        )
+    if current:
+        return current[0]
+    if len(comparative) > 1:
+        raise FilingAcquisitionError(
+            "clarify", f"More than one preserved 10-K includes {issuer} FY{fiscal_year}. Open the intended filing.",
+        )
+    return comparative[0] if comparative else None
+
+
+def _fetch_annual_filing(
+    store: SourceStore, cik: str, issuer: str, fiscal_year: int, user_agent: str | None,
+) -> tuple[dict[str, Any], bool]:
+    matched: list[tuple[FilingMatch, bytes, dict[str, Any] | None]] = []
+    for candidate in search_edgar_annual_filings(cik, fiscal_year, user_agent):
+        cached = store.inspect_download(candidate.source_url)
+        if cached is None:
+            original = fetch_edgar_original(candidate.source_url, user_agent)
+        else:
+            _, original = store.inspect_with_original(cached["source_id"])
+        cover = _annual_cover(original)
+        if cover is None or cover.cik != cik.zfill(10) or (
+            candidate.report_date is not None and candidate.report_date != cover.period_end.isoformat()
+        ):
+            continue
+        if cached is None:
+            digest = sha256(original).hexdigest()
+            source = asdict(filing_metadata(candidate)) | {
+                "source_id": f"sha256:{digest}", "source_hash": digest, "provenance": {"kind": "sec_download"},
+            }
+            facts = annual_revenue_facts(source | inspect_revenue(original, source))
+        else:
+            facts = annual_revenue_facts(cached)
+        if _current_year(cover, facts) == fiscal_year:
+            matched.append((candidate, original, cached))
+    if len(matched) > 1:
+        raise FilingAcquisitionError(
+            "clarify", f"More than one SEC 10-K reports {issuer} FY{fiscal_year}. Open the intended filing.",
+        )
+    if not matched:
+        raise FilingAcquisitionError(
+            "evidence_unavailable", f"Could not verify an original SEC 10-K for {issuer} FY{fiscal_year}.",
+        )
+    candidate, original, cached = matched[0]
+    if cached is not None:
+        return cached, True
+    return store.ingest_bytes(original, provenance="sec_download", metadata=filing_metadata(candidate)), False
+
+
+def acquire_annual_filing(
+    store: SourceStore, issuer: str, fiscal_year: int, user_agent: str | None, *, trace: QuestionTrace | None = None,
+) -> dict[str, Any]:
+    """Reuse a matching original or acquire the 10-K that covers the requested year."""
+    stage = trace.start("acquire_filing", {"issuer": issuer, "fiscal_year": fiscal_year}) if trace else ""
+    try:
+        source, reused = _acquire_annual_filing(store, issuer, fiscal_year, user_agent)
+    except FilingAcquisitionError as error:
+        if trace is not None:
+            trace.finish(stage, {"status": error.status, "message": str(error)}, failed=True)
+        raise
+    if trace is not None:
+        identity = ("source_id", "source_hash", "accession", "company", "filing_date", "form")
+        trace.finish(stage, {
+            "status": "reused" if reused else "downloaded",
+            **{field: source.get(field) for field in identity},
+        })
+    return source
+
+
+def _acquire_annual_filing(
+    store: SourceStore, issuer: str, fiscal_year: int, user_agent: str | None,
+) -> tuple[dict[str, Any], bool]:
+    issuer = issuer.strip()
+    if not issuer or not issuer_name_key(issuer) or type(fiscal_year) is not int or not 1000 <= fiscal_year <= 9999:
+        raise FilingAcquisitionError("clarify", "Provide one issuer and a four-digit fiscal year.")
+    try:
+        coverages = _cached_coverages(store)
+        identified = [(cover, source) for cover, source in coverages if cover.matches(issuer)]
+        if cached := _one_cached(identified, issuer, fiscal_year):
+            return cached, True
+        if identified:
+            cik = identified[0][0].cik
+        else:
+            cik = resolve_edgar_issuer(issuer, user_agent).zfill(10)
+            if cached := _one_cached(
+                [(cover, source) for cover, source in coverages if cover.cik == cik], issuer, fiscal_year,
+            ):
+                return cached, True
+        return _fetch_annual_filing(store, cik, issuer, fiscal_year, user_agent)
+    except FilingAcquisitionError:
+        raise
+    except EdgarIssuerAmbiguous as exc:
+        raise FilingAcquisitionError("clarify", str(exc)) from exc
+    except (OSError, SourceError) as exc:
+        raise FilingAcquisitionError("evidence_unavailable", str(exc)) from exc
+
+
+def validate_acquired_filing(
+    store: SourceStore, source_id: str, issuer: str, fiscal_year: int,
+) -> dict[str, Any] | None:
+    """Recheck a saved selection against its original without contacting EDGAR."""
+    source, original = store.inspect_with_original(source_id)
+    if source["provenance"]["kind"] == "synthetic":
+        return None
+    cover = _annual_cover(original)
+    if cover is None or not cover.matches(issuer.strip()):
+        return None
+    return _one_cached([(cover, source)], issuer, fiscal_year)

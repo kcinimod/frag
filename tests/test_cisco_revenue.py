@@ -67,7 +67,7 @@ def test_cisco_browser_answers_and_cli_replay_open_original_offline(
             return json.dumps(growth_plan(fact_ids[2023], fact_ids[2024]))
         return json.dumps({"operation": "lookup", "fact_id": fact_ids[2024]})
 
-    client = create_app(store, tmp_path, planner=propose).test_client()
+    client = create_app(store, tmp_path, planner=propose, intent_model=None).test_client()
     base = f'/api/sources/{source["source_id"]}'
     monkeypatch.setattr(cli, "propose_lookup", propose)
     for question, status in ((LOOKUP, "answered"), (GROWTH, "calculated")):
@@ -102,7 +102,7 @@ def test_cisco_browser_answers_and_cli_replay_open_original_offline(
 
         saved = tmp_path / f"{status}.json"
         assert cli.main(["ask", source["source_id"], question, "--store", str(store.root),
-                         "--record", str(saved)]) == 0
+                         "--record", str(saved)], intent_model=None) == 0
         assert json.loads(capsys.readouterr().out) == result
         assert success("replay-ask", str(saved), "--store", str(store.root)) == result
 
@@ -136,7 +136,7 @@ def test_cisco_layout_combines_dates_across_rows(tmp_path: Path) -> None:
         ("verified", "56,998", "2023-07-29"),
         ("verified", "53,803", "2024-07-27"),
     ]
-    client = create_app(store, tmp_path).test_client()
+    client = create_app(store, tmp_path, intent_model=None).test_client()
     endpoint = f'/api/sources/{source["source_id"]}/lookup/citations'
     excerpt = client.get(endpoint + "/2024/revenue")
     assert excerpt.status_code == 200
@@ -182,7 +182,7 @@ def test_cisco_layout_stops_on_conflicting_evidence(tmp_path: Path, conflict: st
     def unexpected_plan(_: dict[str, Any]) -> str:
         pytest.fail("Conflicting evidence reached the planner")
 
-    client = create_app(store, tmp_path, planner=unexpected_plan).test_client()
+    client = create_app(store, tmp_path, planner=unexpected_plan, intent_model=None).test_client()
     response = client.post(f'/api/sources/{source["source_id"]}/lookup', json={"question": LOOKUP},
                            headers={"X-Frag-Ask": "1"})
     result = response.get_json()

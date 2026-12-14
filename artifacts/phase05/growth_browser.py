@@ -25,7 +25,7 @@ def offline(event, args):
         raise RuntimeError('Network disabled for CLI replay')
 sys.addaudithook(offline)
 from frag.cli import main
-raise SystemExit(main())
+raise SystemExit(main(intent_model=None))
 """
 
 
@@ -43,7 +43,7 @@ def main() -> None:
         def offline_planner(_: object) -> str:
             raise AssertionError("This browser replay should not need the planner")
 
-        app = create_app(store, ROOT / "web/dist", planner=offline_planner)
+        app = create_app(store, ROOT / "web/dist", planner=offline_planner, intent_model=None)
         with make_server("127.0.0.1", 0, app) as server:
             thread = Thread(target=server.serve_forever, daemon=True)
             thread.start()

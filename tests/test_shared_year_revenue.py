@@ -29,7 +29,7 @@ def test_equal_length_growth_opens_reviewed_fiscal_calendar(tmp_path: Path, ques
     store = SourceStore(tmp_path)
     source = store.ingest_bytes(original, provenance="local_original")
     base = f'/api/sources/{source["source_id"]}'
-    client = create_app(store, tmp_path, planner=lambda _: pytest.fail("Evidence gap reached the planner")).test_client()
+    client = create_app(store, tmp_path, planner=lambda _: pytest.fail("Evidence gap reached the planner"), intent_model=None).test_client()
     result = client.post(base + "/lookup", headers={"X-Frag-Ask": "1"}, json={"question": question}).get_json()
     assert result["status"] == "unavailable" and result["percent"] is None
     assert [(fact["role"], fact["raw_amount"]) for fact in result["operands"]] == [
@@ -65,7 +65,7 @@ def test_coca_cola_incomplete_evidence_cannot_establish_absence(variant: str, tm
     store = SourceStore(tmp_path)
     source = store.ingest_bytes(changed, provenance="local_original")
     base = f'/api/sources/{source["source_id"]}'
-    client = create_app(store, tmp_path, planner=lambda _: pytest.fail("Evidence gap reached the planner")).test_client()
+    client = create_app(store, tmp_path, planner=lambda _: pytest.fail("Evidence gap reached the planner"), intent_model=None).test_client()
     result = client.post(base + "/lookup", headers={"X-Frag-Ask": "1"}, json={
         "question": f"How did reported consolidated revenue change from FY{requested} to FY2024?",
     }).get_json()
@@ -92,7 +92,7 @@ def test_walmart_total_revenues_remain_verified_above_net_sales_subtotal(tmp_pat
     assert (current["status"], current["metric_label"], current["normalized_amount"]) == (
         "verified", "Total revenues", "648125000000",
     )
-    client = create_app(store, tmp_path).test_client()
+    client = create_app(store, tmp_path, intent_model=None).test_client()
     growth = client.get(f'/api/sources/{source["source_id"]}/growth?prior=2023&current=2024').get_json()
     assert growth["status"] == "calculated"
     assert growth["percent"] == {"unit": "percent", "value": "6.03"}
@@ -109,7 +109,7 @@ def test_coca_cola_consolidation_citation_includes_both_reordered_disclosures(tm
     changed = original[:a] + original[c:d] + original[b:c] + original[a:b] + original[d:]
     store = SourceStore(tmp_path)
     source = store.ingest_bytes(changed, provenance="local_original")
-    client = create_app(store, tmp_path).test_client()
+    client = create_app(store, tmp_path, intent_model=None).test_client()
     excerpt = client.get(f'/api/sources/{source["source_id"]}/lookup/citations/2024/note-1-consolidation')
     assert excerpt.status_code == 200
     assert "all significant intercompany transactions" in excerpt.text
@@ -131,7 +131,7 @@ def test_coca_cola_unresolved_comparison_keeps_verified_lookup(tmp_path: Path) -
     def propose(_: dict[str, Any]) -> str:
         return json.dumps({"operation": "lookup", "fact_id": current["fact_id"]})
 
-    client = create_app(store, tmp_path, planner=propose).test_client()
+    client = create_app(store, tmp_path, planner=propose, intent_model=None).test_client()
     base = f'/api/sources/{source["source_id"]}'
     lookup = client.post(base + "/lookup", json={"question": REVIEWS[filename]["cases"][0]["question"]},
                          headers={"X-Frag-Ask": "1"}).get_json()
@@ -241,7 +241,7 @@ def test_shared_year_answers_and_replay_reopen_reviewed_citations_offline(
             return json.dumps(growth_plan(facts[2023]["fact_id"], facts[2024]["fact_id"]))
         return json.dumps({"operation": "lookup", "fact_id": facts[2024]["fact_id"]})
 
-    client = create_app(store, tmp_path, planner=propose).test_client()
+    client = create_app(store, tmp_path, planner=propose, intent_model=None).test_client()
     monkeypatch.setattr(cli, "propose_lookup", propose)
     base = f'/api/sources/{source["source_id"]}'
     for case in reference["cases"]:
@@ -288,6 +288,6 @@ def test_shared_year_answers_and_replay_reopen_reviewed_citations_offline(
 
         saved = tmp_path / f"{case['kind']}.json"
         assert cli.main(["ask", source["source_id"], question, "--store", str(store.root),
-                         "--record", str(saved)]) == 0
+                         "--record", str(saved)], intent_model=None) == 0
         assert json.loads(capsys.readouterr().out) == result
         assert success("replay-ask", str(saved), "--store", str(store.root)) == result

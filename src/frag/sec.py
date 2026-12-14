@@ -30,6 +30,7 @@ MAX_FILING_BYTES = 32 * 1024 * 1024
 RETRYABLE_HTTP_STATUS = {408, 429, 500, 502, 503, 504}
 HTML_TYPES = frozenset({"text/html", "application/xhtml+xml"})
 JSON_TYPES = frozenset({"application/json"})
+CORPORATE_SUFFIXES = {"co", "company", "corp", "corporation", "inc", "incorporated", "limited", "ltd", "plc"}
 
 
 class _RejectRedirects(request.HTTPRedirectHandler):
@@ -56,6 +57,41 @@ class FilingMatch:
     source_url: str
 
 
+class EdgarIssuerAmbiguous(SourceError):
+    """More than one SEC issuer matches the supplied name or ticker."""
+
+
+def issuer_name_key(name: str) -> str:
+    words = re.findall(r"[^\W_]+", name.casefold())
+    while len(words) > 1 and words[-1] in CORPORATE_SUFFIXES:
+        words.pop()
+    return " ".join(words)
+
+
+def resolve_edgar_issuer(issuer: str, user_agent: str | None) -> str:
+    if re.fullmatch(r"[0-9]{1,10}", issuer) and int(issuer):
+        return str(int(issuer))
+    index = _fetch_json(TICKER_INDEX_URL, _identifying_user_agent(user_agent))
+    issuer_key = issuer_name_key(issuer)
+    matches = set()
+    for entry in index.values():
+        if not isinstance(entry, dict):
+            continue
+        cik, ticker, title = (entry.get(field) for field in ("cik_str", "ticker", "title"))
+        if type(cik) is not int or not 1 <= cik <= 9_999_999_999:
+            continue
+        if (
+            isinstance(ticker, str) and ticker.casefold() == issuer.casefold()
+            or isinstance(title, str) and issuer_key and issuer_name_key(title) == issuer_key
+        ):
+            matches.add(cik)
+    if len(matches) > 1:
+        raise EdgarIssuerAmbiguous(f"More than one SEC issuer matches {issuer}. Provide a unique ticker or CIK.")
+    if not matches:
+        raise SourceError(f"No SEC issuer matches {issuer}. Try its ticker or SEC CIK.")
+    return str(matches.pop())
+
+
 def search_edgar_filings(
     company: str, year: str, form: str, user_agent: str | None,
 ) -> list[FilingMatch]:
@@ -80,14 +116,29 @@ def search_edgar_filings(
         ), 0)
     if not 1 <= cik <= 9_999_999_999:
         raise SourceError(f"No company found for {company}. Try its SEC CIK.")
+    return _search_edgar_filings(cik, {year}, form, agent)
 
+
+def search_edgar_annual_filings(cik: str, fiscal_year: int, user_agent: str | None) -> list[FilingMatch]:
+    """Find nearby 10-K candidates whose original fiscal-year evidence must be checked."""
+    if not re.fullmatch(r"[0-9]{1,10}", cik) or not int(cik):
+        raise SourceError("A valid SEC CIK is required to find an annual filing.")
+    filing_years = {str(fiscal_year + offset) for offset in (0, 1, 2)}
+    matches = _search_edgar_filings(int(cik), filing_years, "10-K", _identifying_user_agent(user_agent))
+    return [
+        match for match in matches
+        if match.report_date is None or match.report_date[:4] in {str(fiscal_year), str(fiscal_year + 1)}
+    ]
+
+
+def _search_edgar_filings(cik: int, years: set[str], form: str, agent: str) -> list[FilingMatch]:
     padded_cik = f"{cik:010d}"
     submissions = _fetch_json(f"{SUBMISSIONS_URL}/CIK{padded_cik}.json", agent)
     name = submissions.get("name")
     filings = submissions.get("filings")
     if not isinstance(name, str) or not name.strip() or not isinstance(filings, dict):
         raise SourceError("SEC EDGAR returned unexpected company filing metadata.")
-    matches = _matches(filings.get("recent"), cik, name, year, form)
+    matches = _matches(filings.get("recent"), cik, name, years, form)
     history = filings.get("files", [])
     if not isinstance(history, list):
         raise SourceError("SEC EDGAR returned an unexpected filing history.")
@@ -97,17 +148,17 @@ def search_edgar_filings(
         first, last, filename = (entry.get(field) for field in ("filingFrom", "filingTo", "name"))
         if (
             isinstance(first, str) and isinstance(last, str)
-            and first[:4] <= year <= last[:4] and isinstance(filename, str)
+            and any(first[:4] <= year <= last[:4] for year in years) and isinstance(filename, str)
             and re.fullmatch(rf"CIK{padded_cik}-submissions-[0-9]+\.json", filename)
         ):
             older = _fetch_json(f"{SUBMISSIONS_URL}/{filename}", agent)
-            matches.extend(_matches(older, cik, name, year, form))
+            matches.extend(_matches(older, cik, name, years, form))
     unique = {match.accession: match for match in matches}
     return sorted(unique.values(), key=lambda match: (match.filing_date, match.accession), reverse=True)
 
 
 def _matches(
-    rows: Any, cik: int, name: str, year: str, form: str,
+    rows: Any, cik: int, name: str, years: set[str], form: str,
 ) -> list[FilingMatch]:
     if not isinstance(rows, dict):
         raise SourceError("SEC EDGAR returned unexpected filing records.")
@@ -123,7 +174,7 @@ def _matches(
     for row_form, date, report_date, accession, document in zip(*columns, strict=True):
         if (
             row_form == form and isinstance(date, str)
-            and re.fullmatch(rf"{year}-[0-9]{{2}}-[0-9]{{2}}", date)
+            and date[:4] in years and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", date)
             and isinstance(accession, str) and re.fullmatch(r"[0-9]{10}-[0-9]{2}-[0-9]{6}", accession)
             and isinstance(document, str) and re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._-]*\.html?", document, re.I)
         ):
@@ -138,11 +189,14 @@ def _matches(
 def download_edgar_filing(
     store: SourceStore, match: FilingMatch, user_agent: str | None,
 ) -> dict[str, Any]:
-    metadata = SourceMetadata(
+    return _download_filing(store, match.source_url, filing_metadata(match), user_agent)
+
+
+def filing_metadata(match: FilingMatch) -> SourceMetadata:
+    return SourceMetadata(
         company=match.company, accession=match.accession, form=match.form,
         filing_date=match.filing_date, source_url=match.source_url,
     )
-    return _download_filing(store, match.source_url, metadata, user_agent)
 
 
 def _download_filing(
@@ -151,8 +205,14 @@ def _download_filing(
     cached = store.inspect_download(url)
     if cached is not None:
         return cached
-    original = _fetch_response(url, _identifying_user_agent(user_agent), HTML_TYPES)
+    original = fetch_edgar_original(url, user_agent)
     return store.ingest_bytes(original, provenance="sec_download", metadata=metadata)
+
+
+def fetch_edgar_original(url: str, user_agent: str | None) -> bytes:
+    if not url.startswith(f"{ARCHIVES_URL}/"):
+        raise SourceError("An SEC EDGAR archive URL is required.")
+    return _fetch_response(url, _identifying_user_agent(user_agent), HTML_TYPES)
 
 
 def _identifying_user_agent(user_agent: str | None) -> str:

@@ -41,7 +41,7 @@ def test_bounded_question_recovers_parent_and_disclosures_with_offline_citations
     assert any(item["kind"] == "parent" for item in run["selected_context"])
     assert "note-8" in {item["id"] for item in run["selected_context"]}
     assert answer == success("replay-collection", str(record), *store)
-    client = create_app(SourceStore(Path(store[1])), tmp_path).test_client()
+    client = create_app(SourceStore(Path(store[1])), tmp_path, intent_model=None).test_client()
     note = next(citation for citation in answer["citations"] if citation["id"] == "note-8")
     assert "On March 4, 2022" in client.get(note["href"]).text
     table = next(citation for citation in answer["citations"] if citation["id"] == "statement-table-25")
@@ -138,7 +138,7 @@ def test_bounded_question_reports_missing_year_and_preserves_current(tmp_path: P
     run = json.loads(record.read_bytes())
     note = next(item for item in answer["citations"] if item["id"] == "note-8")
     assert any(item["id"] == "note-8" for item in run["selected_context"])
-    client = create_app(SourceStore(Path(store[1])), tmp_path).test_client()
+    client = create_app(SourceStore(Path(store[1])), tmp_path, intent_model=None).test_client()
     assert "On March 4, 2022" in client.get(note["href"]).text
     actions = run["actions"]
     assert len(actions) == 1
@@ -271,7 +271,7 @@ def test_bounded_question_discards_a_late_search_and_replays_the_time_stop(
     ticks = iter([0, 100_000_000, 200_000_000])
     monkeypatch.setattr("frag.collection.perf_counter_ns", lambda: next(ticks))
     assert main(["ask-collection", GROWTH_QUESTION, "--mode", "bounded", "--initial-fact-limit", "1",
-                 "--max-seconds", "0.15", "--record", str(record), *store]) == 0
+                 "--max-seconds", "0.15", "--record", str(record), *store], intent_model=None) == 0
     run = json.loads(record.read_bytes())
     answer = run["outcome"]
     assert answer["stop_reason"] == "budget_exhausted"

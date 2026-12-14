@@ -1,5 +1,17 @@
 # Decision log
 
+## Interpret the question before acquiring a filing (#186 and #187)
+
+Use the local model to interpret supported revenue questions. Validate the
+structured operation, issuer mention, and fiscal-year inputs before lookup.
+Recording the request and reply allows replay through the same validation.
+
+For collection revenue lookup, reuse an eligible preserved original before
+calling EDGAR. Resolve the issuer to a CIK and verify candidate original
+10-Ks against their cover and issuer fiscal-year evidence. Preserve the
+selected original by content hash and use its existing evidence checks
+before returning a cited amount.
+
 ## Verify semantic statement claims against the original filing (#183)
 
 Interpret heading variations from the original text and table together.

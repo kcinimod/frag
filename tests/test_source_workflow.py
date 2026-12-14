@@ -18,7 +18,7 @@ def forbid_network(event, args):
         raise RuntimeError('network disabled for this workflow')
 sys.addaudithook(forbid_network)
 from frag.cli import main
-raise SystemExit(main())
+raise SystemExit(main(intent_model=None))
 """
 
 

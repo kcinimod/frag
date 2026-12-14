@@ -19,6 +19,8 @@ from replay import CLI
 
 ROOT = Path(__file__).resolve().parents[2]
 SERVER_CLI = """
+import json
+import re
 import sys
 def loopback_only(event, args):
     if event in {'socket.connect', 'socket.getaddrinfo', 'socket.gethostbyname'}:
@@ -27,7 +29,16 @@ def loopback_only(event, args):
             raise RuntimeError('External network access is disabled for the browser replay')
 sys.addaudithook(loopback_only)
 from frag.cli import main
-raise SystemExit(main())
+
+def fixture_interpretation(payload):
+    question = payload['messages'][-1]['content']
+    issuer = 'Microsoft' if 'Microsoft' in question else None
+    years = [int(year) for year in re.findall(r'FY([0-9]{4})', question)] if issuer else []
+    return json.dumps({'operation': ('growth' if len(years) == 2 else 'lookup') if issuer else 'clarify',
+                       'issuer': issuer, 'years': years, 'equal_length': False,
+                       'clarification': None if issuer else 'issuer'})
+
+raise SystemExit(main(intent_model=fixture_interpretation))
 """
 
 
@@ -65,7 +76,7 @@ def main() -> None:
                     context.route("**/*", lambda route: route.continue_()
                                   if route.request.url.startswith(origin + "/") else route.abort())
                     page = context.new_page()
-                    page.goto(origin)
+                    page.goto(origin + "/sources")
                     expect(page.get_by_text("No sources saved yet.")).to_be_visible()
                     page.get_by_label("HTML file").set_input_files(upload)
                     page.get_by_label("Synthetic fixture").check()
@@ -107,7 +118,7 @@ def main() -> None:
                         origin + "/api/sources",
                         lambda route: route.fulfill(json={"source_count": 1, "sources": [legacy]}),
                     )
-                    legacy_page.goto(origin)
+                    legacy_page.goto(origin + "/sources")
                     legacy_page.locator(".sources button").click()
                     expect(legacy_page.get_by_role("heading", name="Source record")).to_be_visible(timeout=1500)
                     expect(legacy_page.get_by_text("Revenue extraction is unavailable for this saved source.")).to_be_visible()
@@ -170,26 +181,29 @@ def main() -> None:
 
                     page.get_by_label("Prior fiscal year").fill("2021")
                     calculate.click()
-                    expect(growth.get_by_text("Missing reported consolidated revenue for FY2021 (prior).")).to_be_visible()
+                    expect(growth.get_by_text("FY2021 revenue evidence gap.", exact=False)).to_be_visible()
                     expect(growth.get_by_text("6.88%", exact=True)).to_have_count(0)
                     expect(page.get_by_text("FY2023 · USD 211,915,000,000 · Verified")).to_be_visible()
                     print("Browser growth replay passed: 6.88%, operation trace, both original cells, "
                           "all four applicable notes, three comparison disclosures, "
                           "and retained FY2023 evidence with a missing prior year.")
+                    if any(flag in sys.argv[1:] for flag in ("--chat-growth", "--lookup")):
+                        page.get_by_role("navigation", name="Workspace").get_by_role("link", name="Ask").click()
                     if "--chat-growth" in sys.argv[1:]:
-                        chat = page.get_by_role("region", name="Ask the filing")
+                        chat = page.get_by_role("region", name="Chat")
                         question = chat.get_by_role("textbox")
                         ask = chat.get_by_role("button", name="Ask", exact=True)
                         question.fill("What was revenue growth from FY2023 to FY2022?")
                         ask.click()
-                        expect(chat.get_by_text("name both fiscal years in order", exact=False)).to_be_visible()
-                        question.fill("How did reported consolidated revenue change from FY2022 to FY2023?")
+                        expect(chat.get_by_text("Name one company or ticker", exact=False)).to_be_visible()
+                        question.fill("How did Microsoft's reported consolidated revenue change from FY2022 to FY2023?")
                         ask.click()
                         expect(chat.get_by_text("6.88%", exact=True)).to_be_visible(timeout=35000)
                         expect(chat.get_by_text("unfavorable foreign currency impact", exact=False)).to_be_visible()
                         chat.get_by_text("Operation trace and operands").click()
                         expect(chat.get_by_text("13645000000", exact=False)).to_be_visible()
                         expect(chat.get_by_text("to_percent (divide) = 6.88", exact=True)).to_be_visible()
+                        chat.get_by_role("link", name="6.88% · Open original evidence").click()
                         for title, original_text in (
                             ("FY2022 Total revenue cell", "198,270"),
                             ("FY2023 Total revenue cell", "211,915"),
@@ -204,22 +218,23 @@ def main() -> None:
                                 excerpt.value.close()
                         print("Browser growth chat passed: clarification, 6.88%, trace, caveats, and original citations.")
                     if "--lookup" in sys.argv[1:]:
-                        chat = page.get_by_role("region", name="Ask the filing")
+                        chat = page.get_by_role("region", name="Chat")
                         question = chat.get_by_role("textbox")
                         ask = chat.get_by_role("button", name="Ask", exact=True)
                         question.fill("What was revenue?")
                         ask.click()
-                        expect(chat.get_by_text("Ask for annual reported consolidated revenue",
-                                                exact=False)).to_be_visible()
+                        expect(chat.locator(".ask-turn").last.get_by_text("Name one company or ticker",
+                                                                       exact=False)).to_be_visible()
                         for year, amount, cell in (
                             (2022, "198,270,000,000", "198,270"),
                             (2023, "211,915,000,000", "211,915"),
                         ):
-                            question.fill(f"What was FY{year} revenue?")
+                            question.fill(f"What was Microsoft's FY{year} revenue?")
                             ask.click()
-                            expect(chat.get_by_text(f"USD {amount}", exact=True)).to_be_visible(timeout=35000)
+                            turn = chat.locator(".ask-turn").last
+                            turn.get_by_role("link", name=f"USD {amount} · Open original evidence").click(timeout=35000)
                             with context.expect_page() as excerpt:
-                                chat.get_by_role("link", name=f"FY{year} Total revenue cell").click()
+                                turn.get_by_role("link", name=f"FY{year} Total revenue cell").click()
                             try:
                                 body = excerpt.value.locator("body")
                                 expect(body).to_contain_text(f"Total revenue {year} (In millions, except per share amounts) {cell}")
