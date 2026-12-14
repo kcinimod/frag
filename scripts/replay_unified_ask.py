@@ -25,7 +25,7 @@ FILING = f"{sec.ARCHIVES_URL}/1045810/{ACCESSION.replace('-', '')}/nvda-20250126
 
 
 def interpret(payload: dict[str, Any]) -> str:
-    question = payload["messages"][-1]["content"]
+    question = " ".join(item["content"] for item in payload["messages"] if item["role"] == "user")
     issuer = next((name for name in ("NVIDIA", "NVDA") if name in question), None)
     return json.dumps({
         "operation": "lookup" if issuer else "clarify",
@@ -61,10 +61,10 @@ def main() -> None:
 
     build_index = CollectionIndex.build
 
-    def load_scope(*args: Any, **kwargs: Any) -> CollectionIndex:
-        if not release_scope.wait(20):
+    def load_scope(store: SourceStore, *args: Any, **kwargs: Any) -> CollectionIndex:
+        if store.root.exists() and not release_scope.wait(20):
             raise TimeoutError("Browser did not release the controlled index build.")
-        return build_index(*args, **kwargs)
+        return build_index(store, *args, **kwargs)
 
     with TemporaryDirectory(dir=ROOT / "build") as directory, \
             patch.object(sec, "_fetch_response", fetch), \
@@ -86,7 +86,12 @@ def main() -> None:
                     right = desktop.locator("#ask-chat-panel").bounding_box()
                     assert left and right and left["x"] + left["width"] <= right["x"]
                     assert left["x"] < 40 and 1440 - right["x"] - right["width"] < 40
-                    submit(desktop, "NVIDIA FY2025 revenue")
+                    submit(desktop, "What was FY2025 revenue?")
+                    expect(desktop.get_by_text("Name one company or ticker", exact=False)).to_be_visible()
+                    assert not transport
+                    desktop.reload()
+                    expect(desktop.get_by_placeholder("Reply to the clarification")).to_be_visible()
+                    submit(desktop, "NVIDIA")
                     expect(desktop.get_by_role("button", name=re.compile("Find or acquire filing Running"))).to_be_visible()
                     release.set()
                     retrieving = desktop.get_by_role("button", name=re.compile("Retrieve evidence Running"))
@@ -108,9 +113,14 @@ def main() -> None:
                     cold_trace = desktop.url
                     assert transport == [sec.TICKER_INDEX_URL, SUBMISSIONS, FILING]
                     submit(desktop, "What was revenue in FY2023?")
-                    expect(desktop.get_by_text("Name one company or ticker", exact=False)).to_be_visible()
+                    expect(desktop.locator(".ask-turn").last.get_by_text("Name one company or ticker", exact=False)).to_be_visible()
                     assert len(transport) == 3
-                    desktop.get_by_role("link", name="View trace for NVIDIA FY2025 revenue").click()
+                    desktop.get_by_role("button", name="Ask a different question").click()
+                    expect(desktop.get_by_placeholder("NVIDIA FY2023 revenue")).to_be_visible()
+                    submit(desktop, "NVIDIA")
+                    expect(desktop.locator(".ask-turn").last.get_by_text("Name the fiscal year", exact=False)).to_be_visible()
+                    assert len(transport) == 3
+                    desktop.get_by_role("link", name="View trace for NVIDIA", exact=True).first.click()
                     assert desktop.url == cold_trace
                     expect(desktop.locator(".trace-stage")).to_have_count(5)
                     desktop.get_by_role("link", name="Source inspector").click()

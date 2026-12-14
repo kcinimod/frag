@@ -3,7 +3,7 @@
 import hashlib
 import json
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, replace
 from time import perf_counter_ns
 from typing import Any, Literal
@@ -16,7 +16,9 @@ from frag.dated_revenue import PARSER_VERSION as DATED_PARSER_VERSION
 from frag.filing_acquisition import FilingAcquisitionError, validate_acquired_filing
 from frag.growth import calculate_growth, disclosure_citations, note_citation_id
 from frag.lookup import METRIC, Planner, filing_lookup_gap, resolve_request
-from frag.revenue_intent import QuestionIntent, filing_issuer_aliases, interpret_question, replay_question
+from frag.revenue_intent import (
+    FOLLOW_UP_REASONS, ClarificationTurn, QuestionIntent, filing_issuer_aliases, interpret_question, replay_question,
+)
 from frag.sec import issuer_name_key
 from frag.store import SourceError, SourceNotFound, SourceStore, StoreMissing
 from frag.trace import MAX_ITEMS, QuestionTrace
@@ -914,17 +916,24 @@ def ask_collection(
     mode: Literal["one-pass", "bounded"] = "one-pass",
     budget: RecoveryBudget | None = None, trace: QuestionTrace | None = None,
     intent_model: Planner | None = None, acquire: AcquireFiling | None = None,
+    clarification_context: Sequence[ClarificationTurn] = (),
 ) -> dict[str, Any]:
     resolution_stage = (
-        trace.start("resolve_request", {"question": question, "scope": "collection"})
+        trace.start("resolve_request", {
+            "question": question, "scope": "collection",
+            **({"clarification_context": clarification_context} if clarification_context else {}),
+        })
         if trace is not None and intent_model is not None else ""
     )
-    intent = interpret_question(question, intent_model, filing_scope=False) if intent_model is not None else None
+    intent = interpret_question(
+        question, intent_model, filing_scope=False, clarification_context=clarification_context,
+    ) if intent_model is not None else None
     if trace is not None and intent is not None:
         payload = intent.receipt.get("request") or {}
         trace.finish(resolution_stage, {
             "model": payload.get("model"), "issuer": intent.issuer,
             "request": intent.request, **(intent.outcome or {}),
+            **({"clarification": intent.clarification} if intent.clarification in FOLLOW_UP_REASONS else {}),
         }, failed=intent.outcome is not None and intent.outcome["status"] not in ("clarify", "question_too_long"))
     return _ask_collection(
         index, question, record, context_limit, initial_fact_limit, mode,

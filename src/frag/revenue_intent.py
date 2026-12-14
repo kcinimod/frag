@@ -2,9 +2,9 @@
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypedDict
 
 from frag.filing_claims import unique_json_keys
 from frag.growth import METRIC
@@ -56,6 +56,7 @@ CLARIFICATIONS = {
     "operation": "Specify annual revenue for one fiscal year or percentage revenue growth between two fiscal years.",
     "unsupported": "Ask for annual reported consolidated revenue or percentage revenue growth.",
 }
+FOLLOW_UP_REASONS = frozenset({"issuer", "year", "operation"})
 ERROR_MESSAGES = {
     "model_unavailable": "Start the local model server and try again.",
     "model_timeout": "The local model timed out while interpreting the question.",
@@ -88,6 +89,26 @@ class QuestionIntent:
     issuer: str | None
     outcome: dict[str, str] | None
     receipt: dict[str, Any]
+    clarification: str | None = None
+
+
+class ClarificationTurn(TypedDict):
+    question: str
+    reason: str
+
+
+def read_clarification_context(value: object) -> list[ClarificationTurn]:
+    if not isinstance(value, list):
+        raise ValueError("Clarification context must be a list.")
+    turns: list[ClarificationTurn] = []
+    for item in value:
+        if not isinstance(item, dict) or set(item) != {"question", "reason"}:
+            raise ValueError("Each clarification turn needs a question and a reason.")
+        question, reason = item["question"], item["reason"]
+        if not isinstance(question, str) or not question.strip() or not isinstance(reason, str) or reason not in FOLLOW_UP_REASONS:
+            raise ValueError("Invalid clarification turn.")
+        turns.append({"question": question, "reason": reason})
+    return turns
 
 
 def filing_issuer_aliases(original: bytes) -> set[str]:
@@ -112,7 +133,9 @@ def filing_issuer_aliases(original: bytes) -> set[str]:
     return aliases
 
 
-def _payload(question: str, filing_scope: bool, model_alias: str) -> dict[str, Any]:
+def _payload(
+    question: str, filing_scope: bool, model_alias: str, context: Sequence[ClarificationTurn],
+) -> dict[str, Any]:
     if filing_scope:
         scope = (
             'A filing is open. Use issuer null when the question names no issuer. '
@@ -125,16 +148,29 @@ def _payload(question: str, filing_scope: bool, model_alias: str) -> dict[str, A
             'If the question names none, clarify instead of inventing one. Example: "Revenue for FY2022" -> '
             '{"operation":"clarify","issuer":null,"years":[],"equal_length":false,"clarification":"issuer"}'
         )
+    if context:
+        scope = (
+            "This is a collection lookup. The previous turns are one pending question. Interpret the final "
+            "user message as an answer to the last clarification. Keep the original revenue operation and "
+            "any information already supplied. Use an explicitly selected issuer, year, or operation when the "
+            "user chooses among alternatives. Clarify again if a required detail is still missing. "
+            'For example, "What was FY2022 revenue?", then "Name one company or ticker", then "Tesla" '
+            'means {"operation":"lookup","issuer":"Tesla","years":[2022],"equal_length":false,"clarification":null}.'
+        )
+    messages = [{"role": "system", "content": SYSTEM + scope}]
+    for turn in context:
+        messages.extend((
+            {"role": "user", "content": turn["question"]},
+            {"role": "assistant", "content": CLARIFICATIONS[turn["reason"]]},
+        ))
+    messages.append({"role": "user", "content": question})
     return {
         "model": model_alias,
         "temperature": 0,
         "seed": 42,
         "cache_prompt": False,
         "max_tokens": REPLY_TOKENS,
-        "messages": [
-            {"role": "system", "content": SYSTEM + scope},
-            {"role": "user", "content": question},
-        ],
+        "messages": messages,
         "response_format": {"type": "json_object", "schema": SCHEMA},
     }
 
@@ -159,7 +195,18 @@ def _specified_years(question: str) -> set[int]:
     return {int(label) if len(label) == 4 else 2000 + int(label) for label in labeled}
 
 
-def _parse(question: str, reply: str, filing_scope: bool, receipt: dict[str, Any]) -> QuestionIntent:
+def _clarify(reason: str, receipt: dict[str, Any]) -> QuestionIntent:
+    return QuestionIntent(None, None, {"status": "clarify", "message": CLARIFICATIONS[reason]}, receipt, reason)
+
+
+def _mentions_issuer(text: str, issuer: str) -> bool:
+    phrase = " ".join(issuer.casefold().split())
+    return re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", " ".join(text.casefold().split())) is not None
+
+
+def _parse(
+    question: str, reply: str, filing_scope: bool, receipt: dict[str, Any], context: Sequence[ClarificationTurn],
+) -> QuestionIntent:
     try:
         fields = json.loads(reply, object_pairs_hook=unique_json_keys)
     except (TypeError, ValueError, RecursionError) as exc:
@@ -176,32 +223,39 @@ def _parse(question: str, reply: str, filing_scope: bool, receipt: dict[str, Any
             or any(type(year) is not int or not 1000 <= year <= 9999 for year in years)
             or len(set(years)) != len(years)):
         raise InvalidModelResponse
-    if issuer is not None:
-        phrase = " ".join(issuer.casefold().split())
-        if re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", " ".join(question.casefold().split())) is None:
-            raise InvalidModelResponse
+    user_turns = [turn["question"] for turn in context] + [question]
+    combined = "\n".join(user_turns)
+    if issuer is not None and not any(_mentions_issuer(turn, issuer) for turn in user_turns):
+        raise InvalidModelResponse
     if operation == "clarify":
         if (issuer is not None or years or equal_length or not isinstance(clarification, str)
                 or clarification not in CLARIFICATIONS):
             raise InvalidModelResponse
-        return QuestionIntent(None, None, {"status": "clarify", "message": CLARIFICATIONS[clarification]}, receipt)
+        return _clarify(clarification, receipt)
     if (clarification is not None or (operation == "lookup" and (len(years) != 1 or equal_length))
             or (operation == "growth" and len(years) != 2)):
         raise InvalidModelResponse
-    year_text = question
+    replies = {turn["reason"]: response for turn, response in zip(context, user_turns[1:], strict=True)}
+    if issuer is not None and "issuer" in replies and not _mentions_issuer(replies["issuer"], issuer):
+        return _clarify("issuer", receipt)
+    year_text = combined
+    year_choice = replies.get("year", "")
     if issuer is not None and issuer.isascii() and issuer.isdecimal():
         explicit_cik = rf"\bCIK\s*[:#-]?\s*{re.escape(issuer)}(?!\w)"
-        cik_match = re.search(explicit_cik, question, re.I)
-        if cik_match is not None:
-            year_text = question[:cik_match.start()] + " " + question[cik_match.end():]
+        if re.search(explicit_cik, combined, re.I) is not None:
+            year_text = re.sub(explicit_cik, " ", combined, flags=re.I)
+            year_choice = re.sub(explicit_cik, " ", year_choice, flags=re.I)
         elif len(issuer) != 10:
             # A bare short number can be a reporting year, not an instruction to fetch a CIK.
             issuer = None
-    if (not _specified_years(year_text) <= set(years)
+    chosen_years = _specified_years(year_choice) | {
+        int(value) for value in re.findall(r"(?<![\w$])[1-9][0-9]{3}(?!\w)", year_choice)
+    }
+    if (not (chosen_years or _specified_years(year_text)) <= set(years)
             or not all(_has_year_reference(year_text, year) for year in years)):
-        return QuestionIntent(None, None, {"status": "clarify", "message": CLARIFICATIONS["year"]}, receipt)
+        return _clarify("year", receipt)
     if issuer is None and not filing_scope:
-        return QuestionIntent(None, None, {"status": "clarify", "message": CLARIFICATIONS["issuer"]}, receipt)
+        return _clarify("issuer", receipt)
     request: dict[str, Any] = {"operation": operation, "metric": METRIC}
     if operation == "lookup":
         request["fiscal_year"] = years[0]
@@ -219,17 +273,20 @@ def _failure(receipt: dict[str, Any], status: str) -> QuestionIntent:
 
 def interpret_question(
     question: str, model: QuestionModel, *, filing_scope: bool, model_alias: str | None = None,
+    clarification_context: Sequence[ClarificationTurn] = (),
 ) -> QuestionIntent:
     alias = model_alias or (question_model_alias() if model is propose_question else MODEL_ALIAS)
-    payload = _payload(question, filing_scope, alias)
+    payload = _payload(question, filing_scope, alias, clarification_context)
     receipt: dict[str, Any] = {"version": INTENT_VERSION, "request": None, "reply": None, "status": "complete"}
+    if clarification_context:
+        receipt["clarification_context"] = list(clarification_context)
     if _too_long(payload):
         return _failure(receipt, "question_too_long")
     receipt["request"] = payload
     try:
         reply = model(payload)
         receipt["reply"] = reply
-        return _parse(question, reply, filing_scope, receipt)
+        return _parse(question, reply, filing_scope, receipt, clarification_context)
     except ModelUnavailable:
         return _failure(receipt, "model_unavailable")
     except TimeoutError:
@@ -258,7 +315,10 @@ def replay_question(question: str, record: object, *, filing_scope: bool) -> Que
     alias = payload.get("model") if isinstance(payload, dict) else None
     if payload is not None and (not isinstance(alias, str) or not alias):
         raise ValueError("The saved question interpretation has no model name.")
-    outcome = interpret_question(question, use_saved_reply, filing_scope=filing_scope, model_alias=alias)
+    outcome = interpret_question(
+        question, use_saved_reply, filing_scope=filing_scope, model_alias=alias,
+        clarification_context=read_clarification_context(record.get("clarification_context", [])),
+    )
     if outcome.receipt != record:
         raise ValueError("The saved question interpretation does not match its replay.")
     return outcome

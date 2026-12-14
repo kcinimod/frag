@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react';
 
+type ClarificationTurn = { question: string; reason: 'issuer' | 'year' | 'operation' };
+
 export type TraceQuestion = {
   question: string;
 } & ({ scope: 'filing'; source_id: string; mode: 'filing' } |
-  { scope: 'collection'; mode: 'one-pass' | 'bounded' });
+  { scope: 'collection'; mode: 'one-pass' | 'bounded'; clarification_context?: ClarificationTurn[] });
 
 export type TraceStage = {
   id: string;
@@ -38,6 +40,7 @@ export type TraceRun = TraceQuestion & {
   detailsOmitted?: boolean;
   omittedStages?: number;
   questionTruncated?: boolean;
+  clarificationDismissed?: boolean;
 };
 
 const storageKey = 'frag.trace-runs.v1';
@@ -92,8 +95,23 @@ function questionRequest(question: TraceQuestion, trace: 'stream' | 'completed')
   return {
     method: 'POST', cache: 'no-store',
     headers: { 'X-Frag-Ask': '1', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question: question.question, mode: question.mode, trace }),
+    body: JSON.stringify({ question: question.question, mode: question.mode, trace,
+      clarification_context: question.scope === 'collection' ? question.clarification_context : undefined }),
   };
+}
+
+export function pendingClarification(run: TraceRun | undefined): ClarificationTurn[] {
+  if (run?.scope !== 'collection' || run.clarificationDismissed) return [];
+  const status = (run.outcome as { status?: string } | undefined)?.status;
+  const clarification = run.stages.find(stage => stage.kind === 'resolve_request')?.output?.clarification;
+  const context = run.clarification_context ?? [];
+  if (status === 'clarify' && !run.questionTruncated &&
+      (clarification === 'issuer' || clarification === 'year' || clarification === 'operation')) {
+    return [...context, { question: run.question, reason: clarification }];
+  }
+  if (run.status === 'interrupted' || run.status === 'failed' || status === 'model_unavailable' ||
+      status === 'model_timeout' || status === 'invalid_plan' || status === 'question_too_long') return context;
+  return [];
 }
 
 function applyEvent(run: TraceRun | undefined, event: TraceEvent, origin: TraceRun['origin']): TraceRun {
@@ -183,6 +201,9 @@ export function useTraceRuns() {
       await readEvents(response.body, event => {
         const starting = !received.run;
         received.run = applyEvent(received.run, event, 'explorer');
+        if (starting && received.run.scope === 'collection' && question.scope === 'collection') {
+          received.run = { ...received.run, clarification_context: question.clarification_context };
+        }
         retain(received.run);
         if (starting) onStart(received.run.id);
       });
@@ -226,7 +247,12 @@ export function useTraceRuns() {
     try { sessionStorage.removeItem(storageKey); } catch { /* Storage can be disabled. */ }
   }
 
-  return { runs, pending, streamError, stream, complete, clear };
+  function dismissClarification(id: string) {
+    const run = retained.current.find(item => item.id === id);
+    if (run) retain({ ...run, clarificationDismissed: true });
+  }
+
+  return { runs, pending, streamError, stream, complete, clear, dismissClarification };
 }
 
 export type TraceRuns = ReturnType<typeof useTraceRuns>;

@@ -20,6 +20,7 @@ from frag.filing_acquisition import acquire_annual_filing
 from frag.growth import calculate_growth
 from frag.local_model import propose_lookup, propose_question
 from frag.lookup import Planner, ask_revenue, lookup_citation
+from frag.revenue_intent import read_clarification_context
 from frag.sec import download_edgar_filing, download_microsoft_filing, search_edgar_filings
 from frag.store import (
     SourceConflict,
@@ -137,6 +138,12 @@ def create_app(
             raise SourceError("Enter a question about the preserved collection.")
         question, mode = data["question"], data.get("mode", "one-pass")
         trace_mode = _trace_mode(data.get("trace"))
+        try:
+            clarification_context = read_clarification_context(data.get("clarification_context", []))
+        except ValueError as exc:
+            raise SourceError(str(exc)) from exc
+        if clarification_context and intent_model is None:
+            raise SourceError("A local question model is required to continue a clarification.")
         if trace_mode and mode not in ("one-pass", "bounded"):
             raise SourceError("Choose one-pass or bounded collection retrieval.")
 
@@ -146,6 +153,7 @@ def create_app(
             return ask_collection(
                 store, question, mode=mode, trace=trace, intent_model=intent_model,
                 acquire=partial(acquire_annual_filing, user_agent=user_agent, trace=trace),
+                clarification_context=clarification_context,
             )
 
         return _question_response(app, run, trace_mode, clock=trace_clock, question=question,

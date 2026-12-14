@@ -79,6 +79,12 @@ tab. **Source inspector** manages and inspects saved filings. On mobile, Ask
 opens to **Chat** and the **Trace** tab opens the diagram. Tap a verified answer
 to open its original filing evidence.
 
+If Ask requests an issuer, year, or operation, reply in the same composer.
+For example, answer `NVIDIA` when Ask requests a company for `What was FY2023
+revenue?`. Use **Ask a different question** to leave the pending request and
+submit a fresh one. After the clarification is complete, the next question
+requires its own issuer.
+
 After building the browser workspace, verify desktop and mobile Ask with
 Google Chrome and the controlled SEC transport:
 

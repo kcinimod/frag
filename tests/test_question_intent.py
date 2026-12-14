@@ -11,7 +11,7 @@ from frag import cli, local_model
 from frag.collection import CollectionIndex, ask_collection, replay_collection
 from frag.local_model import InvalidModelResponse, ModelUnavailable
 from frag.lookup import METRIC
-from frag.revenue_intent import interpret_question, replay_question
+from frag.revenue_intent import ClarificationTurn, interpret_question, replay_question
 from frag.store import SourceStore
 from frag.web import create_app
 from test_verification_workflow import ARCHIVE
@@ -25,6 +25,49 @@ def retained_reply(
         "operation": operation, "years": years, "issuer": issuer,
         "equal_length": equal_length, "clarification": clarification,
     })
+
+
+@pytest.mark.parametrize("context,reply,model_reply,expected_year,reason", [
+    ([{"question": "What was FY2023 revenue?", "reason": "issuer"}], "NVIDIA",
+     retained_reply("lookup", [2023], "NVIDIA"), 2023, None),
+    ([{"question": "NVIDIA FY2022 or FY2023 revenue?", "reason": "year"}], "2023",
+     retained_reply("lookup", [2023], "NVIDIA"), 2023, None),
+    ([{"question": "NVIDIA FY2022 or FY2023 revenue?", "reason": "year"}], "2023",
+     retained_reply("lookup", [2022], "NVIDIA"), None, "year"),
+    ([{"question": "NVIDIA or Microsoft FY2023 revenue?", "reason": "issuer"}], "NVIDIA",
+     retained_reply("lookup", [2023], "Microsoft"), None, "issuer"),
+    ([{"question": "What was annual revenue?", "reason": "issuer"}, {"question": "NVIDIA", "reason": "year"}],
+     "FY2023", retained_reply("lookup", [2023], "NVIDIA"), 2023, None),
+])
+def test_clarification_uses_only_pending_turns_and_replays(
+    context: list[ClarificationTurn], reply: str, model_reply: str, expected_year: int | None, reason: str | None,
+) -> None:
+    def model(payload: dict[str, Any]) -> str:
+        assert [item["content"] for item in payload["messages"] if item["role"] == "user"] == [
+            *(item["question"] for item in context), reply,
+        ]
+        return model_reply
+
+    resolved = interpret_question(reply, model, filing_scope=False, clarification_context=context)
+    if expected_year is not None:
+        assert resolved.request is not None and resolved.request["fiscal_year"] == expected_year
+    else:
+        assert resolved.request is None and resolved.clarification == reason
+    assert replay_question(reply, resolved.receipt, filing_scope=False) == resolved
+
+
+def test_operation_clarification_uses_the_original_issuer_and_fiscal_year_pair() -> None:
+    reply = "Percentage growth, please."
+    result = interpret_question(
+        reply, lambda _: retained_reply("growth", [2023, 2022], "NVIDIA"), filing_scope=False,
+        clarification_context=[{
+            "question": "What changed for NVIDIA revenue between FY2022 and FY2023?",
+            "reason": "operation",
+        }],
+    )
+    assert result.issuer == "NVIDIA"
+    assert result.request == {"operation": "growth", "metric": METRIC, "prior_year": 2022, "current_year": 2023}
+    assert replay_question(reply, result.receipt, filing_scope=False) == result
 
 
 @pytest.mark.parametrize("wording,reply,expected,issuer", [

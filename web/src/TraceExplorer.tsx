@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { CanvasStage } from './TraceCanvas';
-import { traceHref, type TraceQuestion, type TraceRun, type TraceRuns, type TraceStage } from './traceRuns';
+import { pendingClarification, traceHref, type TraceQuestion, type TraceRun, type TraceRuns, type TraceStage } from './traceRuns';
 
 const TraceCanvas = lazy(() => import('./TraceCanvas'));
 
@@ -414,7 +414,9 @@ export function TraceExplorer({ visible, trace, runId, navigate, openLiveTrace, 
   const [question, setQuestion] = useState('');
   const [mode, setMode] = useState<'one-pass' | 'bounded'>('one-pass');
   const conversation = useRef<HTMLDivElement>(null);
+  const composer = useRef<HTMLInputElement>(null);
   const latest = trace.runs[0];
+  const clarification = pendingClarification(latest);
   const run = runId ? trace.runs.find(item => item.id === runId) : latest;
   const starting = trace.pending && !trace.runs.some(item => item.status === 'running');
   useEffect(() => {
@@ -465,15 +467,27 @@ export function TraceExplorer({ visible, trace, runId, navigate, openLiveTrace, 
         {starting && <p role="status">Starting…</p>}
         {trace.streamError && <p className="error" role="alert">{trace.streamError}</p>}
       </div>
+      {latest && clarification.length > 0 && <div className="section-head" aria-label="Pending clarification">
+        <span>Reply to continue this question.</span>
+        <button type="button" disabled={!!trace.pending} onClick={() => {
+          trace.dismissClarification(latest.id);
+          setQuestion('');
+          composer.current?.focus();
+        }}>
+          Ask a different question
+        </button>
+      </div>}
       <form className="ask-composer" onSubmit={event => {
         event.preventDefault();
         if (!question.trim() || trace.pending) return;
-        const request: TraceQuestion = { question: question.trim(), scope: 'collection', mode };
+        const request: TraceQuestion = { question: question.trim(), scope: 'collection', mode,
+          clarification_context: clarification.length ? clarification : undefined };
         navigate('/traces');
         void trace.stream(request, id => { setQuestion(''); openLiveTrace(id); });
       }}>
         <label className="visually-hidden" htmlFor="ask-question">Question</label>
-        <input id="ask-question" value={question} placeholder="NVIDIA FY2023 revenue" required
+        <input id="ask-question" ref={composer} value={question}
+          placeholder={clarification.length ? 'Reply to the clarification' : 'NVIDIA FY2023 revenue'} required
           autoComplete="off" disabled={!!trace.pending} onChange={event => setQuestion(event.target.value)} />
         <label className="visually-hidden" htmlFor="ask-mode">Retrieval mode</label>
         <select id="ask-mode" value={mode} disabled={!!trace.pending}
