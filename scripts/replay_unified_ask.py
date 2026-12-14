@@ -14,6 +14,7 @@ from playwright.sync_api import Page, expect, sync_playwright
 from werkzeug.serving import make_server
 
 from frag import sec
+from frag.collection import CollectionIndex
 from frag.store import SourceStore
 from frag.web import create_app
 
@@ -41,6 +42,7 @@ def submit(page: Page, question: str) -> None:
 def main() -> None:
     original = gzip.decompress((ROOT / "artifacts/phase06/originals/nvda-20250126.htm.gz").read_bytes())
     release = Event()
+    release_scope = Event()
     transport: list[str] = []
     routes = {
         sec.TICKER_INDEX_URL: json.dumps({"0": {"ticker": "NVDA", "title": "NVIDIA CORP", "cik_str": 1045810}}).encode(),
@@ -57,8 +59,16 @@ def main() -> None:
             raise TimeoutError("Browser did not release the controlled filing response.")
         return routes[url]
 
+    build_index = CollectionIndex.build
+
+    def load_scope(*args: Any, **kwargs: Any) -> CollectionIndex:
+        if not release_scope.wait(20):
+            raise TimeoutError("Browser did not release the controlled index build.")
+        return build_index(*args, **kwargs)
+
     with TemporaryDirectory(dir=ROOT / "build") as directory, \
             patch.object(sec, "_fetch_response", fetch), \
+            patch.object(CollectionIndex, "build", side_effect=load_scope), \
             patch.dict(os.environ, {"SEC_USER_AGENT": "FRAG browser fixture test@example.invalid"}):
         app = create_app(SourceStore(Path(directory) / "store"), ROOT / "web/dist", intent_model=interpret)
         with make_server("127.0.0.1", 0, app, threaded=True) as server:
@@ -79,8 +89,22 @@ def main() -> None:
                     submit(desktop, "NVIDIA FY2025 revenue")
                     expect(desktop.get_by_role("button", name=re.compile("Find or acquire filing Running"))).to_be_visible()
                     release.set()
+                    retrieving = desktop.get_by_role("button", name=re.compile("Retrieve evidence Running"))
+                    expect(retrieving).to_be_visible()
+                    retrieval_id = retrieving.get_attribute("data-stage-id")
+                    assert retrieval_id
+                    retrieving.click()
+                    release_scope.set()
                     first = desktop.get_by_role("link", name=re.compile("130,497.*Open original evidence"))
                     expect(first).to_be_visible()
+                    expect(desktop.locator(".trace-stage")).to_have_count(5)
+                    retrieval_stage = desktop.get_by_role("button", name=re.compile("Retrieve evidence Finished"))
+                    expect(retrieval_stage).to_have_attribute("data-stage-id", retrieval_id)
+                    expect(desktop.get_by_role("button", name=re.compile("Load evidence scope"))).to_have_count(0)
+                    retrieval_details = desktop.get_by_role("region", name="Stage details")
+                    expect(retrieval_details).to_contain_text("Snapshot id")
+                    expect(retrieval_details).to_contain_text("Ranked candidates")
+                    retrieval_details.get_by_role("button", name="Close stage details").click()
                     cold_trace = desktop.url
                     assert transport == [sec.TICKER_INDEX_URL, SUBMISSIONS, FILING]
                     submit(desktop, "What was revenue in FY2023?")
@@ -88,6 +112,7 @@ def main() -> None:
                     assert len(transport) == 3
                     desktop.get_by_role("link", name="View trace for NVIDIA FY2025 revenue").click()
                     assert desktop.url == cold_trace
+                    expect(desktop.locator(".trace-stage")).to_have_count(5)
                     desktop.get_by_role("link", name="Source inspector").click()
                     expect(desktop.get_by_role("heading", name="Source inspector")).to_be_visible()
                     expect(desktop.get_by_role("button", name="Ask", exact=True)).to_have_count(0)
@@ -110,6 +135,7 @@ def main() -> None:
                     excerpt.close()
                     evidence.get_by_role("button", name="Close evidence").tap()
                     mobile.get_by_role("button", name="Trace", exact=True).tap()
+                    expect(mobile.locator(".trace-stage")).to_have_count(5)
                     stage = mobile.get_by_role("button", name=re.compile("Find or acquire filing Finished"))
                     stage.tap()
                     panel = mobile.get_by_role("region", name="Stage details")
@@ -124,6 +150,7 @@ def main() -> None:
                     browser.close()
             finally:
                 release.set()
+                release_scope.set()
                 server.shutdown()
                 thread.join(timeout=5)
 

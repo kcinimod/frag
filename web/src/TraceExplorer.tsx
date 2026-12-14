@@ -85,6 +85,43 @@ function flattenFlow(nodes: FlowStage[]): TraceStage[] {
   return nodes.flatMap(({ stage, children }) => [stage, ...flattenFlow(children)]);
 }
 
+function groupEvidenceRetrieval(run: TraceRun): TraceRun {
+  const scopeIndex = run.stages.findIndex(stage => stage.kind === 'load_scope' && !stage.parent_id);
+  if (run.scope !== 'collection' || scopeIndex < 1) return run;
+
+  const scope = run.stages[scopeIndex];
+  const retrieval = run.stages[scopeIndex + 1];
+  if (retrieval && (retrieval.kind !== 'retrieve_evidence' || retrieval.parent_id)) return run;
+  if (!retrieval && scope.status === 'finished' && run.status !== 'running') return run;
+
+  const status = retrieval?.status ?? (scope.status === 'finished' ? 'running' : scope.status);
+  const duration = retrieval?.start_ms !== undefined && retrieval.duration_ms !== undefined && scope.start_ms !== undefined
+    ? retrieval.start_ms + retrieval.duration_ms - scope.start_ms
+    : retrieval?.duration_ms;
+  const grouped: TraceStage = {
+    id: scope.id,
+    kind: 'retrieve_evidence',
+    status,
+    start_ms: scope.start_ms,
+    duration_ms: retrieval ? duration : status === 'running' ? undefined : scope.duration_ms,
+    input: scope.input ? { evidence_scope: scope.input, ...retrieval?.input } : retrieval?.input,
+    output: scope.output ? {
+      evidence_scope: { ...scope.output, status: scope.status, duration_ms: scope.duration_ms },
+      ...retrieval?.output,
+    } : retrieval?.output,
+    evidence_refs: [...new Set([...(scope.evidence_refs ?? []), ...(retrieval?.evidence_refs ?? [])])],
+  };
+  const stages = run.stages.filter(stage => stage !== retrieval).map(stage => {
+    if (stage === scope) return grouped;
+    return retrieval && stage.parent_id === retrieval.id ? { ...stage, parent_id: grouped.id } : stage;
+  });
+  return {
+    ...run,
+    stages,
+    currentStageId: retrieval && run.currentStageId === retrieval.id ? grouped.id : run.currentStageId,
+  };
+}
+
 function positionDetails(popup: HTMLElement, anchor: HTMLElement) {
   const bounds = anchor.getBoundingClientRect();
   const { clientWidth: width, clientHeight: height } = document.documentElement;
@@ -393,7 +430,7 @@ export function TraceExplorer({ visible, trace, runId, navigate, openLiveTrace, 
         onClick={() => setView('trace')}>Trace</button>
     </div>
     <div className="ask-trace" id="ask-trace-panel" aria-label="Live trace">
-      {run ? <TraceFlow key={run.id} run={run} visible={visible} /> :
+      {run ? <TraceFlow key={run.id} run={groupEvidenceRetrieval(run)} visible={visible} /> :
         <section className="panel ask-trace-empty">
           <h2>{runId ? 'Trace unavailable' : 'Live trace'}</h2>
           <p>{runId ? 'Choose a retained question in Chat.' : 'Submit a question to see the stages used to answer it.'}</p>

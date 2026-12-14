@@ -73,7 +73,8 @@ Omit `--offline` on the first run if uv needs to fetch Playwright.
 Open **Ask** to see the trace diagram on the left and the conversation on the
 right. Enter an issuer and fiscal year, such as `NVIDIA FY2023 revenue`. The
 live trace records interpretation, filing reuse or acquisition, and evidence
-checks from the same request. **View trace** recalls a prior turn in the current
+checks from the same request. **Retrieve evidence** includes the scope and index
+details. **View trace** recalls a prior turn in the current
 tab. **Source inspector** manages and inspects saved filings. On mobile, Ask
 opens to **Chat** and the **Trace** tab opens the diagram. Tap a verified answer
 to open its original filing evidence.
