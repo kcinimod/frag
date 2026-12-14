@@ -1,5 +1,11 @@
 # Project status
 
+## Sources in Ask (#195)
+
+Ask includes an on-demand Sources panel for preserved filings, metadata,
+reported observations, and original evidence. Answer and trace links open
+the specific filing. Filing acquisition starts from an Ask question.
+
 ## Unified Ask workspace (#188 through #190)
 
 The browser exposes one issuer-driven Ask composer. The desktop workspace

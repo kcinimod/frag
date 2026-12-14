@@ -123,9 +123,19 @@ def main() -> None:
                     desktop.get_by_role("link", name="View trace for NVIDIA", exact=True).first.click()
                     assert desktop.url == cold_trace
                     expect(desktop.locator(".trace-stage")).to_have_count(5)
-                    desktop.get_by_role("link", name="Source inspector").click()
-                    expect(desktop.get_by_role("heading", name="Source inspector")).to_be_visible()
-                    expect(desktop.get_by_role("button", name="Ask", exact=True)).to_have_count(0)
+                    desktop.get_by_role("textbox", name="Question").fill("NVIDIA FY2024 revenue")
+                    desktop.get_by_role("region", name="Trace run").get_by_role("link", name="Open source filing").click()
+                    drawer = desktop.get_by_role("dialog", name="Sources")
+                    expect(drawer.get_by_role("heading", name="NVIDIA CORP")).to_be_visible()
+                    expect(drawer.get_by_role("link", name=re.compile("NVIDIA CORP.*FY2025"))).to_be_visible()
+                    expect(drawer.get_by_text(ACCESSION, exact=True)).to_be_visible()
+                    expect(drawer.get_by_role("button", name=re.compile("Find filings|Preserve source|Download"))).to_have_count(0)
+                    expect(drawer.locator("input[type=file]")).to_have_count(0)
+                    desktop.keyboard.press("Escape")
+                    expect(drawer).to_be_hidden()
+                    assert desktop.url == cold_trace
+                    expect(desktop.get_by_role("textbox", name="Question")).to_have_value("NVIDIA FY2024 revenue")
+                    expect(desktop.locator(".trace-stage")).to_have_count(5)
 
                     mobile = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
                     mobile.goto(origin)
@@ -144,6 +154,16 @@ def main() -> None:
                     expect(excerpt.locator("body")).to_contain_text("26,974")
                     excerpt.close()
                     evidence.get_by_role("button", name="Close evidence").tap()
+                    mobile.get_by_role("region", name="Chat").get_by_role("link", name="Open source filing").tap()
+                    mobile_drawer = mobile.get_by_role("dialog", name="Sources")
+                    expect(mobile_drawer.get_by_role("heading", name="NVIDIA CORP")).to_be_visible()
+                    mobile_drawer.get_by_text(re.compile(r"FY2023.*Verified")).tap()
+                    with mobile.expect_popup() as source_excerpt:
+                        mobile_drawer.get_by_role("link", name="Open original revenue cell").tap()
+                    expect(source_excerpt.value.locator("body")).to_contain_text("26,974")
+                    source_excerpt.value.close()
+                    mobile_drawer.get_by_role("button", name="Close sources").tap()
+                    expect(mobile.get_by_role("textbox", name="Question")).to_have_value("NVIDIA FY2024 revenue")
                     mobile.get_by_role("button", name="Trace", exact=True).tap()
                     expect(mobile.locator(".trace-stage")).to_have_count(5)
                     stage = mobile.get_by_role("button", name=re.compile("Find or acquire filing Finished"))
@@ -156,6 +176,10 @@ def main() -> None:
                     expect(answer).to_be_visible()
                     assert mobile.evaluate("document.documentElement.scrollWidth <= innerWidth")
                     assert len(transport) == 3
+                    legacy_source = app.test_client().get('/api/sources').get_json()["sources"][0]["source_id"]
+                    legacy = browser.new_page()
+                    legacy.goto(f"{origin}/sources?source={legacy_source}")
+                    expect(legacy.get_by_role("dialog", name="Sources").get_by_text(ACCESSION, exact=True)).to_be_visible()
                     print("Desktop and mobile Ask passed. One cold acquisition, offline reuse, and original evidence reopened.")
                     browser.close()
             finally:

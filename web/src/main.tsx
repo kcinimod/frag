@@ -1,5 +1,5 @@
 import { TraceExplorer } from './TraceExplorer';
-import { traceHref, useTraceRuns } from './traceRuns';
+import { traceHref, useTraceRuns, type TraceRun } from './traceRuns';
 import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
@@ -65,15 +65,6 @@ type Source = {
   };
 };
 
-type FilingMatch = {
-  cik: string;
-  company: string;
-  accession: string;
-  form: string;
-  filing_date: string;
-  report_date: string | null;
-};
-
 const fields = [
   ['company', 'Company'], ['accession', 'Accession'], ['form', 'Form'],
   ['filing_date', 'Filing date'], ['source_url', 'Source URL'],
@@ -103,12 +94,6 @@ async function api<T>(path: string, options?: RequestInit): Promise<T> {
     throw new Error(problem?.error ?? `Request failed (${response.status}).`);
   }
   return response.json();
-}
-
-function secRequest<T>(path: string, data?: Record<string, string>): Promise<T> {
-  const headers = new Headers({ 'X-Frag-Download': '1' });
-  if (data) headers.set('Content-Type', 'application/json');
-  return api<T>(path, { method: 'POST', headers, body: data && JSON.stringify(data) });
 }
 
 type GrowthIssue = {
@@ -450,7 +435,11 @@ function SourceDetail({ source }: { source: Source }) {
           <li key={`${diagnostic.code}-${diagnostic.fiscal_year ?? 'source'}`}>{diagnostic.message}</li>
         ))}</ul>
       )}
-      {source.facts.map(fact => <RevenueDetail fact={fact} key={fact.fact_id} />)}
+      {source.facts.map(fact => <RevenueDetail fact={fact} key={fact.fact_id}
+        evidenceHref={fact.status === 'verified' && fact.locators.value && source.facts.filter(item =>
+          item.status === 'verified' && item.reporting_period.fiscal_year === fact.reporting_period.fiscal_year).length === 1
+          ? `/api/sources/${encodeURIComponent(source.source_id)}/lookup/citations/${fact.reporting_period.fiscal_year}/revenue`
+          : undefined} />)}
       {source.comparison && source.facts.length > 0 && (
         <section aria-labelledby="comparison-title">
           <h3 id="comparison-title">{comparisonYears.length === 2
@@ -503,11 +492,12 @@ function revenueAmount(fact: RevenueFact) {
     : 'Unknown amount';
 }
 
-function RevenueDetail({ fact }: { fact: RevenueFact }) {
+function RevenueDetail({ fact, evidenceHref }: { fact: RevenueFact; evidenceHref?: string }) {
   const { fiscal_year: year, start, end } = fact.reporting_period;
   return (
     <details className="fact">
       <summary>FY{year} · {revenueAmount(fact)} · {fact.status === 'verified' ? 'Verified' : 'Provisional'}</summary>
+      {evidenceHref && <p><a href={evidenceHref} target="_blank" rel="noopener noreferrer">Open original revenue cell</a></p>}
       <dl>
         <dt>Original label and amount</dt><dd>{fact.metric_label} · {fact.raw_amount || 'Unknown'}</dd>
         <dt>Currency</dt><dd>{fact.currency ?? 'Unknown'}</dd>
@@ -541,286 +531,144 @@ function RevenueDetail({ fact }: { fact: RevenueFact }) {
   );
 }
 
+function SourcesPanel({ open, selectedId, completedRunId, sourceHref, navigate, close }: {
+  open: boolean;
+  selectedId: string | null;
+  completedRunId?: string;
+  sourceHref: (id: string) => string;
+  navigate: (href: string) => void;
+  close: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [sources, setSources] = useState<Source[]>([]);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const selected = sources.find(source => source.source_id === selectedId);
+
+  useEffect(() => {
+    const panel = dialog.current;
+    if (open && panel && !panel.open) panel.showModal();
+    else if (!open && panel?.open) panel.close();
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    setLoading(true);
+    setError('');
+    api<{ sources: Source[] }>('/api/sources', { signal: controller.signal }).then(result => {
+      if (!controller.signal.aborted) setSources(result.sources);
+    }).catch((problem: unknown) => {
+      if (!controller.signal.aborted) setError(problem instanceof Error ? problem.message : String(problem));
+    }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [open, completedRunId]);
+
+  return <dialog ref={dialog} className="source-drawer" aria-labelledby="sources-title"
+    onCancel={event => { event.preventDefault(); close(); }}>
+    <header className="section-head source-drawer-header">
+      <h2 id="sources-title">Sources</h2>
+      <button type="button" autoFocus onClick={close}>Close sources</button>
+    </header>
+    {error && <p className="error" role="alert">{error}</p>}
+    {loading && <p className="muted" role="status">Loading sources...</p>}
+    {!loading && !error && sources.length === 0 && <p className="muted">Ask a question to find and save a filing.</p>}
+    <div className="source-drawer-body">
+      {!!sources.length && <nav aria-label="Saved filings"><ul className="sources">
+        {sources.map(source => <li key={source.source_id}>
+          <a href={sourceHref(source.source_id)} aria-current={source.source_id === selectedId ? 'page' : undefined}
+            onClick={event => followLink(event, () => navigate(sourceHref(source.source_id)))}>
+            <strong>{savedSourceTitle(source)}</strong>
+            <span>{provenanceLabel(source)}</span>
+          </a>
+        </li>)}
+      </ul></nav>}
+      {selected ? <SourceDetail key={selected.source_id} source={selected} /> :
+        !loading && !error && selectedId && <p role="status">This saved filing is unavailable.</p>}
+    </div>
+  </dialog>;
+}
+
+function sourceIdsForRun(run: TraceRun): string[] {
+  const result = run.outcome as {
+    source_id?: string;
+    source?: { source_id?: string };
+    fact?: { source_id?: string };
+    citations?: { source_id?: string }[];
+    operands?: { source_id?: string }[];
+  } | undefined;
+  const ids = [
+    run.scope === 'filing' ? run.source_id : undefined,
+    result?.source_id, result?.source?.source_id, result?.fact?.source_id,
+    ...((result?.citations ?? []).map(item => item.source_id)),
+    ...((result?.operands ?? []).map(item => item.source_id)),
+    run.stages.find(stage => stage.kind === 'acquire_filing')?.output?.source_id,
+  ];
+  return [...new Set(ids.filter((id): id is string => typeof id === 'string' && id.length > 0))];
+}
+
 function App() {
   const trace = useTraceRuns();
   const [route, setRoute] = useState(() => new URL(window.location.href));
-  const [lastExplorerHref, setLastExplorerHref] = useState(() =>
-    location.pathname === '/traces' ? location.pathname + location.search : '/traces');
-  const [sources, setSources] = useState<Source[]>([]);
-  const [selectedId, setSelectedId] = useState(() => new URLSearchParams(window.location.search).get('source'));
-  const [filings, setFilings] = useState<FilingMatch[] | null>(null);
-  const [chosenAccession, setChosenAccession] = useState('');
-  const [listError, setListError] = useState('');
-  const [uploadError, setUploadError] = useState('');
-  const [downloadError, setDownloadError] = useState('');
-  const [downloadNotice, setDownloadNotice] = useState('');
-  const [notice, setNotice] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [uploading, setUploading] = useState(false);
-  const [downloading, setDownloading] = useState(false);
-  const [searching, setSearching] = useState(false);
-  const selected = sources.find(source => source.source_id === selectedId);
-  const chosenFiling = filings?.find(filing => filing.accession === chosenAccession);
-  const busy = loading || uploading || downloading || searching;
-  const hasCachedFiling = sources.some(source =>
-    source.provenance.kind === 'sec_download' && source.accession === '0000950170-23-035122',
-  );
-  const explorer = route.pathname === '/traces' ||
-    (route.pathname === '/' && !route.searchParams.has('source'));
   const runId = route.searchParams.get('run');
-  const run = trace.runs.find(item => item.id === runId);
-  const inspectorSource = run?.scope === 'filing' ? run.source_id : selectedId;
-  const inspectorHref = inspectorSource ? `/sources?source=${encodeURIComponent(inspectorSource)}` : '/sources';
-  const liveRun = trace.runs.find(item => item.origin === 'explorer' && item.status === 'running');
-  const explorerHref = liveRun ? traceHref(liveRun.id) : lastExplorerHref;
-  const explorerRunId = explorer ? runId : new URL(explorerHref, location.origin).searchParams.get('run');
+  const selectedId = route.searchParams.get('source');
+  const sourcesOpen = route.pathname === '/sources' || route.searchParams.has('source') || route.searchParams.has('sources');
+  const latest = trace.runs[0];
 
   useEffect(() => {
-    document.title = explorer ? 'FRAG · Trace Explorer' : 'FRAG · Source inspector';
-  }, [explorer]);
-
-  function navigate(href: string, replace = false) {
-    if (replace) history.replaceState(null, '', href);
-    else if (href !== location.pathname + location.search) history.pushState(null, '', href);
-    const next = new URL(window.location.href);
-    setRoute(next);
-    if (next.pathname === '/sources' || next.searchParams.has('source')) {
-      setSelectedId(next.searchParams.get('source'));
-    } else setLastExplorerHref(next.pathname + next.search);
-  }
-
-  function openLiveTrace(id: string) {
-    if (location.pathname !== '/traces') setLastExplorerHref(traceHref(id));
-    else if (!new URLSearchParams(location.search).has('run')) navigate(traceHref(id), true);
-  }
-
-  useEffect(() => {
-    function restoreRoute() {
-      const next = new URL(window.location.href);
-      setRoute(next);
-      if (next.pathname === '/sources' || next.searchParams.has('source')) setSelectedId(next.searchParams.get('source'));
-      else setLastExplorerHref(next.pathname + next.search);
-    }
+    document.title = 'FRAG - Ask';
+    function restoreRoute() { setRoute(new URL(window.location.href)); }
     window.addEventListener('popstate', restoreRoute);
     return () => window.removeEventListener('popstate', restoreRoute);
   }, []);
 
-  function selectSource(source: Source) {
-    setSelectedId(source.source_id);
-    const url = new URL(window.location.href);
-    url.searchParams.set('source', source.source_id);
-    window.history.replaceState(null, '', url);
-    setRoute(url);
+  function navigate(href: string, replace = false) {
+    if (replace) history.replaceState(null, '', href);
+    else if (href !== location.pathname + location.search) history.pushState(null, '', href);
+    setRoute(new URL(window.location.href));
   }
 
-  function openSource(source: Source) {
-    setSources(current => [...current.filter(item => item.source_id !== source.source_id), source]);
-    selectSource(source);
+  function sourceHref(id?: string) {
+    const url = new URL(runId ? traceHref(runId) : '/', location.origin);
+    url.searchParams.set(id ? 'source' : 'sources', id ?? '1');
+    return url.pathname + url.search;
   }
 
-  async function refresh() {
-    setLoading(true);
-    setListError('');
-    try {
-      const catalogue = await api<{ sources: Source[] }>('/api/sources');
-      setSources(catalogue.sources);
-    } catch (error) {
-      setListError(String(error instanceof Error ? error.message : error));
-    } finally {
-      setLoading(false);
-    }
+  function openLiveTrace(id: string) {
+    const url = new URL(location.href);
+    if (url.searchParams.has('run')) return;
+    url.pathname = '/traces';
+    url.searchParams.set('run', id);
+    navigate(url.pathname + url.search, true);
   }
 
-  useEffect(() => { if (!explorer) void refresh(); }, [explorer]);
-
-  async function upload(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    setUploading(true);
-    setNotice('');
-    setUploadError('');
-    try {
-      const source = await api<Source>('/api/sources', {
-        method: 'POST', body: new FormData(form), headers: { 'X-Frag-Upload': '1' },
-      });
-      openSource(source);
-      setNotice('Source saved and open for inspection.');
-    } catch (error) {
-      setUploadError(error instanceof Error ? error.message : String(error));
-    } finally {
-      setUploading(false);
-    }
+  function renderSources(run: TraceRun) {
+    const ids = sourceIdsForRun(run);
+    return ids.length > 0 && <div className="ask-source-links">
+      {ids.map((id, index) => <a key={id} href={sourceHref(id)}
+        onClick={event => followLink(event, () => navigate(sourceHref(id)))}>
+        {ids.length === 1 ? 'Open source filing' : `Open source filing ${index + 1}`}
+      </a>)}
+    </div>;
   }
 
-  async function searchFilings(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    setSearching(true);
-    setFilings(null);
-    setChosenAccession('');
-    setDownloadError('');
-    setDownloadNotice('');
-    try {
-      const result = await secRequest<{ filings: FilingMatch[] }>('/api/filings/search', {
-        company: String(fields.get('company')).trim(), year: String(fields.get('year')),
-        form: String(fields.get('filingForm')),
-      });
-      setFilings(result.filings);
-      setChosenAccession(result.filings[0]?.accession ?? '');
-    } catch (error) {
-      setDownloadError(error instanceof Error ? error.message : String(error));
-    } finally {
-      setSearching(false);
-    }
-  }
-
-  async function download(filing?: FilingMatch) {
-    setDownloading(true);
-    setDownloadError('');
-    setDownloadNotice('');
-    try {
-      const source = await secRequest<Source>('/api/sources/download', filing && {
-        company: filing.cik, year: filing.filing_date.slice(0, 4), form: filing.form,
-        accession: filing.accession,
-      });
-      openSource(source);
-      setDownloadNotice('SEC filing open for inspection.');
-    } catch (error) {
-      setDownloadError(error instanceof Error ? error.message : String(error));
-    } finally {
-      setDownloading(false);
-    }
-  }
-
-  return (
-    <main className={explorer ? 'trace-page' : undefined}>
-      <header className="masthead">
-        <span>FRAG</span>
-        <nav aria-label="Workspace">
-          <a href={inspectorHref} aria-current={!explorer ? 'page' : undefined}
-            onClick={event => followLink(event, () => navigate(inspectorHref))}>Source inspector</a>
-          <a href={explorerHref} aria-current={explorer ? 'page' : undefined}
-            onClick={event => followLink(event, () => navigate(explorerHref))}>Ask</a>
-        </nav>
-        <h1>{explorer ? 'Ask' : 'Source inspector'}</h1>
-      </header>
-      <TraceExplorer visible={explorer} trace={trace} runId={explorerRunId}
-        navigate={navigate} openLiveTrace={openLiveTrace} renderAnswer={item => item.scope === 'filing'
-          ? <FilingOutcome result={item.outcome as RevenueAnswer} sourceId={item.source_id} />
-          : <CollectionOutcome result={item.outcome as CollectionResult} />} />
-      <div hidden={explorer}>
-      <div className="workspace">
-        <aside>
-          <section className="panel download" aria-labelledby="download-title">
-            <h2 id="download-title">SEC EDGAR</h2>
-            <form onSubmit={searchFilings} onChange={() => {
-              setFilings(null);
-              setDownloadError('');
-              setDownloadNotice('');
-            }}>
-              <label>
-                Company ticker or SEC CIK
-                <input name="company" maxLength={20} placeholder="MSFT or 789019"
-                  autoCapitalize="characters" spellCheck={false} required disabled={busy} />
-              </label>
-              <div className="filing-filters">
-                <label>
-                  Filing year
-                  <input name="year" inputMode="numeric" pattern="[0-9]{4}" maxLength={4}
-                    defaultValue={new Date().getFullYear()} required disabled={busy} />
-                </label>
-                <label>
-                  SEC form
-                  <input name="filingForm" list="filing-forms" defaultValue="10-K" maxLength={30}
-                    autoCapitalize="characters" spellCheck={false} required disabled={busy} />
-                  <datalist id="filing-forms">
-                    {['10-K', '10-Q', '8-K', '20-F', '40-F', '6-K', '10-K/A', '10-Q/A'].map(form =>
-                      <option key={form} value={form} />,
-                    )}
-                  </datalist>
-                </label>
-              </div>
-              <button className="primary" type="submit" disabled={busy}>Find filings</button>
-            </form>
-            {filings?.length === 0 && <p className="muted" role="status">No matching HTML filings.</p>}
-            {chosenFiling && (
-              <div className="filing-results">
-                <label>
-                  {chosenFiling.company} filings
-                  <select value={chosenAccession} onChange={event => setChosenAccession(event.target.value)}
-                    disabled={busy}>
-                    {filings?.map(filing => (
-                      <option key={filing.accession} value={filing.accession}>
-                        {filing.form} filed {filing.filing_date}
-                        {filing.report_date ? ` · Period ended ${filing.report_date}` : ''} · {filing.accession}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button className="primary" type="button" disabled={busy} onClick={() => void download(chosenFiling)}>
-                  Download selected filing
-                </button>
-              </div>
-            )}
-            <button type="button" disabled={busy} onClick={() => void download()}>
-              {hasCachedFiling ? 'Open cached Microsoft FY2023 10-K' : 'Download Microsoft FY2023 10-K'}
-            </button>
-            {downloadError && <p className="error" role="alert">{downloadError}</p>}
-            <div className="muted" role="status">
-              {searching && 'Searching SEC EDGAR…'}
-              {downloading && 'Retrieving the SEC filing…'}
-              {!searching && !downloading && downloadNotice}
-            </div>
-          </section>
-          <section className="panel" aria-labelledby="upload-title">
-            <h2 id="upload-title">Upload HTML</h2>
-            <form onSubmit={upload}>
-              <label>HTML file<input name="file" type="file" accept=".html,.htm,text/html" required /></label>
-              <fieldset>
-                <legend>Provenance</legend>
-                <label className="choice"><input type="radio" name="provenance" value="local_original" required />Local original</label>
-                <label className="choice"><input type="radio" name="provenance" value="synthetic" required />Synthetic fixture</label>
-              </fieldset>
-              <details>
-                <summary>Optional filing metadata</summary>
-                {fields.map(([name, label]) => (
-                  <label key={name}>{label}<input name={name} type={name === 'filing_date' ? 'date' : 'text'} /></label>
-                ))}
-              </details>
-              <button className="primary" disabled={busy} type="submit">
-                {uploading ? 'Preserving…' : 'Preserve source'}
-              </button>
-              {uploadError && <p className="error" role="alert">{uploadError}</p>}
-              <div className="muted" role="status">{notice}</div>
-            </form>
-          </section>
-          <section className="panel" aria-labelledby="sources-title">
-            <div className="section-head">
-              <h2 id="sources-title">Saved sources <span>({sources.length})</span></h2>
-              <button type="button" disabled={busy} onClick={() => void refresh()}>Refresh</button>
-            </div>
-            {listError && <p className="error" role="alert">{listError}</p>}
-            {loading && <p className="muted" role="status">Loading sources…</p>}
-            {!loading && !listError && sources.length === 0 && <p className="muted">No sources saved yet.</p>}
-            {sources.length > 0 && <ul className="sources">
-              {sources.map(source => (
-                <li key={source.source_id}>
-                  <button aria-pressed={source.source_id === selectedId} onClick={() => selectSource(source)}>
-                    <strong>{savedSourceTitle(source)}</strong>
-                    <span>{provenanceLabel(source)}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>}
-          </section>
-        </aside>
-        {selected ? <SourceDetail key={selected.source_id} source={selected} /> : (
-          <section className="panel detail empty"><h2>Inspect a source</h2><p>Download a filing, upload HTML, or select a saved source.</p></section>
-        )}
-      </div>
-      </div>
-    </main>
-  );
+  return <main className="trace-page">
+    <header className="masthead">
+      <span>FRAG</span>
+      <nav aria-label="Workspace">
+        <a href={sourceHref()} onClick={event => followLink(event, () => navigate(sourceHref()))}>Sources</a>
+      </nav>
+      <h1>Ask</h1>
+    </header>
+    <TraceExplorer visible trace={trace} runId={runId} navigate={navigate} openLiveTrace={openLiveTrace}
+      renderSources={renderSources} renderAnswer={item => item.scope === 'filing'
+        ? <FilingOutcome result={item.outcome as RevenueAnswer} sourceId={item.source_id} />
+        : <CollectionOutcome result={item.outcome as CollectionResult} />} />
+    <SourcesPanel open={sourcesOpen} selectedId={selectedId}
+      completedRunId={latest?.status === 'completed' ? latest.id : undefined}
+      sourceHref={sourceHref} navigate={navigate}
+      close={() => navigate(runId ? traceHref(runId) : '/', true)} />
+  </main>;
 }
 
 createRoot(document.getElementById('root')!).render(<App />);

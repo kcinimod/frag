@@ -26,3 +26,11 @@ For example, `NVIDIA FY2023 revenue` followed by `What about FY2022?` queries NV
 ## Implementation dependencies
 
 Unify the #178 trace canvas and the #186–187 lookup changes in a common branch. Carry the trace recorder through the same request that produces the answer, including interpretation and acquisition, so the diagram reports the path taken by the submitted question.
+
+## Sources in Ask (#195)
+
+Put **Sources** inside the Ask workspace as an on-demand panel. It lists preserved filings and opens each filing's metadata, reported observations, and original evidence. A link from an answer or trace opens the specific filing when its source is known. Closing the panel restores the current conversation, draft, and selected trace. On mobile, open Sources from Chat and return to the same turn when it closes.
+
+Remove manual SEC filing search, download controls, and HTML upload from the browser. Ask drives filing acquisition when a question needs an original 10-K. Keep existing saved-filing links usable by opening the corresponding Sources panel in Ask.
+
+Verify that a filing acquired by Ask appears in Sources, that its original evidence opens, that an existing saved-filing link opens the correct source, and that closing Sources restores the composer and trace on desktop and mobile. Confirm that the browser offers no manual acquisition forms.

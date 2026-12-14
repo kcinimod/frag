@@ -26,18 +26,11 @@ npm.cmd --prefix web run build
 uv run --offline frag serve --store artifacts/phase01/local-store/browser
 ```
 
-Open [the local source inspector](http://127.0.0.1:5000/sources). Upload an HTML file,
-choose its provenance, and preserve the source. Try `tests/fixtures/synthetic.html`
-with the **Synthetic fixture** option. To inspect browser uploads through the CLI,
-run `uv run --offline frag inspect --store artifacts/phase01/local-store/browser`.
-Click **Refresh** to see sources ingested through the CLI while the page was open.
-To get a filing from **SEC EDGAR**, enter a company ticker or SEC CIK, the
-calendar year it was filed, and the form (for example, `MSFT`, `2023`, `10-K`).
-Click **Find filings**, choose a result by filing date or reporting period, and
-click **Download selected filing**. This opens the saved HTML source record with
-its hash and SEC provenance. To enable searches and fresh downloads, put the
-following line in the Git-ignored `.env` file at the repository root, using your
-project name and monitored contact address:
+Open [Ask](http://127.0.0.1:5000/) and enter a company and fiscal year.
+On a cache miss, Ask can fetch a matching original annual filing from SEC
+EDGAR. To enable fresh downloads, put the following line in the Git-ignored
+`.env` file at the repository root, using your project name and monitored
+contact address:
 
 ```dotenv
 SEC_USER_AGENT="Your Organization contact@your-domain.example"
@@ -49,8 +42,7 @@ Start the UI with the saved setting:
 uv run --locked --offline --env-file .env frag serve --store artifacts/phase01/local-store/browser
 ```
 
-Use the Microsoft FY2023 10-K
-shortcut or **Saved sources** to inspect a cached filing offline. Revenue
+Use **Sources** in Ask to inspect a cached filing offline. Revenue
 extraction supports the Microsoft FY2023 layout and the Microsoft FY2022
 layout when its accession is supplied. The FY2022 filing's facts are provisional.
 [SEC EDGAR submissions API](https://www.sec.gov/search-filings/edgar-application-programming-interfaces)
@@ -59,23 +51,13 @@ After updating FRAG, restart `frag serve` and reload the page so the browser
 and API use the same version.
 Offline review of saved sources uses only localhost.
 
-To repeat the automated browser check with an installed Google Chrome, stop
-at the build step above and run:
-
-```powershell
-uv run --locked --offline --with playwright python artifacts/phase01/browser-replay.py
-```
-
-The check starts its own localhost server, uploads synthetic inputs and the
-retained filing to a temporary store, and blocks page requests to other origins.
-Omit `--offline` on the first run if uv needs to fetch Playwright.
-
 Open **Ask** to see the trace diagram on the left and the conversation on the
 right. Enter an issuer and fiscal year, such as `NVIDIA FY2023 revenue`. The
 live trace records interpretation, filing reuse or acquisition, and evidence
 checks from the same request. **Retrieve evidence** includes the scope and index
-details. **View trace** recalls a prior turn in the current
-tab. **Source inspector** manages and inspects saved filings. On mobile, Ask
+details. **View trace** recalls a prior turn in the current tab. Open **Sources**
+to browse preserved filings, or use **Open source filing** from an answer or
+trace. On mobile, Ask
 opens to **Chat** and the **Trace** tab opens the diagram. Tap a verified answer
 to open its original filing evidence.
 

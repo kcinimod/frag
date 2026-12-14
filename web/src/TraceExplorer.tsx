@@ -152,7 +152,7 @@ function positionDetails(popup: HTMLElement, anchor: HTMLElement) {
   popup.style.top = `${clamp(popupTop, height - popup.offsetHeight - margin)}px`;
 }
 
-function TraceFlow({ run, visible }: { run: TraceRun; visible: boolean }) {
+function TraceFlow({ run, visible, sourceLinks }: { run: TraceRun; visible: boolean; sourceLinks: ReactNode }) {
   const [inspected, setInspected] = useState<string>();
   const [panelOpen, setPanelOpen] = useState(false);
   const [hovered, setHovered] = useState<string>();
@@ -345,6 +345,7 @@ function TraceFlow({ run, visible }: { run: TraceRun; visible: boolean }) {
       <p className="muted trace-run-meta">{run.scope === 'collection' && 'Collection · '}{modeLabel(run.mode)}
         {run.totalMs !== undefined && ` · ${timeLabel(run.totalMs)} total server time`}
         {typeof outcome?.status === 'string' && ` · ${fieldLabel(outcome.status)}`}</p>
+      {sourceLinks}
       {run.detailsOmitted && <p className="muted">Some stage details were omitted from session history.</p>}
       {!!run.omittedStages && <p className="muted">{run.omittedStages} stages omitted from the trace.</p>}
       {run.status === 'interrupted' && <p role="status">Connection ended before the final outcome. Received stages are available below.</p>}
@@ -402,13 +403,14 @@ function TraceFlow({ run, visible }: { run: TraceRun; visible: boolean }) {
   </>;
 }
 
-export function TraceExplorer({ visible, trace, runId, navigate, openLiveTrace, renderAnswer }: {
+export function TraceExplorer({ visible, trace, runId, navigate, openLiveTrace, renderAnswer, renderSources }: {
   visible: boolean;
   trace: TraceRuns;
   runId: string | null;
   navigate: (href: string) => void;
   openLiveTrace: (id: string) => void;
   renderAnswer: (run: TraceRun) => ReactNode;
+  renderSources: (run: TraceRun) => ReactNode;
 }) {
   const [view, setView] = useState<'chat' | 'trace'>('chat');
   const [question, setQuestion] = useState('');
@@ -432,7 +434,7 @@ export function TraceExplorer({ visible, trace, runId, navigate, openLiveTrace, 
         onClick={() => setView('trace')}>Trace</button>
     </div>
     <div className="ask-trace" id="ask-trace-panel" aria-label="Live trace">
-      {run ? <TraceFlow key={run.id} run={groupEvidenceRetrieval(run)} visible={visible} /> :
+      {run ? <TraceFlow key={run.id} run={groupEvidenceRetrieval(run)} visible={visible} sourceLinks={renderSources(run)} /> :
         <section className="panel ask-trace-empty">
           <h2>{runId ? 'Trace unavailable' : 'Live trace'}</h2>
           <p>{runId ? 'Choose a retained question in Chat.' : 'Submit a question to see the stages used to answer it.'}</p>
@@ -456,6 +458,7 @@ export function TraceExplorer({ visible, trace, runId, navigate, openLiveTrace, 
             {item.error ? <p role="alert">{item.error}</p> : item.outcome !== undefined ? renderAnswer(item) :
               <p className="muted">{item.status === 'interrupted' ? 'Connection interrupted.' : 'Checking filing evidence…'}</p>}
             {item.outcomeTruncated && <p className="muted">Some answer details exceed the trace limit.</p>}
+            {renderSources(item)}
             <a href={traceHref(item.id)} onClick={event => {
               if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
               event.preventDefault();
