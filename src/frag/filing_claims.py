@@ -1,10 +1,11 @@
 """Record and replay local model calls at the filing interpretation boundary."""
 
 from collections.abc import Callable
+from dataclasses import asdict
 import json
 from typing import Any
 
-from frag.local_model import InvalidModelResponse, ModelUnavailable
+from frag.local_model import InvalidModelResponse, ModelUnavailable, RecognitionReviewer
 from frag.store import SourceError
 
 Model = Callable[[str, dict[str, Any]], str]
@@ -27,6 +28,23 @@ class ClaimCalls:
     def __init__(self, model: Model) -> None:
         self.model = model
         self.records: dict[str, Any] = {}
+
+    def request_with_measured_budget(self, stage: str, payload: dict[str, Any]) -> list[Any] | None:
+        if not isinstance(self.model, RecognitionReviewer):
+            return self.request(stage, payload)
+        try:
+            budget = self.model.prompt_budget(payload)
+        except (ModelUnavailable, TimeoutError, InvalidModelResponse) as error:
+            self.records[stage] = {"request": payload, "reply": None, "status": "reviewer_unavailable",
+                                   "error": type(error).__name__}
+            return None
+        if not budget.fits:
+            self.records[stage] = {"request": payload, "reply": None, "status": "review_budget_exceeded",
+                                   "budget_attempts": [asdict(budget)]}
+            return None
+        reply = self.request(stage, payload)
+        self.records[stage]["budget_attempts"] = [asdict(budget)]
+        return reply
 
     def request(self, stage: str, payload: dict[str, Any], *, retain_error: bool = False) -> list[Any] | None:
         record: dict[str, Any] = {"request": payload, "reply": None, "status": "invalid_reply"}

@@ -1,6 +1,7 @@
 """Resolve a requested annual period to a preserved original SEC filing."""
 
 import re
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from datetime import date
 from hashlib import sha256
@@ -97,37 +98,46 @@ def _current_year(cover: AnnualCover, facts: list[dict[str, Any]]) -> int | None
     return cover.tagged_fiscal_year
 
 
-def _cached_coverages(
-    store: SourceStore,
-) -> list[tuple[AnnualCover, dict[str, Any]]]:
+def _saved_annual_sources(store: SourceStore, source_ids: set[str] | None = None) -> list[dict[str, Any]]:
     try:
-        sources = store.inspect_sources()
+        sources = store.inspect_sources(source_ids)
     except StoreMissing:
+        if source_ids:
+            raise
         return []
+    return [source for source in sources
+            if source["provenance"]["kind"] != "synthetic" and source["form"] in (None, "10-K")]
+
+
+def _cached_coverages(
+    store: SourceStore, sources: list[dict[str, Any]],
+) -> list[tuple[AnnualCover | None, dict[str, Any]]]:
     coverages = []
     for source in sources:
-        if source["provenance"]["kind"] == "synthetic" or source["form"] not in (None, "10-K"):
-            continue
         _, original = store.inspect_with_original(source["source_id"])
-        cover = _annual_cover(original)
-        if cover is not None:
-            coverages.append((cover, source))
+        coverages.append((_annual_cover(original), source))
     return coverages
 
 
 def _one_cached(
-    candidates: list[tuple[AnnualCover, dict[str, Any]]], issuer: str, fiscal_year: int,
+    candidates: Sequence[tuple[AnnualCover | None, dict[str, Any]]], issuer: str, fiscal_year: int,
+    *, include_reporting_periods: bool = False,
 ) -> dict[str, Any] | None:
-    if len({cover.cik for cover, _ in candidates}) > 1:
+    if len({cover.cik for cover, _ in candidates if cover is not None}) > 1:
         raise FilingAcquisitionError("clarify", f"More than one preserved issuer matches {issuer}. Provide a ticker or CIK.")
     current = []
     comparative = []
     for cover, source in candidates:
         facts = annual_revenue_facts(source)
-        if _current_year(cover, facts) == fiscal_year:
+        current_year = _current_year(cover, facts) if cover is not None else next(
+            (fact["reporting_period"]["fiscal_year"] for fact in facts if not fact["comparative"]), None,
+        )
+        if current_year == fiscal_year:
             current.append(source)
-        elif any(
-            fact["comparative"] and fact["status"] == "verified" and fact["reporting_period"]["fiscal_year"] == fiscal_year
+        elif (include_reporting_periods
+              and str(fiscal_year) in (source.get("statement_periods") or {}).get("period_headers", {})) or any(
+            (include_reporting_periods or (fact["comparative"] and fact["status"] == "verified"))
+            and fact["reporting_period"]["fiscal_year"] == fiscal_year
             for fact in facts
         ):
             comparative.append(source)
@@ -142,6 +152,31 @@ def _one_cached(
             "clarify", f"More than one preserved 10-K includes {issuer} FY{fiscal_year}. Open the intended filing.",
         )
     return comparative[0] if comparative else None
+
+
+def saved_growth_filings(
+    store: SourceStore, issuer: str, years: tuple[int, int], source_ids: set[str],
+) -> tuple[dict[int, dict[str, Any]], set[str] | None]:
+    """Check both annual periods against saved originals without an EDGAR request."""
+    coverages = _cached_coverages(store, _saved_annual_sources(store, source_ids))
+    matching_covers = [cover for cover, _ in coverages if cover is not None and cover.matches(issuer)]
+    ciks = {cover.cik for cover in matching_covers}
+    if len(ciks) > 1:
+        raise FilingAcquisitionError("clarify", f"More than one preserved issuer matches {issuer}. Provide a ticker or CIK.")
+    names = {issuer_name_key(issuer), *(issuer_name_key(cover.issuer) for cover in matching_covers)}
+    candidates = [
+        (cover, source) for cover, source in coverages
+        if (cover.cik in ciks if cover is not None else any(
+            issuer_name_key(fact["company"] or "") in names for fact in annual_revenue_facts(source)
+        ))
+    ]
+    selected = {
+        year: source for year in years
+        if (source := _one_cached(candidates, issuer, year, include_reporting_periods=True)) is not None
+    }
+    if not candidates:
+        return selected, None
+    return selected, {source["source_id"] for _, source in candidates}
 
 
 def _fetch_annual_filing(
@@ -210,7 +245,8 @@ def _acquire_annual_filing(
     if not issuer or not issuer_name_key(issuer) or type(fiscal_year) is not int or not 1000 <= fiscal_year <= 9999:
         raise FilingAcquisitionError("clarify", "Provide one issuer and a four-digit fiscal year.")
     try:
-        coverages = _cached_coverages(store)
+        coverages = [(cover, source) for cover, source in _cached_coverages(store, _saved_annual_sources(store))
+                     if cover is not None]
         identified = [(cover, source) for cover, source in coverages if cover.matches(issuer)]
         if cached := _one_cached(identified, issuer, fiscal_year):
             return cached, True

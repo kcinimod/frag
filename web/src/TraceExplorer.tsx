@@ -489,7 +489,7 @@ export function TraceExplorer({ visible, trace, runId, navigate, openLiveTrace, 
       }}>
         <label className="visually-hidden" htmlFor="ask-question">Question</label>
         <input id="ask-question" ref={composer} value={question}
-          placeholder={clarification.length ? 'Reply to the clarification' : 'NVIDIA FY2023 revenue'} required
+          placeholder={clarification.length ? 'Reply to the clarification' : 'NVIDIA Q2 FY2024 revenue'} required
           autoComplete="off" disabled={!!trace.pending} onChange={event => setQuestion(event.target.value)} />
         <button className="primary" type="submit" disabled={!!trace.pending || !question.trim()}>Ask</button>
       </form>

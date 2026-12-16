@@ -203,6 +203,8 @@ def test_collection_live_trace_ranks_verified_and_excluded_observations(tmp_path
     assert retrieval["ranked_candidates"][0]["source_id"] == anchor["source_id"]
     assert retrieval["ranked_candidates"][0]["keyword_score"] > 0
     assert retrieval["ranked_candidates"][0]["exclusions"] == []
+    assert retrieval["ranked_candidates"][0]["normalized_amount"] == answer["fact"]["normalized_amount"]
+    assert retrieval["ranked_candidates"][0]["period_locators"]["year_header"] == answer["fact"]["locators"]["year_header"]
     assert any(row["source_id"] == prior["source_id"] and "unverified" in row["exclusions"]
                for row in retrieval["ranked_candidates"])
     fact_id = answer["fact"]["fact_id"]
@@ -211,6 +213,15 @@ def test_collection_live_trace_ranks_verified_and_excluded_observations(tmp_path
     assert evidence["citation"]["href"] == answer["citations"][0]["href"]
     assert evidence["currency"] == "USD"
     assert evidence["basis"] == answer["fact"]["basis"]
+    reviews = retrieval["disclosure_evidence"]["observation_reviews"]
+    verified = next(review for review in reviews if review["fact_id"] == fact_id)
+    assert verified["applicability"] == "verified"
+    assert verified["candidates_considered"] == verified["verified_applicable_notes"]
+    assert verified["source_id"] == anchor["source_id"]
+    assert all(row["locator"] for row in verified["verified_applicable_notes"])
+    provisional = next(review for review in reviews if review["source_id"] == prior["source_id"])
+    assert provisional["applicability"] == "unresolved"
+    assert provisional["verified_applicable_notes"] == []
     assert fact_id in stages["check_evidence"]["evidence_refs"]
     assert "note-8" in stages["check_evidence"]["output"]["note_ids"]
 

@@ -1,6 +1,7 @@
 """Read statement tables and preserve their coordinates in the original HTML."""
 
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from typing import Any
@@ -112,6 +113,12 @@ class InlineFact(EvidenceText):
     attrs: dict[str, str | None] = field(default_factory=dict)
 
 
+@dataclass
+class CoverDateFact(InlineFact):
+    visible: bool = True
+    continuations: list[InlineFact] = field(default_factory=list)
+
+
 @dataclass(frozen=True)
 class TaggedAmount:
     start: int
@@ -187,8 +194,12 @@ class StatementHTML(HTMLParser):
         self.blocks: list[TextBlock] = []
         self.interrupted_blocks: list[TextBlock] = []
         self.unwrapped_text: list[EvidenceText] = []
-        self._cover_fact: EvidenceText | None = None
-        self._cover_depth = 0
+        self._cover_stack: list[InlineFact | None] = []
+        self._cover_date: CoverDateFact | None = None
+        self._cover_continuation: InlineFact | None = None
+        self._continuation_tags: list[str] = []
+        self._element_ids: Counter[str] = Counter()
+        self._continuation_references: Counter[str] = Counter()
         self._context: InlineContext | None = None
         self._context_field: EvidenceText | None = None
         self._context_member: EvidenceText | None = None
@@ -212,11 +223,12 @@ class StatementHTML(HTMLParser):
     def handle_starttag(self, tag: str, attributes: list[tuple[str, str | None]]) -> None:
         if self._ignored:
             return
+        attrs = dict(attributes)
+        self._visibility.start(tag, attrs)
+        self._start_cover_continuation(tag, attrs)
         if tag in {"script", "style"}:
             self._ignored = tag
             return
-        attrs = dict(attributes)
-        self._visibility.start(tag, attrs)
         if self._inventory and tag == "table" and self._visibility.hidden:
             self._hidden_table_depth += 1
         if self._inventory and self._table and not self._hidden_table_depth:
@@ -228,13 +240,15 @@ class StatementHTML(HTMLParser):
                 self._row_cell_number += 1
         if tag == "ix:nonnumeric":
             name = (attrs.get("name") or "").casefold()
-            if self._cover_fact:
-                self._cover_depth += 1
-            elif name in COVER_FACTS or (self._inventory and name == "dei:documentfiscalyearfocus"):
-                self._cover_fact = (EvidenceText(self.getpos()) if name in COVER_FACTS
-                                    else InlineFact(self.getpos(), attrs=attrs))
-                self._cover_depth = 1
-                self.cover_facts.setdefault(name, []).append(self._cover_fact)
+            fact: InlineFact | None = None
+            if name == COVER_PERIOD_END:
+                fact = CoverDateFact(self.getpos(), attrs=attrs, visible=not self._visibility.hidden)
+            elif name in COVER_FACTS or (self._inventory and name in FISCAL_FOCUS_FACTS):
+                fact = InlineFact(self.getpos(), attrs=attrs)
+            if fact is not None:
+                self.cover_facts.setdefault(name, []).append(fact)
+            if fact is not None or self._cover_stack:
+                self._cover_stack.append(fact)
         if tag == "xbrli:unit":
             self._unit = attrs.get("id")
         elif tag == "xbrli:measure" and self._unit:
@@ -370,11 +384,13 @@ class StatementHTML(HTMLParser):
         if self._ignored:
             if tag == self._ignored:
                 self._ignored = None
+                self._visibility.end(tag)
             return
-        if tag == "ix:nonnumeric" and self._cover_fact:
-            self._cover_depth -= 1
-            if not self._cover_depth:
-                self._cover_fact = None
+        self._end_cover_continuation(tag)
+        if tag == "ix:nonnumeric" and self._cover_stack:
+            fact = self._cover_stack.pop()
+            if isinstance(fact, CoverDateFact) and fact.visible and fact.attrs.get("continuedat"):
+                self._cover_date = fact
         if tag == "xbrli:measure":
             self._measure = None
         elif tag == "xbrli:unit":
@@ -450,8 +466,13 @@ class StatementHTML(HTMLParser):
     def handle_data(self, data: str) -> None:
         if self._ignored:
             return
-        if self._cover_fact:
-            self._cover_fact.parts.append(data)
+        for fact in self._cover_stack:
+            if fact is not None:
+                fact.parts.append(data)
+        if self._cover_continuation is not None:
+            self._cover_continuation.parts.append(data)
+        elif data.strip():
+            self._cover_date = None
         if self._measure:
             self._measure.parts.append(data)
         if self._context_field:
@@ -485,6 +506,59 @@ class StatementHTML(HTMLParser):
         if self._outer_tables:
             self._table = self._outer_tables[0][0]
         self._finish_table()
+
+    def _start_cover_continuation(self, tag: str, attrs: dict[str, str | None]) -> None:
+        if element_id := attrs.get("id"):
+            self._element_ids[element_id] += 1
+        if tag in {"ix:nonnumeric", "ix:continuation"} and (reference := attrs.get("continuedat")):
+            self._continuation_references[reference] += 1
+        if self._visibility.hidden:
+            for fact in self._cover_stack:
+                if isinstance(fact, CoverDateFact):
+                    fact.visible = False
+        if self._cover_date is None:
+            return
+        if not self._visibility.hidden:
+            if self._cover_continuation is not None and tag in COVER_DATE_INLINE_TAGS:
+                self._continuation_tags.append(tag)
+                return
+            if self._cover_continuation is None and tag == "ix:continuation":
+                previous = (self._cover_date.continuations[-1] if self._cover_date.continuations
+                            else self._cover_date)
+                if element_id == previous.attrs.get("continuedat"):
+                    self._cover_continuation = InlineFact(self.getpos(), attrs=attrs)
+                    return
+        self._cover_date = self._cover_continuation = None
+        self._continuation_tags.clear()
+
+    def _end_cover_continuation(self, tag: str) -> None:
+        if self._cover_date is None:
+            return
+        continuation = self._cover_continuation
+        if continuation is None and tag in COVER_DATE_INLINE_TAGS | {"ix:nonnumeric"}:
+            return
+        if continuation is not None:
+            if self._continuation_tags and tag == self._continuation_tags[-1]:
+                self._continuation_tags.pop()
+                return
+            if not self._continuation_tags and tag == "ix:continuation":
+                self._cover_date.continuations.append(continuation)
+                self._cover_continuation = None
+                if not continuation.attrs.get("continuedat"):
+                    self._cover_date = None
+                return
+        self._cover_date = self._cover_continuation = None
+        self._continuation_tags.clear()
+
+    def cover_date_continuations(self, fact: CoverDateFact) -> list[InlineFact]:
+        """Return the complete, uniquely linked sequence beside the original date tag."""
+        continuations = fact.continuations
+        if (not continuations or "continuedat" in continuations[-1].attrs
+                or any(not item.text or not (element_id := item.attrs.get("id"))
+                       or self._element_ids[element_id] != 1 or self._continuation_references[element_id] != 1
+                       for item in continuations)):
+            return []
+        return continuations
 
     def _finish_block(self) -> None:
         self._block_amount = None
@@ -543,8 +617,11 @@ VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link",
              "param", "source", "track", "wbr"}
 HIDDEN_STYLE = re.compile(r"(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\b", re.I)
 CONTEXT_FIELDS = {"xbrli:identifier", "xbrli:startdate", "xbrli:enddate"}
-COVER_FACTS = {"dei:documenttype", "dei:documentperiodenddate", "dei:entitycentralindexkey",
+COVER_PERIOD_END = "dei:documentperiodenddate"
+COVER_DATE_INLINE_TAGS = {"b", "em", "font", "i", "small", "span", "strong", "sub", "sup", "u"}
+COVER_FACTS = {"dei:documenttype", COVER_PERIOD_END, "dei:entitycentralindexkey",
                "dei:entityregistrantname", "dei:entityincorporationstatecountrycode", "dei:tradingsymbol"}
+FISCAL_FOCUS_FACTS = {"dei:documentfiscalyearfocus", "dei:documentfiscalperiodfocus"}
 POLICY_FACTS = {
     "us-gaap:basisofaccountingpolicypolicytextblock", "us-gaap:consolidationpolicytextblock",
     "us-gaap:revenuerecognitionpolicytextblock", "us-gaap:businesscombinationspolicy",

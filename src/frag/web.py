@@ -15,11 +15,13 @@ from flask import Flask, Response, jsonify, request
 from werkzeug.exceptions import RequestEntityTooLarge
 
 from frag.citations import FISCAL_CALENDAR_CITATION, citation_text
-from frag.collection import ask_collection, collection_excerpt
+from frag.collection import ask_collection, collection_excerpt, quarterly_excerpt
+from frag.filing_claims import Model
 from frag.filing_acquisition import acquire_annual_filing
 from frag.growth import calculate_growth
 from frag.local_model import propose_lookup, propose_question
 from frag.lookup import Planner, ask_revenue, lookup_citation
+from frag.quarterly_acquisition import acquire_quarterly_filing
 from frag.revenue_intent import read_clarification_context
 from frag.sec import download_edgar_filing, download_microsoft_filing, search_edgar_filings
 from frag.store import (
@@ -108,7 +110,10 @@ def create_app(
     store: SourceStore, assets: Path, *, planner: Planner = propose_lookup,
     intent_model: Planner | None = propose_question,
     trace_clock: Callable[[], float] = perf_counter,
+    recognition_model: Model | None = None, recognition_model_id: str = "",
 ) -> Flask:
+    if recognition_model is not None:
+        store = SourceStore(store.root, recognition_model=recognition_model, recognition_model_id=recognition_model_id)
     app = Flask(__name__, static_folder=str(assets.resolve()), static_url_path="")
     app.config.update(TRUSTED_HOSTS=["localhost", "127.0.0.1"], MAX_CONTENT_LENGTH=32 * 1024 * 1024)
 
@@ -153,6 +158,7 @@ def create_app(
             return ask_collection(
                 store, question, mode=mode, trace=trace, intent_model=intent_model,
                 acquire=partial(acquire_annual_filing, user_agent=user_agent, trace=trace),
+                acquire_quarter=partial(acquire_quarterly_filing, user_agent=user_agent, trace=trace),
                 clarification_context=clarification_context,
             )
 
@@ -167,6 +173,16 @@ def create_app(
     ) -> Response:
         return Response(
             collection_excerpt(store, source_id, fact_id, fingerprint, citation_id, citation_hash),
+            mimetype="text/plain",
+            headers={"X-Content-Type-Options": "nosniff"},
+        )
+
+    @app.get("/api/collection/citations/quarterly/<source_id>/<int:year>/<int:quarter>/<cik>/<citation_id>/<citation_hash>")
+    def quarterly_citation(
+        source_id: str, year: int, quarter: int, cik: str, citation_id: str, citation_hash: str,
+    ) -> Response:
+        return Response(
+            quarterly_excerpt(store, source_id, year, quarter, cik, citation_id, citation_hash),
             mimetype="text/plain",
             headers={"X-Content-Type-Options": "nosniff"},
         )

@@ -4,13 +4,18 @@ import gzip
 import importlib
 from io import BytesIO
 import json
+from pathlib import Path
 from typing import Any
 from zipfile import ZipFile
 
 import pytest
 
+from frag import annual_statement_claims
 from frag.annual_note_claims import NoteDiscoveryCache
 from frag.citations import citation_text
+from frag.collection import ask_collection
+from frag.filing_claims import replay_claim_call
+from frag.store import SourceMetadata, SourceStore
 from test_model_periods import EVALUATION, PHASE, alter_original_heading, evaluation_case, replay_interval_repair
 
 
@@ -21,6 +26,65 @@ OBSERVATIONS = (
     (2024, "2023-09-30", "2024-09-27", "11,500,941", 1434588),
     (2023, "2022-10-01", "2023-09-29", "10,851,420", 1435493),
 )
+
+
+@pytest.mark.parametrize("incomplete", [True, False], ids=["incomplete-json", "stock-plan"])
+def test_active_ask_raises_only_the_fiscal_year_nomination_cap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, incomplete: bool,
+) -> None:
+    archive, baseline = evaluation_case("J-2025", captures_path=BASELINE)
+    with ZipFile(BytesIO(archive)) as original_input:
+        filing, = json.loads(original_input.read("manifest.json"))["sources"]
+        original = original_input.read(filing["path"])
+    statement_calls = baseline["search"]["calls"]
+    period_calls = baseline["period_interpretation"]["calls"]
+    recorded: dict[str, Any] = {}
+    interpret_statement = annual_statement_claims.interpret_statement
+
+    def capture(*args: Any, **options: Any) -> dict[str, Any]:
+        # Use the archived statement review to reach the naming checks in isolation.
+        options["semantic_statement_review"] = False
+        result = interpret_statement(*args, **options)
+        recorded.update(result)
+        return result
+
+    def model(stage: str, request: dict[str, Any]) -> str:
+        if stage.startswith("statement-"):
+            return replay_claim_call(statement_calls, stage, request)
+        if stage == "period-comparative-revenue-names":
+            return '{"claims":[]}'
+        if stage.startswith("period-names-"):
+            assert period_calls[stage]["request"] == request | {"max_tokens": 200}
+            assert request["max_tokens"] == 256
+            if stage == "period-names-3":
+                if incomplete:
+                    return '{"claims":['
+                excerpts = json.loads(request["messages"][1]["content"])
+                plan = next(key for key, item in excerpts.items() if "stock" in item["text"].lower())
+                return json.dumps({"claims": [plan]})
+            return replay_claim_call(period_calls, stage, period_calls[stage]["request"])
+        return replay_claim_call(period_calls, stage, request)
+
+    monkeypatch.setattr(annual_statement_claims, "interpret_statement", capture)
+    store = SourceStore(tmp_path / "store", recognition_model=model)
+    source = store.ingest_bytes(original, provenance="local_original", metadata=SourceMetadata(
+        company=filing["issuer"], accession=filing["accession"], form="10-K",
+    ))
+    intent_reply = '{"operation":"lookup","issuer":"Jacobs","years":[2025],"equal_length":false,"clarification":null}'
+    answer = ask_collection(store, "What was Jacobs revenue in FY2025?",
+                            intent_model=lambda _: intent_reply, acquire=lambda *_: source)
+    assert answer["status"] == "evidence_unavailable"
+    assert "period_interpretation" in recorded, recorded.get("diagnostics")
+    period = recorded["period_interpretation"]
+    nomination = period["calls"]["period-names-3"]
+    assert nomination["status"] == ("invalid_reply" if incomplete else "received")
+    assert period["calls"]["period-comparative-revenue-names"]["request"]["max_tokens"] == 200
+    assert all("fiscal_year" not in item for item in period["dated_observations"])
+    if not incomplete:
+        claimed, = json.loads(nomination["reply"])["claims"]
+        line, character = map(int, claimed.split(":")[:2])
+        assert any(item["source"]["start"] == {"line": line, "character": character}
+                   and "does not explicitly assign" in item["reason"] for item in period["rejected_naming_nominations"])
 
 
 def replay_jacobs_lookup(

@@ -180,7 +180,8 @@ def citation_lines(lines: list[str], source_hash: str, citation: dict[str, Any])
         )
         return f"{heading}{_position(locator)} · {coordinates}\n\n{excerpt}\n"
     if citation.get("original_element"):
-        excerpt = _context_text(lines, "fiscal_year_focus" if locator.get("fiscal_year_focus") else "disclosure", locator)
+        element_kind = citation.get("element_kind", "fiscal_year_focus" if locator.get("fiscal_year_focus") else "disclosure")
+        excerpt = _context_text(lines, element_kind, locator)
         if not excerpt:
             raise SourceError("The disclosure has no visible text at its original locator.")
         return f"{heading}{_position(locator)}\n\n{excerpt}\n"
@@ -234,7 +235,9 @@ def _context_text(lines: list[str], key: str, locator: dict[str, int]) -> str:
         return _cell_text(lines, locator)
     tags = {"currency_measure": "xbrli:measure", "inline_context": "xbrli:context",
             "cover_registrant": "ix:nonnumeric", "cover_incorporation": "ix:nonnumeric",
-            "fiscal_year_focus": "ix:nonnumeric"}.get(
+            "fiscal_year_focus": "ix:nonnumeric", "fiscal_period_focus": "ix:nonnumeric",
+            "cover_period_end": "ix:nonnumeric", "cover_cik": "ix:nonnumeric",
+            "cover_form": "ix:nonnumeric"}.get(
         key, "div|p|h[1-6]|caption|span",
     )
     start = re.match(rf"<({tags})[\s>]", fragment, re.IGNORECASE)

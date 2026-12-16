@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 
-type ClarificationTurn = { question: string; reason: 'issuer' | 'year' | 'operation' };
+type ClarificationTurn = { question: string; reason: 'issuer' | 'year' | 'quarter' | 'operation' };
 
 export type TraceQuestion = {
   question: string;
@@ -106,7 +106,8 @@ export function pendingClarification(run: TraceRun | undefined): ClarificationTu
   const clarification = run.stages.find(stage => stage.kind === 'resolve_request')?.output?.clarification;
   const context = run.clarification_context ?? [];
   if (status === 'clarify' && !run.questionTruncated &&
-      (clarification === 'issuer' || clarification === 'year' || clarification === 'operation')) {
+      (clarification === 'issuer' || clarification === 'year' || clarification === 'quarter' ||
+       clarification === 'operation')) {
     return [...context, { question: run.question, reason: clarification }];
   }
   if (run.status === 'interrupted' || run.status === 'failed' || status === 'model_unavailable' ||

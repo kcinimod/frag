@@ -51,6 +51,11 @@ After updating FRAG, restart `frag serve` and reload the page so the browser
 and API use the same version.
 Offline review of saved sources uses only localhost.
 
+For the recognition coverage preview, add `--verify-recognition-coverage` to
+`frag serve` with a configured local model. Ask can reopen original note context
+for a missing policy and shows a specific gap when the policies do not cover the
+consolidated amount. See the [preview and replay instructions](docs/RECOGNITION_COVERAGE_PREVIEW.md).
+
 Open **Ask** to see the trace diagram on the left and the conversation on the
 right. Enter an issuer and fiscal year, such as `NVIDIA FY2023 revenue`. The
 live trace records interpretation, filing reuse or acquisition, and evidence

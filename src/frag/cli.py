@@ -19,8 +19,9 @@ from frag.filing_acquisition import acquire_annual_filing
 from frag.growth import calculate_growth
 from frag.filing_repair import run_filing_repair
 from frag.filing_repair_model import RUNTIME, WEIGHTS, propose_filing_locators
-from frag.local_model import propose_lookup, propose_question
+from frag.local_model import propose_lookup, propose_question, question_model_alias, review_recognition
 from frag.lookup import Planner, ask_revenue, replay_revenue
+from frag.quarterly_acquisition import acquire_quarterly_filing
 from frag.sec import download_microsoft_filing
 from frag.store import SourceError, SourceMetadata, SourceStore
 
@@ -90,7 +91,7 @@ def main(argv: Sequence[str] | None = None, *, intent_model: Planner | None = pr
     replay.add_argument("--store", type=Path, required=True)
     collection_index = commands.add_parser("index-collection", help="Build and show the validated local index snapshot")
     collection_index.add_argument("--store", type=Path, required=True)
-    collection = commands.add_parser("ask-collection", help="Search preserved filings for annual revenue and growth")
+    collection = commands.add_parser("ask-collection", help="Ask for annual or quarterly revenue, or annual revenue growth")
     collection.add_argument("question", nargs="?", help="Question text. Omit to read from standard input.")
     collection.add_argument("--store", type=Path, required=True)
     collection.add_argument("--record", type=Path, help="Save the candidates and outcome to a new JSON file")
@@ -122,6 +123,8 @@ def main(argv: Sequence[str] | None = None, *, intent_model: Planner | None = pr
     serve = commands.add_parser("serve", help="Run the browser workspace on localhost")
     serve.add_argument("--store", type=Path, required=True)
     serve.add_argument("--assets", type=Path, default=Path("web/dist"))
+    serve.add_argument("--verify-recognition-coverage", action="store_true",
+                       help="Require source-backed revenue recognition coverage in Ask.")
     serve.add_argument("--port", type=int, default=5000)
     args = parser.parse_args(argv)
     try:
@@ -170,9 +173,10 @@ def main(argv: Sequence[str] | None = None, *, intent_model: Planner | None = pr
                                     context_limit=args.context_limit, initial_fact_limit=args.initial_fact_limit,
                                     initial_context_limit=args.initial_context_limit,
                                     mode=args.mode, budget=RecoveryBudget(args.max_calls, args.max_seconds),
-                                    intent_model=intent_model, acquire=partial(
-                                        acquire_annual_filing, user_agent=os.environ.get("SEC_USER_AGENT"),
-                                    ))
+                                    intent_model=intent_model,
+                                    acquire=partial(acquire_annual_filing, user_agent=os.environ.get("SEC_USER_AGENT")),
+                                    acquire_quarter=partial(acquire_quarterly_filing,
+                                                            user_agent=os.environ.get("SEC_USER_AGENT")))
             if args.record and collection_record is not None:
                 _write_validation_record(args.record, collection_record)
         elif args.command == "replay-collection":
@@ -208,7 +212,9 @@ def main(argv: Sequence[str] | None = None, *, intent_model: Planner | None = pr
                 raise SourceError("Browser build is missing. Run npm.cmd --prefix web run build.")
             if not 1 <= args.port <= 65535:
                 raise SourceError("Port must be between 1 and 65535.")
-            create_app(store, args.assets, intent_model=intent_model).run(host="127.0.0.1", port=args.port)
+            recognition_model = review_recognition if args.verify_recognition_coverage else None
+            create_app(store, args.assets, intent_model=intent_model, recognition_model=recognition_model,
+                       recognition_model_id=question_model_alias()).run(host="127.0.0.1", port=args.port)
             return 0
     except (SourceError, OSError, sqlite3.Error, json.JSONDecodeError) as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)

@@ -4,7 +4,8 @@ import hashlib
 import json
 import re
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
+from functools import partial
 from time import perf_counter_ns
 from typing import Any, Literal
 from urllib.parse import quote
@@ -13,9 +14,11 @@ from frag import store as source_store
 from frag.citations import citation_lines, citation_text, has_citable_amount, revenue_cell_citation
 from frag.dated_revenue import ORIGINAL_EVIDENCE_PARSERS, legacy_comparison
 from frag.dated_revenue import PARSER_VERSION as DATED_PARSER_VERSION
-from frag.filing_acquisition import FilingAcquisitionError, validate_acquired_filing
-from frag.growth import calculate_growth, disclosure_citations, note_citation_id
+from frag.filing_acquisition import FilingAcquisitionError, saved_growth_filings, validate_acquired_filing
+from frag.growth import annual_revenue_facts, calculate_growth, disclosure_citations, note_citation_id, observation_gap
 from frag.lookup import METRIC, Planner, filing_lookup_gap, resolve_request
+from frag.quarterly_acquisition import acquire_quarterly_filing
+from frag.quarterly_revenue import verify_quarterly_revenue
 from frag.revenue_intent import (
     FOLLOW_UP_REASONS, ClarificationTurn, QuestionIntent, filing_issuer_aliases, interpret_question, replay_question,
 )
@@ -26,6 +29,7 @@ from frag.trace import MAX_ITEMS, QuestionTrace
 INDEX_VERSION = "collection-index-v2"
 LEGACY_LOOKUP_VERSION = "annual-revenue-search-v1"
 LOOKUP_SEARCH_VERSION = "annual-revenue-search-v2"
+QUARTERLY_SEARCH_VERSION = "quarterly-revenue-search-v1"
 RECORD_VERSION = "collection-run-v1"
 LEGACY_GROWTH_VERSION = "revenue-growth-search-v1"
 LEGACY_BOUNDED_VERSION = "bounded-revenue-search-v1"
@@ -42,7 +46,10 @@ LOOKUP_CLARIFICATION = "Ask for annual reported consolidated revenue for one fis
 MICROSOFT = "microsoft corporation"
 MICROSOFT_ALIASES = {"microsoft", "microsoft corp", "msft", "0000789019", "789019"}
 TRACE_CANDIDATE_LIMIT = 12
+TRACE_DISCLOSURE_OBSERVATION_LIMIT = 4
+TRACE_DISCLOSURE_LIMIT = 4
 AcquireFiling = Callable[[SourceStore, str, int], dict[str, Any]]
+AcquireQuarter = Callable[[SourceStore, str, int, int], dict[str, Any]]
 
 
 def _fingerprint(value: object) -> str:
@@ -91,6 +98,7 @@ class CollectionIndex:
     comparisons: dict[str, dict[str, Any]]
     store: SourceStore
     legacy_dated_comparison: bool = False
+    disclosure_metadata: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     @classmethod
     def build(
@@ -107,12 +115,17 @@ class CollectionIndex:
         parents: dict[str, Any] = {}
         entries: dict[str, IndexedFact] = {}
         comparisons = {}
+        disclosure_metadata = {}
         inputs = []
         for source in sources:
             identity = _source_identity(source)
             if identity["source_id"] != "sha256:" + identity["source_hash"]:
                 raise SourceError("Collection source identifier does not match its preserved hash.")
             inputs.append(identity | {"evidence_hash": _fingerprint(source["facts"])})
+            disclosure_metadata[identity["source_id"]] = {
+                "reviews": source.get("disclosure_reviews", {}),
+                "comparison": source.get("comparison_disclosure_candidates"),
+            }
             parser = identity["parser_version"]
             legacy = ((legacy_dated_comparison and parser == DATED_PARSER_VERSION)
                       or (legacy_original_comparison and parser in ORIGINAL_EVIDENCE_PARSERS))
@@ -164,7 +177,7 @@ class CollectionIndex:
         }
         return cls({"snapshot_id": "sha256:" + _fingerprint(manifest), **manifest},
                    companies, tuple(entries[key] for key in sorted(entries)), comparisons, store,
-                   legacy_dated_comparison)
+                   legacy_dated_comparison, disclosure_metadata)
 
 
 def _resolve(index: CollectionIndex, question: str) -> tuple[dict[str, Any] | None, str]:
@@ -207,6 +220,28 @@ def _intent_company(index: CollectionIndex, issuer: str) -> str | None:
                     names.add(source["company"])
                 matches.update(_company_key(name) for name in names)
     return next(iter(matches)) if len(matches) == 1 else None
+
+
+def _collection_issuer_aliases(collection: CollectionIndex | SourceStore) -> dict[str, set[str]]:
+    # Issuer corroboration uses saved original covers, independent of annual verification.
+    store = SourceStore((collection if isinstance(collection, SourceStore) else collection.store).root)
+    try:
+        sources = (store.inspect_sources() if isinstance(collection, SourceStore) else collection.manifest["sources"])
+    except StoreMissing:
+        return {}
+    groups: dict[str, set[str]] = {}
+    for source in sources:
+        if source["form"] not in (None, "10-K", "10-Q"):
+            continue
+        provenance = source["provenance"]
+        if (provenance if isinstance(provenance, str) else provenance["kind"]) == "synthetic":
+            continue
+        _, original = store.inspect_with_original(source["source_id"])
+        aliases = filing_issuer_aliases(original)
+        ciks = {alias for alias in aliases if re.fullmatch(r"[0-9]{10}", alias) and int(alias)}
+        if len(ciks) == 1:
+            groups.setdefault(next(iter(ciks)), set()).update(aliases)
+    return groups
 
 
 def _interpreted_request(
@@ -309,12 +344,69 @@ def _trace_evidence(entry: IndexedFact) -> dict[str, Any]:
     }
 
 
+def _trace_disclosures(
+    index: CollectionIndex, ranked: list[tuple[dict[str, Any], IndexedFact]], years: tuple[int, ...],
+) -> dict[str, Any]:
+    relevant = [entry for candidate, entry in ranked if entry.source["provenance"] != "synthetic"
+                and set(candidate["exclusions"]) <= {"unverified", "incomplete_evidence"}]
+    reviews = []
+    comparisons = {}
+    for entry in relevant[:TRACE_DISCLOSURE_OBSERVATION_LIMIT]:
+        fact, source = entry.fact, entry.source
+        metadata = index.disclosure_metadata.get(source["source_id"], {})
+        recorded = metadata.get("reviews", {}).get(fact["fact_id"])
+        notes = list(disclosure_citations([fact], {}).values())
+        notes_verified = fact["status"] == "verified" and "applicable_notes" not in fact["unresolved_requirements"]
+        candidates = {item["id"]: item for item in (recorded or [])}
+        for note in notes:
+            if not any(candidate["locator"] == note["locator"] for candidate in candidates.values()):
+                candidates[note["id"]] = note
+        reviewed = list(candidates.values())
+        reviews.append({
+            "source_id": source["source_id"], "fact_id": fact["fact_id"],
+            "fiscal_year": fact["reporting_period"]["fiscal_year"],
+            "status": ("candidates_located" if reviewed else "no_candidates_reviewed" if recorded is not None
+                       else "candidate_evidence_unavailable"),
+            "applicability": "verified" if notes_verified and notes else "unresolved",
+            "candidates_considered": reviewed[:TRACE_DISCLOSURE_LIMIT],
+            "candidates_omitted": max(0, len(reviewed) - TRACE_DISCLOSURE_LIMIT),
+            "verified_applicable_notes": notes[:TRACE_DISCLOSURE_LIMIT] if notes_verified else [],
+            "verified_notes_omitted": max(0, len(notes) - TRACE_DISCLOSURE_LIMIT) if notes_verified else 0,
+        })
+        comparison = metadata.get("comparison")
+        if comparison and tuple(comparison["fiscal_years"]) == years:
+            found = comparison["candidates"]
+            comparisons[source["source_id"]] = {
+                "source_id": source["source_id"], "fiscal_years": years,
+                "candidates_considered": found[:TRACE_DISCLOSURE_LIMIT],
+                "candidates_omitted": max(0, len(found) - TRACE_DISCLOSURE_LIMIT),
+            }
+    return {
+        "status": "observations_available" if reviews else "no_original_observation",
+        "observation_reviews": reviews,
+        "observations_omitted": max(0, len(relevant) - len(reviews)),
+        **({"comparison_candidates": list(comparisons.values())} if comparisons else {}),
+    }
+
+
 def _trace_retrieval(
     trace: QuestionTrace, stage: str, ranked: list[tuple[dict[str, Any], IndexedFact]],
-    selected: list[IndexedFact],
+    selected: list[IndexedFact], index: CollectionIndex, years: tuple[int, ...],
 ) -> None:
     selected_ids = [entry.fact["fact_id"] for entry in selected]
-    candidates = [candidate for candidate, _ in ranked[:TRACE_CANDIDATE_LIMIT]]
+    candidates = []
+    for candidate, entry in ranked[:TRACE_CANDIDATE_LIMIT]:
+        if set(candidate["exclusions"]) <= {"unverified", "incomplete_evidence"}:
+            fact = entry.fact
+            candidate = candidate | {
+                "source_hash": entry.source["source_hash"], "normalized_amount": fact["normalized_amount"],
+                "period_locators": {key: fact["locators"][key] for key in
+                                    ("annual_header", "year_header", "date_prefix", "inline_fact", "inline_context")
+                                    if key in fact["locators"]},
+                **({"additional_annual_headers": fact["additional_annual_headers"]}
+                   if "additional_annual_headers" in fact else {}),
+            }
+        candidates.append(candidate)
     omitted = len(ranked) - len(candidates)
     trace.finish(stage, {
         "selected_evidence_ids": selected_ids,
@@ -322,6 +414,7 @@ def _trace_retrieval(
         "omitted_candidates": omitted,
         "truncated": bool(omitted),
         "selected_evidence": [_trace_evidence(entry) for entry in selected],
+        "disclosure_evidence": _trace_disclosures(index, ranked, years),
         "ranked_candidates": candidates,
     }, evidence_refs=selected_ids)
 
@@ -342,7 +435,8 @@ def _trace_checks(
         for item in (context or []) if item["kind"] == "comparison"
     ]
     citations = [
-        {key: item[key] for key in ("id", "title", "source_id", "href")} for item in result.get("citations", [])
+        {key: item[key] for key in ("id", "title", "source_id", "href") if key in item}
+        for item in result.get("citations", [])
     ]
     trace.finish(stage, {
         "status": result["status"],
@@ -920,6 +1014,154 @@ def _recovery_clock(trace: QuestionTrace | None) -> Callable[[], int]:
     return elapsed
 
 
+def _quarterly_citation(
+    source: dict[str, Any], result: dict[str, Any], citation: dict[str, Any],
+) -> dict[str, Any]:
+    parts = (source["source_id"], str(result["fiscal_year"]), str(result["fiscal_quarter"]),
+             result["cik"], citation["id"], _fingerprint(citation))
+    return {
+        **citation, "source_id": source["source_id"], "source_hash": source["source_hash"],
+        "href": "/api/collection/citations/quarterly/" + "/".join(quote(part, safe="") for part in parts),
+    }
+
+
+def quarterly_excerpt(
+    store: SourceStore, source_id: str, fiscal_year: int, fiscal_quarter: int,
+    cik: str, citation_id: str, citation_hash: str,
+) -> str:
+    source, original = SourceStore(store.root).inspect_with_original(source_id)
+    if source["provenance"]["kind"] != "synthetic" and source_id == "sha256:" + source["source_hash"]:
+        verdict = verify_quarterly_revenue(
+            original, source_hash=source["source_hash"], issuer=cik, cik=cik,
+            fiscal_year=fiscal_year, fiscal_quarter=fiscal_quarter,
+        )
+        for citation in verdict["citations"]:
+            if citation["id"] == citation_id and _fingerprint(citation) == citation_hash:
+                return citation_text(original, source["source_hash"], citation)
+    raise SourceNotFound("The pinned quarterly revenue citation is unavailable in this store.")
+
+
+def _ask_quarter(
+    store: SourceStore, question: str, intent: QuestionIntent, acquire: AcquireQuarter,
+    record: dict[str, Any] | None, trace: QuestionTrace | None, *, replay: bool = False,
+) -> dict[str, Any]:
+    assert intent.request is not None and intent.issuer is not None
+    year, quarter = intent.request["fiscal_year"], intent.request["fiscal_quarter"]
+    request = {**intent.request, "company": intent.issuer}
+    result: dict[str, Any] = {"request": request, "fiscal_year": year, "fiscal_quarter": quarter}
+    acquisition: dict[str, Any]
+    # Quarterly originals are verified independently of the annual recognition preview.
+    original_store = SourceStore(store.root)
+    try:
+        selected = acquire(original_store, intent.issuer, year, quarter)
+    except FilingAcquisitionError as exc:
+        outcome = {"status": exc.status, "message": str(exc)}
+        result.update(outcome)
+        acquisition = {"outcome": outcome}
+        if trace is not None:
+            trace.skip("retrieve_evidence", str(exc))
+            trace.skip("check_evidence", str(exc))
+    else:
+        source_id = selected["source_id"]
+        source, original = original_store.inspect_with_original(source_id)
+        source_hash = source["source_hash"]
+        cik = selected.get("cik")
+        if source["provenance"]["kind"] == "synthetic" or source_id != "sha256:" + source_hash:
+            raise SourceError("Quarterly revenue requires a preserved original with its recorded identity.")
+        acquisition = {"source_id": source_id, "source_hash": source_hash, "cik": cik}
+        retrieval_stage = trace.start("retrieve_evidence", {"request": request, "source_id": source_id}) if trace else ""
+        # Live acquisition checks SEC alias-to-CIK resolution. Offline replay can only corroborate the request from the cover.
+        original_issuer = intent.issuer if replay else cik or intent.issuer
+        verdict = verify_quarterly_revenue(
+            original, source_hash=source_hash, issuer=original_issuer, fiscal_year=year,
+            fiscal_quarter=quarter, cik=cik,
+        )
+        result.update(verdict, source=_source_identity(source))
+        if "issuer" in verdict:
+            result["request"] = {**request, "company": verdict["issuer"], "cik": verdict["cik"]}
+        result["citations"] = [_quarterly_citation(source, verdict, citation) for citation in verdict["citations"]]
+        if fact := result.get("fact"):
+            result["fact"] = {**fact, "source_id": source_id, "company": verdict["issuer"]}
+        if trace is not None:
+            refs = [source_id] + ([fact["fact_id"]] if fact else [])
+            cell = result["citations"][0] if fact and result["citations"] else {}
+            trace.finish(retrieval_stage, {
+                "source_id": source_id, "requested_interval": fact.get("reporting_period") if fact else None,
+                **({"retrieved_observation": {
+                    **{key: fact[key] for key in ("fact_id", "status", "raw_amount", "normalized_amount",
+                                                "currency", "scale", "reporting_period")},
+                    "value_locator": fact["locators"]["value"],
+                    "period_header_locators": [locator for key, locator in cell.get("context_locators", {}).items()
+                                               if key.startswith("period_header_")],
+                }} if fact else {}),
+                "statement_periods": verdict["periods"],
+            }, evidence_refs=refs)
+            check_stage = trace.start("check_evidence", {"source_id": source_id}, evidence_refs=refs)
+            trace.finish(check_stage, {
+                "status": verdict["status"], "reason": verdict.get("reason"), "message": verdict.get("message"),
+                "reporting_period": fact.get("reporting_period") if fact else None,
+                "normalized_amount": fact.get("normalized_amount") if fact else None,
+                "currency": fact.get("currency") if fact else None, "scale": fact.get("scale") if fact else None,
+                "citations": [{key: citation[key] for key in ("title", "href")} for citation in result["citations"]],
+            })
+    if record is not None:
+        record.update(record_version=RECORD_VERSION, search_version=QUARTERLY_SEARCH_VERSION, question=question,
+                      question_interpretation=intent.receipt, filing_acquisition=acquisition, outcome=result)
+    return result
+
+
+def _growth_acquisition(
+    store: SourceStore, issuer: str, years: tuple[int, int], acquire: AcquireFiling, source_ids: set[str],
+) -> tuple[dict[str, Any], dict[int, dict[str, Any]], set[str] | None, dict[str, str] | None]:
+    attempts: list[dict[str, Any]] = []
+    receipt = {"initial_source_ids": sorted(source_ids), "attempts": attempts}
+    covered: dict[int, dict[str, Any]] = {}
+    issuer_sources = None
+    try:
+        covered, issuer_sources = saved_growth_filings(store, issuer, years, source_ids)
+        for year in reversed(years):
+            if year in covered:
+                continue
+            try:
+                source = acquire(store, issuer, year)
+            except FilingAcquisitionError as exc:
+                outcome = {"status": exc.status, "message": str(exc)}
+                attempts.append({"fiscal_year": year, "outcome": outcome})
+                if exc.status == "clarify":
+                    return receipt, covered, issuer_sources, outcome
+            else:
+                source_id = source["source_id"]
+                attempts.append({"fiscal_year": year, "source_id": source_id,
+                                 "status": "reused" if source_id in source_ids else "acquired"})
+                source_ids.add(source_id)
+                covered, issuer_sources = saved_growth_filings(store, issuer, years, source_ids)
+                if covered.get(year) is None:
+                    raise SourceError("The acquired filing does not establish the requested issuer and fiscal year.")
+    except FilingAcquisitionError as exc:
+        return receipt, covered, issuer_sources, {"status": exc.status, "message": str(exc)}
+    return receipt, covered, issuer_sources, None
+
+
+def _growth_filing_gaps(
+    result: dict[str, Any], acquisition: dict[str, Any], covered: dict[int, dict[str, Any]],
+    eligible: list[IndexedFact],
+) -> None:
+    attempted = {attempt["fiscal_year"]: attempt["outcome"] for attempt in acquisition["attempts"]
+                 if "outcome" in attempt}
+    verified_years = {entry.fact["reporting_period"]["fiscal_year"] for entry in eligible}
+    for issue in result["issues"]:
+        year = issue.get("fiscal_year")
+        if issue["code"] != "missing_fiscal_year" or year in verified_years:
+            continue
+        if year in covered:
+            source = covered[year]
+            candidates = [fact for fact in annual_revenue_facts(source)
+                          if fact["reporting_period"]["fiscal_year"] == year]
+            _, issue["detail"] = observation_gap(source, year, candidates)
+        elif year in attempted:
+            issue["detail"] = f'FY{year} original SEC 10-K unavailable. {attempted[year]["message"]}'
+
+
 def ask_collection(
     index: CollectionIndex | SourceStore, question: str, *, record: dict[str, Any] | None = None,
     context_limit: int = GROWTH_CONTEXT_LIMIT,
@@ -927,6 +1169,7 @@ def ask_collection(
     mode: Literal["one-pass", "bounded", "auto"] = "one-pass",
     budget: RecoveryBudget | None = None, trace: QuestionTrace | None = None,
     intent_model: Planner | None = None, acquire: AcquireFiling | None = None,
+    acquire_quarter: AcquireQuarter | None = None,
     clarification_context: Sequence[ClarificationTurn] = (),
 ) -> dict[str, Any]:
     resolution_stage = (
@@ -938,6 +1181,7 @@ def ask_collection(
     )
     intent = interpret_question(
         question, intent_model, filing_scope=False, clarification_context=clarification_context,
+        issuer_aliases=_collection_issuer_aliases(index),
     ) if intent_model is not None else None
     if trace is not None and intent is not None:
         payload = intent.receipt.get("request") or {}
@@ -950,6 +1194,7 @@ def ask_collection(
         index, question, record, context_limit, initial_fact_limit, mode,
         budget or RecoveryBudget(), None,
         initial_context_limit=initial_context_limit, intent=intent, acquire=acquire, trace=trace,
+        acquire_quarter=acquire_quarter,
     )
 
 
@@ -960,6 +1205,8 @@ def _ask_collection(
     initial_context_limit: int | None = None, search_version: str | None = None,
     trace: QuestionTrace | None = None,
     intent: QuestionIntent | None = None, acquire: AcquireFiling | None = None,
+    acquire_quarter: AcquireQuarter | None = None,
+    growth_initial_source_ids: set[str] | None = None,
 ) -> dict[str, Any]:
     if type(context_limit) is not int or context_limit < 1:
         raise SourceError("The collection context limit must be a positive integer.")
@@ -974,7 +1221,14 @@ def _ask_collection(
     selected_source = None
     interpretation_outcome = None
     acquisition: dict[str, Any] | None = None
+    growth_acquisition = None
+    growth_source_ids = None
+    covered_growth_years: dict[int, dict[str, Any]] = {}
+    growth_issuer_sources = None
     store = collection if isinstance(collection, SourceStore) else collection.store
+    if intent is not None and intent.request and intent.request.get("period_type") == "quarter":
+        return _ask_quarter(store, question, intent, acquire_quarter or partial(acquire_quarterly_filing, trace=trace),
+                            record, trace)
     if acquire is not None and intent is not None and intent.request and intent.request["operation"] == "lookup":
         assert intent.issuer is not None
         try:
@@ -983,11 +1237,35 @@ def _ask_collection(
             interpretation_outcome = {"status": exc.status, "message": str(exc)}
             acquisition = {"outcome": interpretation_outcome}
         else:
+            # Replaying a saved search uses the historical naming allowance.
+            selected_source = store.prepare_recognition_lookup(
+                selected_source, intent.request["fiscal_year"],
+                naming_nomination_max_tokens=256 if search_version is None else None,
+            )
             acquisition = {"source_id": selected_source["source_id"]}
-    should_build_index = isinstance(collection, SourceStore) or (selected_source is not None and search_version is None)
+    if acquire is not None and intent is not None and intent.request and intent.request["operation"] == "growth":
+        assert intent.issuer is not None
+        if growth_initial_source_ids is not None:
+            growth_source_ids = set(growth_initial_source_ids)
+        elif isinstance(collection, CollectionIndex):
+            growth_source_ids = {source["source_id"] for source in collection.manifest["sources"]}
+        else:
+            try:
+                growth_source_ids = {source["source_id"] for source in store.inspect_sources()}
+            except StoreMissing:
+                growth_source_ids = set()
+        growth_years = (intent.request["prior_year"], intent.request["current_year"])
+        growth_acquisition, covered_growth_years, growth_issuer_sources, interpretation_outcome = _growth_acquisition(
+            store, intent.issuer, growth_years, acquire, growth_source_ids,
+        )
+        if growth_initial_source_ids is not None and isinstance(collection, CollectionIndex):
+            if growth_source_ids != {source["source_id"] for source in collection.manifest["sources"]}:
+                raise SourceError("The saved growth acquisition does not match the collection snapshot.")
+    should_build_index = (isinstance(collection, SourceStore)
+                          or (search_version is None and (selected_source is not None or growth_acquisition is not None)))
     if should_build_index:
         scope_stage = trace.start("load_scope", {"scope": "collection"}) if trace is not None else ""
-        index = CollectionIndex.build(store)
+        index = CollectionIndex.build(store, growth_source_ids)
         if trace is not None:
             with trace.instrumentation():
                 trace.finish(scope_stage, {
@@ -1009,7 +1287,11 @@ def _ask_collection(
         request, clarification = _resolve(index, question)
     else:
         clarification = ""
-        if interpretation_outcome is None:
+        if growth_acquisition is not None and interpretation_outcome is None:
+            assert intent.issuer is not None and intent.request is not None
+            key = _intent_company(index, intent.issuer) or _company_key(intent.issuer)
+            request = {**intent.request, "company": index.companies.get(key, intent.issuer), "company_key": key}
+        elif interpretation_outcome is None:
             request, interpretation_outcome = _interpreted_request(index, intent, selected_source)
         else:
             request = None
@@ -1049,7 +1331,10 @@ def _ask_collection(
             reasons = _ineligible(entry)
             if selected_source is not None and entry.source["source_id"] != selected_source["source_id"]:
                 reasons.append("different_filing")
-            elif selected_source is None and entry.company != request["company_key"]:
+            elif selected_source is None and (
+                entry.source["source_id"] not in growth_issuer_sources if growth_issuer_sources is not None
+                else entry.company != request["company_key"]
+            ):
                 reasons.append("different_company")
             period = fact["reporting_period"]
             if period["kind"] != "annual" or period["fiscal_year"] not in years:
@@ -1077,7 +1362,7 @@ def _ask_collection(
         if trace is not None:
             with trace.instrumentation():
                 initial_selection = initial if growth else eligible if len(bases) > 1 else eligible[:1]
-                _trace_retrieval(trace, retrieval_stage, ranked, initial_selection)
+                _trace_retrieval(trace, retrieval_stage, ranked, initial_selection, index, years)
                 check_stage = trace.start("check_evidence", {
                     "request": request, "checks_requested": "Pinned filing excerpts and comparison requirements",
                 }, evidence_refs=[entry.fact["fact_id"] for entry in initial_selection])
@@ -1103,10 +1388,18 @@ def _ask_collection(
                     retain_partial_context=retain_partial_context, parent_id=check_stage,
                 )
             result.update(answer)
+            if growth_acquisition is not None and result["status"] == "evidence_unavailable":
+                _growth_filing_gaps(result, growth_acquisition, covered_growth_years, eligible)
         elif not eligible:
             result.update(status="evidence_unavailable", message=(
                 f'No verified annual consolidated revenue for {request["company"]} FY{request["fiscal_year"]}.'
             ))
+            if selected_source is not None:
+                checked_facts = {entry.fact["fact_id"]: entry.fact for entry in index.facts
+                                 if entry.source["source_id"] == selected_source["source_id"]
+                                 and entry.fact.get("recognition_coverage")}
+                selected_source = selected_source | {"facts": [checked_facts.get(fact["fact_id"], fact)
+                                                                for fact in selected_source["facts"]]}
             if selected_source is not None and (gap := filing_lookup_gap(selected_source, request["fiscal_year"])):
                 source_path = quote(selected_source["source_id"], safe="")
                 year = request["fiscal_year"]
@@ -1162,15 +1455,86 @@ def _ask_collection(
             record["question_interpretation"] = intent.receipt
         if acquisition is not None:
             record["filing_acquisition"] = acquisition
+        if growth_acquisition is not None:
+            record["growth_filing_acquisition"] = growth_acquisition
     return result
+
+
+def _replay_quarter(store: SourceStore, record: dict[str, Any]) -> dict[str, Any]:
+    question = record["question"]
+    try:
+        intent = replay_question(question, record.get("question_interpretation"), filing_scope=False)
+    except ValueError as exc:
+        raise SourceError(str(exc)) from exc
+    if not intent.request or intent.request.get("period_type") != "quarter" or intent.issuer is None:
+        raise SourceError("The saved collection record must identify a resolved fiscal quarter.")
+    saved = record.get("filing_acquisition")
+    if not isinstance(saved, dict):
+        raise SourceError("The saved collection record has invalid quarterly acquisition evidence.")
+
+    def acquire(store: SourceStore, issuer: str, year: int, quarter: int) -> dict[str, Any]:
+        source_hash, cik = saved.get("source_hash"), saved.get("cik")
+        if (isinstance(source_hash, str) and re.fullmatch(r"[0-9a-f]{64}", source_hash)
+                and saved.get("source_id") == "sha256:" + source_hash
+                and (cik is None or (isinstance(cik, str) and re.fullmatch(r"[0-9]{1,10}", cik)))):
+            return saved
+        outcome = saved.get("outcome")
+        if isinstance(outcome, dict) and isinstance(outcome.get("message"), str):
+            if outcome.get("status") == "clarify":
+                raise FilingAcquisitionError("clarify", outcome["message"])
+            if outcome.get("status") == "evidence_unavailable":
+                raise FilingAcquisitionError("evidence_unavailable", outcome["message"])
+        raise SourceError("The saved collection record has invalid quarterly acquisition evidence.")
+
+    reproduced: dict[str, Any] = {}
+    result = _ask_quarter(store, question, intent, acquire, reproduced, None, replay=True)
+    if _fingerprint(reproduced) != _fingerprint(record):
+        raise SourceError("The saved collection validation record does not match the replayed run.")
+    return result
+
+
+def _replay_growth_acquisition(
+    saved: object, source_ids: set[str],
+) -> tuple[set[str], AcquireFiling]:
+    invalid = "The saved collection record has invalid growth acquisition evidence."
+    if not isinstance(saved, dict) or not isinstance(saved.get("initial_source_ids"), list):
+        raise SourceError(invalid)
+    initial = saved["initial_source_ids"]
+    if any(not isinstance(source_id, str) or source_id not in source_ids for source_id in initial):
+        raise SourceError(invalid)
+    attempts = saved.get("attempts")
+    if not isinstance(attempts, list) or len(attempts) > 2:
+        raise SourceError(invalid)
+    recorded = iter(attempts)
+
+    def acquire(store: SourceStore, issuer: str, fiscal_year: int) -> dict[str, Any]:
+        attempt = next(recorded, None)
+        if not isinstance(attempt, dict) or attempt.get("fiscal_year") != fiscal_year:
+            raise SourceError(invalid)
+        source_id = attempt.get("source_id")
+        if isinstance(source_id, str) and source_id in source_ids:
+            if source := validate_acquired_filing(store, source_id, issuer, fiscal_year):
+                return source
+            raise SourceError("The saved growth filing does not match the replayed issuer and fiscal year.")
+        outcome = attempt.get("outcome")
+        if isinstance(outcome, dict) and isinstance(outcome.get("message"), str):
+            if outcome.get("status") == "clarify":
+                raise FilingAcquisitionError("clarify", outcome["message"])
+            if outcome.get("status") == "evidence_unavailable":
+                raise FilingAcquisitionError("evidence_unavailable", outcome["message"])
+        raise SourceError(invalid)
+
+    return set(initial), acquire
 
 
 def replay_collection(store: SourceStore, record: object) -> dict[str, Any]:
     if (not isinstance(record, dict) or record.get("record_version") != RECORD_VERSION
-            or record.get("search_version") not in (LEGACY_LOOKUP_VERSION, LOOKUP_SEARCH_VERSION,
+            or record.get("search_version") not in (LEGACY_LOOKUP_VERSION, LOOKUP_SEARCH_VERSION, QUARTERLY_SEARCH_VERSION,
                                                     *GROWTH_SEARCH_VERSIONS, *BOUNDED_SEARCH_VERSIONS)
             or not isinstance(record.get("question"), str)):
         raise SourceError("Unsupported collection validation record.")
+    if record["search_version"] == QUARTERLY_SEARCH_VERSION:
+        return _replay_quarter(store, record)
     limit = record.get("context_limit", GROWTH_CONTEXT_LIMIT)
     manifest = record.get("snapshot")
     if not isinstance(manifest, dict) or not isinstance(manifest.get("sources"), list):
@@ -1195,7 +1559,8 @@ def replay_collection(store: SourceStore, record: object) -> dict[str, Any]:
     if _fingerprint(index.manifest) != _fingerprint(manifest):
         raise SourceError("The saved collection snapshot does not match the reproduced index or versions.")
     intent = None
-    acquire = None
+    acquire: AcquireFiling | None = None
+    growth_initial_source_ids = None
     if "question_interpretation" in record:
         try:
             intent = replay_question(record["question"], record["question_interpretation"], filing_scope=False)
@@ -1204,7 +1569,7 @@ def replay_collection(store: SourceStore, record: object) -> dict[str, Any]:
         if "filing_acquisition" in record:
             saved_acquisition = record["filing_acquisition"]
 
-            def acquire(store: SourceStore, issuer: str, fiscal_year: int) -> dict[str, Any]:
+            def acquire_saved_lookup(store: SourceStore, issuer: str, fiscal_year: int) -> dict[str, Any]:
                 if isinstance(saved_acquisition, dict):
                     source_id = saved_acquisition.get("source_id")
                     if isinstance(source_id, str) and source_id in source_ids:
@@ -1218,6 +1583,12 @@ def replay_collection(store: SourceStore, record: object) -> dict[str, Any]:
                         if outcome.get("status") == "evidence_unavailable":
                             raise FilingAcquisitionError("evidence_unavailable", outcome["message"])
                 raise SourceError("The saved collection record has invalid filing acquisition evidence.")
+            acquire = acquire_saved_lookup
+    if "growth_filing_acquisition" in record:
+        if (intent is None or intent.request is None or intent.request["operation"] != "growth"
+                or "filing_acquisition" in record):
+            raise SourceError("The saved growth acquisition must identify a resolved annual growth question.")
+        growth_initial_source_ids, acquire = _replay_growth_acquisition(record["growth_filing_acquisition"], source_ids)
 
     reproduced: dict[str, Any] = {}
     initial_fact_limit = record.get("initial_fact_limit")
@@ -1243,11 +1614,12 @@ def replay_collection(store: SourceStore, record: object) -> dict[str, Any]:
         budget = RecoveryBudget(budget_data["max_calls"], budget_data["max_seconds"])
         result = _ask_collection(index, record["question"], reproduced, limit, initial_fact_limit, "bounded", budget,
                                  elapsed, initial_context_limit=initial_context_limit, search_version=version,
-                                 intent=intent, acquire=acquire)
+                                 intent=intent, acquire=acquire, growth_initial_source_ids=growth_initial_source_ids)
     else:
         result = _ask_collection(index, record["question"], reproduced, limit, initial_fact_limit, "one-pass",
                                  RecoveryBudget(), lambda: 0, initial_context_limit=initial_context_limit,
-                                 search_version=version, intent=intent, acquire=acquire)
+                                 search_version=version, intent=intent, acquire=acquire,
+                                 growth_initial_source_ids=growth_initial_source_ids)
     if _fingerprint(reproduced) != _fingerprint(record):
         raise SourceError("The saved collection validation record does not match the replayed run.")
     return result

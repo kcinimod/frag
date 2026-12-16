@@ -118,6 +118,7 @@ def interpret_money(
                 footers[key] = cell
 
     observations: dict[str, dict[str, Any]] = {}
+    period_columns = {column for _, header in targets.values() for column in header.columns}
     for key, (value, period) in targets.items():
         scale_sources = [
             *captions, *(ref for ref, cell in (headers | footers).items() if _caption_covers_value(cell, label, value)),
@@ -132,6 +133,14 @@ def interpret_money(
                 currency_sources.extend(ref for ref, cell in column_cells
                                         if cell.columns.stop <= amounts[0].columns.start
                                         or (cell == amounts[0] and cell.cell.text != cell.cell.inline_facts[0].text))
+        # A year header can span only the amount, while the same revenue row
+        # places its currency symbol in a dedicated cell immediately to its left.
+        currency_sources.extend(
+            ref for body_row in body for ref, cell in body_row
+            if cell.row == value.row and cell.physical_cell == value.physical_cell - 1
+            and cell.columns.stop == value.columns.start and period_columns.isdisjoint(cell.columns)
+            and cell.cell.text in {"$", "US$", "USD"}
+        )
         observations[key] = {
             "value": value.locator(table, original_position=True), "raw_amount": value.cell.text,
             "scale_sources": scale_sources, "currency_sources": currency_sources,

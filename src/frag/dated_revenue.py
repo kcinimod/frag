@@ -11,7 +11,8 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from frag.income_html import (
-    ADDITIONAL_PERIOD_LABEL, EvidenceText, GridCell, InlineFact, StatementHTML, Table, UnsupportedLayout,
+    ADDITIONAL_PERIOD_LABEL, COVER_PERIOD_END, CoverDateFact, EvidenceText, GridCell, InlineFact,
+    StatementHTML, Table, UnsupportedLayout,
     is_statement_heading, original_span, statement_periods, table_grid,
 )
 from frag.revenue import MONTHS, REVENUE_CONCEPT, SCALES, _normalize, _value_cell, revenue_fact_id
@@ -265,9 +266,14 @@ def _displayed_date(text: str) -> date:
 
 
 def _original_cover_end(document: StatementHTML) -> date | None:
+    facts = document.cover_facts.get(COVER_PERIOD_END, [])
     dates: set[date] = set()
-    for fact in document.cover_facts.get("dei:documentperiodenddate", []):
+    for fact in facts:
         try:
+            if isinstance(fact, CoverDateFact) and "continuedat" in fact.attrs:
+                if len(facts) != 1:
+                    return None
+                return _continued_cover_end(document, fact)
             if re.fullmatch(r"\d{4}-\d{2}-\d{2}", fact.text):
                 dates.add(date.fromisoformat(fact.text))
             elif numeric := re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", fact.text):
@@ -277,6 +283,41 @@ def _original_cover_end(document: StatementHTML) -> date | None:
         except ValueError:
             return None
     return next(iter(dates)) if len(dates) == 1 else None
+
+
+def _continued_cover_end(document: StatementHTML, fact: CoverDateFact) -> date | None:
+    continuations = document.cover_date_continuations(fact)
+    if not continuations:
+        return None
+    parts = [part for element in (fact, *continuations) for part in element.parts]
+    end = _displayed_date(EvidenceText(fact.position, parts).text)
+    cik = _cover(document, "entitycentralindexkey")
+    form = _cover(document, "documenttype").upper()
+    focus_year, focus_period = (
+        document.cover_facts.get(f"dei:{name}", []) for name in ("documentfiscalyearfocus", "documentfiscalperiodfocus")
+    )
+    periods = {"10-K": {"FY"}, "10-Q": {"Q1", "Q2", "Q3"}}
+    if (not re.fullmatch(r"[0-9]{1,10}", cik) or not int(cik)
+            or len(focus_year) != 1 or not FISCAL_YEAR.fullmatch(focus_year[0].text)
+            or (form == "10-K" and end.year - int(focus_year[0].text) not in {0, 1})
+            or len(focus_period) != 1 or focus_period[0].text.upper() not in periods.get(form, set())):
+        return None
+    for value in (fact, focus_year[0], focus_period[0]):
+        if not isinstance(value, InlineFact):
+            return None
+        contexts = document.contexts.get(value.attrs.get("contextref") or "", [])
+        if len(contexts) != 1:
+            return None
+        context = contexts[0]
+        fields = {name: field.text for name, field in context.fields.items()}
+        identifier = fields.get("xbrli:identifier", "")
+        start = fields.get("xbrli:startdate", "")
+        if (context.dimensioned or context.identifier_scheme not in {"http://www.sec.gov/CIK", "https://www.sec.gov/CIK"}
+                or not re.fullmatch(r"[0-9]{1,10}", identifier) or int(identifier) != int(cik)
+                or fields.get("xbrli:enddate") != end.isoformat()
+                or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", start) or date.fromisoformat(start) >= end):
+            return None
+    return end
 
 
 def _source_requirements(source: dict[str, Any], cik: str, company: str, end: date) -> list[str]:
@@ -669,6 +710,7 @@ def inspect_original_revenue(
     parser_version = SHARED_YEAR_PARSER_VERSION
     comparison = legacy_comparison()
     coverage = None
+    comparison_candidates: dict[str, Any] = {}
     scoped_money = False
     try:
         table = _one(tables, "Expected one visible consolidated income statement.")
@@ -929,6 +971,8 @@ def inspect_original_revenue(
                 fact["applicable_notes"] = [*fact["applicable_notes"], *acquisition_notes]
         pair_years = [fiscal_labels.get(end, end.year) for end in pair]
         disclosures = comparison_disclosures(document, lines, after=table.position, years=set(pair_years))
+        if disclosures:
+            comparison_candidates = {"fiscal_years": pair_years, "candidates": disclosures}
         comparison = compare_original_revenue(facts, pair_years, weeks, disclosures, unresolved_notes=caveats is None)
         if comparison["status"] == "compatible" and caveats:
             comparison["scope_caveats"].extend(caveats)
@@ -955,6 +999,7 @@ def inspect_original_revenue(
                                     *comparison["unresolved_requirements"]],
         "verification_reference": None, "real_source_acceptance": False,
         **({"statement_periods": coverage} if coverage else {}),
+        **({"comparison_disclosure_candidates": comparison_candidates} if comparison_candidates else {}),
     }
 
 

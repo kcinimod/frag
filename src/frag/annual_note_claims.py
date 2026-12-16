@@ -17,7 +17,9 @@ from frag.income_html import Cell, GridCell, UnsupportedLayout, table_grid
 from frag.revenue import _normalize
 
 if TYPE_CHECKING:
+    from frag.annual_disclosure_scope import DisclosureScopeReview
     from frag.bounded_disclosure_review import BoundedDisclosureReview
+    from frag.recognition_coverage import Coverage
     from frag.revenue_selection import FilingInventory
 
 Record = dict[str, Any]
@@ -158,6 +160,10 @@ class NoteSource:
             "table": self.locator["table"], "row": self.cell.row,
             "columns": [self.cell.columns.start, self.cell.columns.stop - 1],
         } if self.cell else {}), **({"from_statement": True} if self.from_statement else {})}
+
+    def review_reference(self, ref: str) -> Record:
+        return {"id": ref, "locator": self.locator, "from_statement": self.from_statement,
+                **({"original_element": True} if "start" not in self.locator else {})}
 
 
 @dataclass(frozen=True)
@@ -493,6 +499,7 @@ def _component_reconciliation(
                  and re.search(r"\b(?:sub\s*total|total)\b", source.text, re.I)}
     axis = None
     components: dict[str, Decimal] = {}
+    streams: dict[str, Record] = {}
     precisions: list[Decimal] = []
     table = next(item for item in inventory.document.visible_tables if item.number == total.locator["table"])
     start = header.cell.row
@@ -539,12 +546,22 @@ def _component_reconciliation(
             precisions.append(precision)
         axis = name
         components[member.text] = Decimal(amount)
+        labels = [source for source in candidate.sources.values() if source.cell is not None
+                  and source.cell.row == cell.row and source.cell.columns.start == 1]
+        if len(labels) == 1:
+            label, = labels
+            streams[member.text] = {"label": label.text, "label_locator": label.locator,
+                                    "amount_locator": cell.locator(table, original_position=True),
+                                    "normalized_amount": str(amount)}
     if not components:
         return None
     breakdown_sum = sum(components.values(), Decimal(0))
     statement_amount = Decimal(fact["normalized_amount"])
     if not allow_rounding:
-        return {"basis": "exact"} if breakdown_sum == statement_amount else None
+        if breakdown_sum != statement_amount:
+            return None
+        return {"basis": "exact", "component_axis": axis,
+                "streams": streams if streams.keys() == components.keys() else {}}
     total_precision = _published_rounding_quantum(total.cell.cell)
     if total_precision is None or statement_precision is None:
         return None
@@ -758,6 +775,8 @@ def _targeted_claims(
 def _targeted_review(
     inventory: "FilingInventory", calls: ClaimCalls, fact: Record, discovery: NoteDiscovery,
     review: "BoundedDisclosureReview | None" = None,
+    scope_review: "DisclosureScopeReview | None" = None,
+    considered: dict[str, Record] | None = None,
 ) -> tuple[list[Record], list[str], bool]:
     candidates = [*_policy_candidates(discovery.passages, discovery.policy_containers, discovery.note_boundaries),
                   *discovery.referenced_notes]
@@ -786,6 +805,10 @@ def _targeted_review(
         if len(json.dumps(evidence, ensure_ascii=False)) > REVIEW_LIMIT:
             gaps.append("A nominated original disclosure exceeds the available review context.")
             continue
+        if considered is not None:
+            for candidate in batch.values():
+                for ref, source in candidate.sources.items():
+                    considered.setdefault(ref, source.review_reference(ref) | {"topic": candidate.topic})
         reply = _targeted_claims(calls, stage, system, evidence, batch)
         if reply is None:
             gaps.append(f"The model could not review the original disclosures at {stage}.")
@@ -819,7 +842,12 @@ def _targeted_review(
                     inventory, candidate, fact["reporting_period"]["end"],
                 ))
             cited_sources = candidate.sources
-            if review and status == "unresolved" and candidate.topic != "revenue_breakdown":
+            scope_result = None
+            if scope_review and status in ("conflicting", "unresolved") and candidate.topic == "revenue_qualification":
+                scope_result = scope_review.assess(key, candidate, status, reason)
+                if scope_result is not None:
+                    status, reason, cited_sources = "supported", scope_result["reason"], scope_result["sources"]
+            elif review and status == "unresolved" and candidate.topic != "revenue_breakdown":
                 status, reason, context = review.assess(candidate, reason)
                 cited_sources = cited_sources | context
             if status in ("conflicting", "unresolved"):
@@ -830,6 +858,8 @@ def _targeted_review(
                          "sources": list(cited_sources), "total": candidate.total,
                         "period_header": candidate.period_header, "observation": observation,
                          "locators": [source.locator for source in cited_sources.values()]}
+            if scope_result is not None:
+                decision["scope"] = "explains_exclusion"
             decisions.append(decision)
             if (candidate.topic == "revenue_breakdown" and candidate.total is None
                     and status in {"supported", "inapplicable"}):
@@ -1259,8 +1289,11 @@ def _scan_batches(sources: dict[str, NoteSource]) -> Iterator[Record]:
         yield batch
 
 
-def _request(calls: ClaimCalls, stage: str, system: str, evidence: Record, **constraints: Any) -> list[Any] | None:
-    return calls.request(stage, {
+def _request(
+    calls: ClaimCalls, stage: str, system: str, evidence: Record, *, measured_budget: bool = False, **constraints: Any,
+) -> list[Any] | None:
+    request = calls.request_with_measured_budget if measured_budget else calls.request
+    return request(stage, {
         "temperature": 0, "seed": 42, "cache_prompt": False,
         "messages": [
             {"role": "system", "content": system},
@@ -1420,6 +1453,7 @@ def _review_observation(fact: Record) -> Record:
 def _review_batch(
     inventory: "FilingInventory", calls: ClaimCalls, stage: str, fact: Record, sources: dict[str, NoteSource],
     review: "BoundedDisclosureReview | None" = None,
+    considered: dict[str, Record] | None = None,
 ) -> tuple[list[Record], list[str]]:
     evidence = {
         "observation": _review_observation(fact),
@@ -1427,6 +1461,8 @@ def _review_batch(
     }
     if len(json.dumps(evidence, ensure_ascii=False)) > REVIEW_LIMIT:
         return [], ["A nominated original disclosure exceeds the available review context."]
+    if considered is not None:
+        considered.update({ref: source.review_reference(ref) for ref, source in sources.items()})
     fields = {"topic", "status", "reason", "sources", "total", "period_header"}
     system = REVIEW
     if any(source.from_statement for source in sources.values()):
@@ -1539,15 +1575,85 @@ def _wide_discovery(
     return review_batches, scan_gaps
 
 
+def _check_recognition_coverage(
+    inventory: "FilingInventory", calls: ClaimCalls, fact: Record, discovery: NoteDiscovery,
+    decisions: list[Record] | None = None, *, recover: bool = True,
+) -> tuple["Coverage", dict[str, NoteSource]]:
+    from frag.recognition_coverage import Coverage, check_coverage
+
+    statement = fact["locators"]["value"]["table"]
+    original = _sources(inventory, statement)
+    available = original | {ref: source for group in discovery.policy_containers.values() for ref, source in group.items()}
+    streams: dict[str, Record] = {}
+    for cells in discovery.tables.values():
+        for candidate in _observation_tables(inventory, fact, cells):
+            partition = _component_reconciliation(inventory, fact, candidate)
+            if not partition or str(partition["component_axis"]).casefold() != PRODUCT_OR_SERVICE_AXIS:
+                continue
+            current = partition["streams"]
+            if not current:
+                continue
+            if streams and ({key: row["normalized_amount"] for key, row in streams.items()}
+                            != {key: row["normalized_amount"] for key, row in current.items()}):
+                return Coverage({"scope": {"label": "a consistent consolidated revenue breakdown"}}, {}, False), available
+            streams = streams or current
+    if decisions is None:
+        policies = {ref: source for candidate in _policy_candidates(
+            discovery.passages, discovery.policy_containers, discovery.note_boundaries,
+        ) if candidate.topic == "revenue_recognition" for ref, source in candidate.sources.items()}
+    else:
+        policies = {
+            ref: available[ref] for decision in decisions
+            if decision["topic"] == "revenue_recognition" and decision["status"] == "supported"
+            for ref, locator in zip(decision["sources"], decision["locators"], strict=True)
+            if ref in available and available[ref].locator == locator
+        }
+    return check_coverage(calls, _review_observation(fact), streams, policies,
+                          original_sources=original if recover else None), available
+
+
+def _apply_recognition_coverage(
+    fact: Record, coverage: "Coverage", sources: dict[str, NoteSource],
+) -> Record:
+    references = dict.fromkeys(ref for claim in coverage.links.values()
+                              for ref in (claim["scope_source"], claim["policy_source"]))
+    notes = {note["id"]: note for note in fact["applicable_notes"]}
+    for ref in references:
+        locator = sources[ref].locator
+        note_id = f'disclosure-{ref.replace(":", "-")}'
+        notes.setdefault(note_id, {"id": note_id, "number": None, "title": "Revenue recognition",
+                                   "locator": locator, **({"original_element": True} if "start" not in locator else {})})
+    updated = fact | {"recognition_coverage": coverage.record(), "applicable_notes": list(notes.values())}
+    if coverage.missing:
+        existing_gap = fact.get("applicable_notes_gap", "")
+        updated.update(status="provisional", applicable_notes_gap=" ".join(filter(None, (existing_gap, coverage.gap()))),
+                       unresolved_requirements=list(dict.fromkeys([*fact["unresolved_requirements"], "applicable_notes"])))
+    return updated
+
+
+def review_recognition_coverage(inventory: "FilingInventory", fact: Record, model: Model) -> Record:
+    """Apply the same coverage rule to an independently extracted original observation."""
+    statement = fact["locators"]["value"]["table"]
+    coverage, sources = _check_recognition_coverage(inventory, ClaimCalls(model), fact,
+                                                    _targeted_discovery(inventory, statement))
+    return _apply_recognition_coverage(fact, coverage, sources)
+
+
 def interpret_notes(
     inventory: "FilingInventory", evidence: Record, model: Model, fiscal_year: int | None,
     *, include_statement_references: bool = True, discovery_cache: NoteDiscoveryCache | None = None,
     allow_rounded_breakdown: bool = False, bounded_disclosure_review: bool = False,
+    require_recognition_coverage: bool = False, adjudicate_disclosure_scope: bool = False,
 ) -> tuple[Record, Record]:
     """Discover and evaluate original notes, then apply the verified-fact gate."""
     facts = evidence["facts"]
-    if allow_rounded_breakdown and discovery_cache is None:
+    if (allow_rounded_breakdown or require_recognition_coverage or adjudicate_disclosure_scope) and discovery_cache is None:
         discovery_cache = NoteDiscoveryCache()
+    scope_receipt = {}
+    if adjudicate_disclosure_scope:
+        from frag.annual_disclosure_scope import VERSION, DisclosureScopeReview
+
+        scope_receipt = {"scope_version": VERSION}
     calls = ClaimCalls(model)
     statement = facts[0]["locators"]["value"]["table"]
     discovery = None
@@ -1581,6 +1687,7 @@ def interpret_notes(
             observations.append(fact)
             continue
         corroboration: list[Record] = []
+        considered: dict[str, Record] = {}
         rounded = None
         review = None
         if bounded_disclosure_review and set(fact["unresolved_requirements"]) <= {"applicable_notes"}:
@@ -1588,7 +1695,10 @@ def interpret_notes(
 
             review = BoundedDisclosureReview(inventory, calls, _review_observation(fact))
         if discovery is not None:
-            decisions, gaps, reconciled = _targeted_review(inventory, calls, fact, discovery, review)
+            scope_review = (DisclosureScopeReview(inventory, calls, fact) if adjudicate_disclosure_scope
+                            and set(fact["unresolved_requirements"]) <= {"applicable_notes"} else None)
+            decisions, gaps, reconciled = _targeted_review(inventory, calls, fact, discovery, review, scope_review,
+                                                           considered)
             if allow_rounded_breakdown and not reconciled:
                 rounded = _rounded_breakdown(inventory, calls, fact, discovery, decisions)
                 if rounded is not None:
@@ -1600,7 +1710,7 @@ def interpret_notes(
             decisions, gaps = [], []
             for number, batch in enumerate(review_batches, 1):
                 stage = f"notes-review-{year}-{number}"
-                batch_decisions, batch_gaps = _review_batch(inventory, calls, stage, fact, batch, review)
+                batch_decisions, batch_gaps = _review_batch(inventory, calls, stage, fact, batch, review, considered)
                 decisions.extend(batch_decisions)
                 gaps.extend(batch_gaps)
         if review is not None:
@@ -1631,6 +1741,8 @@ def interpret_notes(
             else:
                 title = decision["topic"].replace("_", " ").capitalize()
             for key, locator in zip(decision["sources"], decision["locators"], strict=True):
+                if scope == "explains_exclusion" and locator.get("table") == statement:
+                    continue
                 notes[key] = {"id": f'disclosure-{key.replace(":", "-")}', "number": None,
                               "title": title, "locator": locator,
                               **({"original_element": True} if "start" not in locator else {})}
@@ -1645,8 +1757,20 @@ def interpret_notes(
         if corroboration:
             prior = fact.get("corroborating_fiscal_year_sources", [])
             updated["corroborating_fiscal_year_sources"] = prior + [locator for locator in corroboration if locator not in prior]
+        if require_recognition_coverage and discovery is not None:
+            coverage, sources = _check_recognition_coverage(inventory, calls, fact, discovery, decisions)
+            updated = _apply_recognition_coverage(updated, coverage, sources)
+            if coverage.missing:
+                gaps.append(coverage.gap())
         observations.append(updated)
-        outcomes[fact["fact_id"]] = {"decisions": decisions, "gaps": gaps}
+        for decision in decisions:
+            for ref, locator in zip(decision["sources"], decision["locators"], strict=True):
+                considered.setdefault(ref, {"id": ref, "topic": decision["topic"], "locator": locator,
+                                            **({"original_element": True} if "start" not in locator else {})})
+        outcomes[fact["fact_id"]] = {"decisions": decisions, "gaps": gaps,
+                                     "candidates_considered": list(considered.values()),
+                                     **({"recognition_coverage": updated["recognition_coverage"]}
+                                        if require_recognition_coverage else {})}
     if discovery_cache is not None:
         discovery_cache.review_seconds = perf_counter() - review_started
     return evidence | {
@@ -1655,8 +1779,10 @@ def interpret_notes(
             requirement for fact in observations for requirement in fact["unresolved_requirements"]
         )),
     }, {
-        "version": "original-note-claims-v2" if discovery is not None else "original-note-claims-v1",
+        "version": ("original-note-claims-v3" if require_recognition_coverage else
+                    "original-note-claims-v2" if discovery is not None else "original-note-claims-v1"),
         "source_hash": inventory.original_sha256, "calls": calls.records, "outcomes": outcomes,
+        **scope_receipt,
         **discovery_record,
         **({"bounded_reviews": bounded_reviews} if bounded_disclosure_review else {}),
     }

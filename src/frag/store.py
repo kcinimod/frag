@@ -7,11 +7,14 @@ from contextlib import closing
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from frag import dated_revenue
 from frag.revenue import PARSER_VERSION, PRIOR_LAYOUT_VERSION
 from frag.verification import EVIDENCE_VERSION, inspect_revenue
+
+if TYPE_CHECKING:
+    from frag.filing_claims import Model
 
 RESULT_VERSION = f"{PARSER_VERSION}:{PRIOR_LAYOUT_VERSION}:{EVIDENCE_VERSION}"
 
@@ -62,10 +65,12 @@ class SourceMetadata:
 
 
 class SourceStore:
-    """A local byte archive and SQLite catalogue; reading never creates a store."""
+    """A local byte archive and SQLite catalogue."""
 
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, *, recognition_model: "Model | None" = None, recognition_model_id: str = "") -> None:
         self.root = root.resolve()
+        self.recognition_model = recognition_model
+        self.recognition_model_id = recognition_model_id
 
     def ingest(
         self,
@@ -229,7 +234,149 @@ class SourceStore:
         if result is None:
             # Legacy stores and stores copied from earlier parser versions stay readable.
             result = inspect_revenue(original, record)
+        if self.recognition_model is not None and result["parser_version"] in dated_revenue.ORIGINAL_EVIDENCE_PARSERS:
+            result = self._check_recognition(original, result, self.recognition_model)
+        if self.recognition_model is not None and not result["facts"]:
+            prepared = self._prepared_recognition(record["source_id"])
+            if prepared is not None:
+                result = result | prepared
         return record | result, original
+
+    def _recognition_identity(self, payload: Any) -> str:
+        from frag.recognition_coverage import VERSION
+
+        return hashlib.sha256(json.dumps(
+            [VERSION, _extraction_cache_version(), self.recognition_model_id, payload], sort_keys=True,
+        ).encode()).hexdigest()
+
+    def _recognition_lookup_keys(self, source_id: str) -> tuple[str, str, str, str]:
+        from frag.annual_disclosure_scope import VERSION
+        from frag.local_model import RecognitionReviewer
+
+        previous = self._recognition_identity(source_id)
+        token_budget = isinstance(self.recognition_model, RecognitionReviewer)
+        token_checked = self._recognition_identity(["token-budget", source_id]) if token_budget else previous
+        scoped = self._recognition_identity([VERSION, False, source_id])
+        current = self._recognition_identity([VERSION, True, source_id]) if token_budget else scoped
+        return previous, token_checked, scoped, current
+
+    def _prepared_recognition(self, source_id: str) -> dict[str, Any] | None:
+        database = self.root / "recognition-coverage.sqlite3"
+        if not database.is_file():
+            return None
+        with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as cache:
+            if cache.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'recognition_lookups'").fetchone() is None:
+                return None
+            previous, token_checked, scoped, current = self._recognition_lookup_keys(source_id)
+            rows = cache.execute("SELECT source_key, fiscal_year, quality, result FROM recognition_lookups "
+                                 "WHERE source_key IN (?, ?, ?, ?) ORDER BY fiscal_year, quality = 2 DESC, "
+                                 "source_key = ? DESC, source_key = ? DESC, source_key = ? DESC",
+                                 (previous, token_checked, scoped, current, current, scoped, token_checked)).fetchall()
+        if not rows:
+            return None
+        results: list[dict[str, Any]] = []
+        seen = set()
+        retryable = []
+        for key, year, quality, saved in rows:
+            if year in seen:
+                continue
+            seen.add(year)
+            result = json.loads(saved)
+            results.append(result)
+            if quality == 0 or (key != current and quality < 2 and any(
+                "applicable_notes" in fact.get("unresolved_requirements", ())
+                or fact.get("recognition_coverage", {}).get("missing") for fact in result["facts"]
+            )):
+                retryable.append(year)
+        disclosure_reviews = {fact_id: review for result in results
+                              for fact_id, review in result.get("disclosure_reviews", {}).items()}
+        return results[-1] | {"facts": [fact for result in results for fact in result["facts"]],
+                              "recognition_retryable_years": retryable,
+                              **({"disclosure_reviews": disclosure_reviews} if disclosure_reviews else {})}
+
+    def prepare_recognition_lookup(
+        self, source: dict[str, Any], fiscal_year: int, *, naming_nomination_max_tokens: int | None = None,
+    ) -> dict[str, Any]:
+        """Recover a model-assisted observation on demand when the original parser found none."""
+        if (self.recognition_model is None or source["provenance"]["kind"] == "synthetic"
+                or (source["facts"] and not source.get("model_assisted_recognition"))
+                or (fiscal_year not in source.get("recognition_retryable_years", ())
+                    and any(fact["reporting_period"]["fiscal_year"] == fiscal_year for fact in source["facts"]))):
+            return source
+        from frag.annual_periods import NAMING_MAX_TOKENS
+        from frag.annual_statement_claims import interpret_statement
+        from frag.revenue_selection import filing_inventory
+
+        _, original = self.inspect_with_original(source["source_id"])
+        selection = interpret_statement(
+            filing_inventory(original), source, self.recognition_model, model_notes=True, note_year=fiscal_year,
+            interval_header_chains=True, scoped_interval_headers=True, recover_fiscal_year_names=True,
+            match_fiscal_calendar_evidence=True, match_tagged_fiscal_year_names=True, validate_primary_statement=True,
+            ground_period_absence=True, require_recognition_coverage=True, adjudicate_disclosure_scope=True,
+            bind_current_fiscal_year=True,
+            naming_nomination_max_tokens=(NAMING_MAX_TOKENS if naming_nomination_max_tokens is None
+                                          else naming_nomination_max_tokens),
+        )
+        facts = [fact for fact in selection["observations"] if fact["reporting_period"]["fiscal_year"] == fiscal_year]
+        if not facts:
+            return source
+        result = {key: selection[key] for key in ("diagnostics", "parser_version", "evidence_version",
+                                                  "period_interpretation", "statement_periods", "unresolved_requirements")
+                  if key in selection}
+        result.update(facts=facts, model_assisted_recognition=True)
+        notes = selection.get("notes_interpretation", {})
+        if notes.get("outcomes"):
+            result["disclosure_reviews"] = {
+                fact_id: outcome["candidates_considered"] for fact_id, outcome in notes["outcomes"].items()
+                if "candidates_considered" in outcome
+            }
+        recorded = notes.get("calls", {})
+        retryable = any(call["status"] != "received" for stage, call in recorded.items()
+                        if stage.startswith(("notes-coverage-", "notes-scope-")))
+        retryable = retryable or any(fact.get("recognition_coverage", {}).get("review_stop") for fact in facts)
+        quality = 2 if all(fact["status"] == "verified" for fact in facts) else 0 if retryable else 1
+        database = self.root / "recognition-coverage.sqlite3"
+        with closing(sqlite3.connect(database)) as cache, cache:
+            cache.execute("CREATE TABLE IF NOT EXISTS recognition_lookups "
+                          "(source_key TEXT, fiscal_year INTEGER, quality INTEGER NOT NULL, result TEXT, "
+                          "PRIMARY KEY (source_key, fiscal_year))")
+            cache.execute("INSERT INTO recognition_lookups VALUES (?, ?, ?, ?) "
+                          "ON CONFLICT (source_key, fiscal_year) DO UPDATE SET result = excluded.result, "
+                          "quality = excluded.quality WHERE excluded.quality > recognition_lookups.quality "
+                          "OR (excluded.quality = 0 AND recognition_lookups.quality = 0)",
+                          (self._recognition_lookup_keys(source["source_id"])[-1], fiscal_year, quality,
+                           json.dumps(result, sort_keys=True)))
+        return self.inspect(source["source_id"])
+
+    def _check_recognition(self, original: bytes, result: dict[str, Any], model: "Model") -> dict[str, Any]:
+        from frag.annual_note_claims import review_recognition_coverage
+        from frag.revenue_selection import filing_inventory
+
+        facts = []
+        inventory = None
+        for fact in result["facts"]:
+            if fact["status"] != "verified":
+                facts.append(fact)
+                continue
+            cache_key = self._recognition_identity(fact)
+            with closing(sqlite3.connect(self.root / "recognition-coverage.sqlite3")) as cache, cache:
+                cache.execute("CREATE TABLE IF NOT EXISTS checked_facts (cache_key TEXT PRIMARY KEY, fact TEXT NOT NULL)")
+                saved = cache.execute("SELECT fact FROM checked_facts WHERE cache_key = ?", (cache_key,)).fetchone()
+            if saved is None:
+                if inventory is None:
+                    inventory = filing_inventory(original)
+                checked = review_recognition_coverage(inventory, fact, model)
+                if checked["status"] == "verified":
+                    with closing(sqlite3.connect(self.root / "recognition-coverage.sqlite3")) as cache, cache:
+                        cache.execute("INSERT OR IGNORE INTO checked_facts VALUES (?, ?)",
+                                      (cache_key, json.dumps(checked, sort_keys=True)))
+                        saved = cache.execute("SELECT fact FROM checked_facts WHERE cache_key = ?", (cache_key,)).fetchone()
+            if saved is not None:
+                checked = json.loads(saved[0])
+            facts.append(checked)
+        requirements = list(dict.fromkeys([*result["unresolved_requirements"],
+                                          *(item for fact in facts for item in fact["unresolved_requirements"])]))
+        return result | {"facts": facts, "unresolved_requirements": requirements}
 
     @staticmethod
     def _read_extraction(connection: sqlite3.Connection, source_id: str) -> dict[str, Any] | None:

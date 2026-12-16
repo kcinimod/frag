@@ -330,7 +330,8 @@ function FilingOutcome({ result, sourceId }: { result: RevenueAnswer; sourceId: 
 }
 
 type CollectionResult =
-  | { status: 'answered'; request: { company: string; fiscal_year: number }; fact: RevenueFact;
+  | { status: 'answered'; request: { company: string; fiscal_year: number; fiscal_quarter?: number };
+      fact: Pick<RevenueFact, 'currency' | 'normalized_amount' | 'reporting_period'>;
       citations: CitationLink[]; unresolved_requirements?: string[] }
   | { status: 'conflicting_evidence'; message: string;
       alternatives: { fact: RevenueFact; citation: CitationLink }[] }
@@ -347,7 +348,9 @@ function CollectionOutcome({ result }: { result: CollectionResult }) {
     <>
       {result?.status === 'answered' && (
         <>
-          <p><strong>{result.request.company} FY{result.request.fiscal_year} reported consolidated revenue</strong></p>
+          <p><strong>{result.request.company} {result.request.fiscal_quarter && `Q${result.request.fiscal_quarter} `}
+            FY{result.request.fiscal_year} reported consolidated revenue</strong></p>
+          {result.request.fiscal_quarter && <p>{result.fact.reporting_period.start} through {result.fact.reporting_period.end}</p>}
           <EvidenceAmount value={revenueAmount(result.fact)} citations={result.citations} />
           {!!result.unresolved_requirements?.length && (
             <p>Unavailable disclosures · {result.unresolved_requirements.join(', ')}.</p>
@@ -379,9 +382,7 @@ function CollectionOutcome({ result }: { result: CollectionResult }) {
           {result.comparisons?.flatMap(comparison => comparison.scope_caveats.map(caveat => (
             <p key={`${comparison.source_id}:${caveat}`}>{caveat}</p>
           )))}
-          {result.citations?.map(citation => (
-            <a key={citation.href} href={citation.href} target="_blank" rel="noopener noreferrer">{citation.title}</a>
-          ))}
+          <LookupCitations citations={result.citations ?? []} />
         </>
       )}
       {result?.status === 'conflicting_evidence' && (
@@ -485,7 +486,7 @@ const locatorLabels: Record<string, string> = {
   currency_measure: 'Currency measure', inline_context: 'Inline XBRL context', inline_fact: 'Inline XBRL fact',
 };
 
-function revenueAmount(fact: RevenueFact) {
+function revenueAmount(fact: Pick<RevenueFact, 'currency' | 'normalized_amount'>) {
   const [integer, fraction] = (fact.normalized_amount ?? '').split('.');
   return fact.normalized_amount
     ? `${fact.currency} ${integer.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${fraction ? `.${fraction}` : ''}`

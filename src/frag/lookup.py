@@ -111,7 +111,8 @@ def _facts_for_year(facts: list[dict[str, Any]], year: int) -> list[dict[str, An
 
 def lookup_citation(source: dict[str, Any], year: int, citation_id: str) -> dict[str, Any] | None:
     eligible = _eligible_facts(source)
-    if source.get("period_interpretation"):
+    if source.get("period_interpretation") or any(fact.get("recognition_coverage")
+                                                  for fact in _facts_for_year(source["facts"], year)):
         gap = _lookup_gap(source, eligible, year)
         if gap is not None:
             return next((item for item in gap["citations"] if item["id"] == citation_id), None)
@@ -149,7 +150,8 @@ def _naming_citations(
             citations.append({
                 "id": f"fiscal-year-name-{len(citations) + 1}", "title": title,
                 "locator": locator, **({"context_locators": {}} if "cell" in locator else {}),
-                **({"original_element": True} if inferred and "start" not in locator and "cell" not in locator else {}),
+                **({"original_element": True} if locator.get("fiscal_year_focus")
+                   or (inferred and "start" not in locator and "cell" not in locator) else {}),
             })
     return citations
 
@@ -416,6 +418,10 @@ def _lookup_gap(source: dict[str, Any], eligible: list[dict[str, Any]], year: in
         "status": "evidence_unavailable", "fiscal_year": year, "reason": reason, "message": message,
         "citations": [statement_period_citation(source)] if reason == "absent" else [],
     }
+    if len(candidates) == 1 and candidates[0].get("recognition_coverage"):
+        gap["citations"] = _lookup_citations(candidates[0])
+        if review_stop := candidates[0]["recognition_coverage"].get("review_stop"):
+            gap["recognition_review_stop"] = review_stop
     if interpretation := source.get("period_interpretation"):
         observations = interpretation["dated_observations"]
         inferred_years = {item["fiscal_year"] for item in observations

@@ -6,7 +6,7 @@ import json
 import re
 from typing import Any
 
-from frag.annual_periods import EVIDENCE_VERSION, interpret_periods
+from frag.annual_periods import EVIDENCE_VERSION, NAMING_MAX_TOKENS, interpret_periods
 from frag.annual_note_claims import NoteDiscoveryCache, interpret_notes
 from frag.annual_statement_review import (
     EARNINGS_CONCEPTS, RejectedNomination, StatementEarnings, displayed_statement_amount, review_statement,
@@ -277,20 +277,27 @@ def interpret_statement(
     note_discovery_cache: NoteDiscoveryCache | None = None, validate_primary_statement: bool = False,
     match_fiscal_calendar_evidence: bool = False, ground_period_absence: bool = False,
     scoped_interval_headers: bool = False, match_tagged_fiscal_year_names: bool = False,
-    infer_fiscal_year_names: bool = False,
+    infer_fiscal_year_names: bool = False, bind_current_fiscal_year: bool = False,
     allow_rounded_breakdown: bool = False, bounded_disclosure_review: bool = False,
-    semantic_statement_review: bool = True,
+    semantic_statement_review: bool = True, require_recognition_coverage: bool = False,
+    adjudicate_disclosure_scope: bool = False,
+    naming_nomination_max_tokens: int = NAMING_MAX_TOKENS,
 ) -> dict[str, Any]:
     """Discover and extract the unique model-selected statement through the annual evidence checks."""
     if bounded_disclosure_review and not model_notes:
         raise ValueError("Bounded disclosure review requires model-led note interpretation.")
+    if require_recognition_coverage and not model_notes:
+        raise ValueError("Recognition coverage requires model-led note interpretation.")
+    if adjudicate_disclosure_scope and not model_notes:
+        raise ValueError("Disclosure scope adjudication requires model-led note interpretation.")
     if model_notes and not model_money:
         raise ValueError("Note interpretation requires model-led monetary evidence.")
     validate_primary_statement = (
         validate_primary_statement or ground_period_absence or infer_fiscal_year_names or allow_rounded_breakdown
+        or bind_current_fiscal_year
     )
     semantic_statement_review = semantic_statement_review and validate_primary_statement
-    scoped_interval_headers = scoped_interval_headers or infer_fiscal_year_names
+    scoped_interval_headers = scoped_interval_headers or infer_fiscal_year_names or bind_current_fiscal_year
     if (match_fiscal_calendar_evidence or match_tagged_fiscal_year_names
             or infer_fiscal_year_names) and not recover_fiscal_year_names:
         raise ValueError("Matching fiscal calendar evidence requires fiscal-year naming recovery.")
@@ -360,6 +367,8 @@ def interpret_statement(
                 scoped_interval_headers=scoped_interval_headers,
                 match_tagged_fiscal_year_names=match_tagged_fiscal_year_names,
                 requested_year=note_year, infer_fiscal_year_names=infer_fiscal_year_names,
+                bind_current_fiscal_year=bind_current_fiscal_year,
+                naming_nomination_max_tokens=naming_nomination_max_tokens,
             )
         except UnsupportedLayout as exc:
             result = selection_stop("unsupported_layout", str(exc), match.selection)
@@ -372,6 +381,8 @@ def interpret_statement(
                     discovery_cache=note_discovery_cache,
                     allow_rounded_breakdown=allow_rounded_breakdown,
                     bounded_disclosure_review=bounded_disclosure_review,
+                    require_recognition_coverage=require_recognition_coverage,
+                    adjudicate_disclosure_scope=adjudicate_disclosure_scope,
                 )
                 notes["notes_interpretation"] = interpretation
             result = selection_result(match.selection, evidence) | {"period_interpretation": periods}

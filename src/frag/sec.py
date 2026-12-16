@@ -131,6 +131,21 @@ def search_edgar_annual_filings(cik: str, fiscal_year: int, user_agent: str | No
     ]
 
 
+def search_edgar_quarterly_filings(
+    cik: str, fiscal_year: int, fiscal_quarter: int, user_agent: str | None,
+) -> list[FilingMatch]:
+    """Find candidate originals for subsequent fiscal quarter verification."""
+    if not re.fullmatch(r"[0-9]{1,10}", cik) or not int(cik):
+        raise SourceError("A valid SEC CIK is required to find a quarterly filing.")
+    # Noncalendar fiscal years can start in the preceding calendar year, and
+    # publication can follow the reporting year. The original determines focus.
+    report_years = {str(fiscal_year + offset) for offset in (-1, 0, 1)}
+    filing_years = report_years | {str(fiscal_year + 2)}
+    form = "10-K" if fiscal_quarter == 4 else "10-Q"
+    matches = _search_edgar_filings(int(cik), filing_years, form, _identifying_user_agent(user_agent))
+    return [match for match in matches if match.report_date is None or match.report_date[:4] in report_years]
+
+
 def _search_edgar_filings(cik: int, years: set[str], form: str, agent: str) -> list[FilingMatch]:
     padded_cik = f"{cik:010d}"
     submissions = _fetch_json(f"{SUBMISSIONS_URL}/CIK{padded_cik}.json", agent)
