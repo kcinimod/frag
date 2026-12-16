@@ -66,6 +66,11 @@ verified Buckle's genuine A-heading policy at HTML 8:673799. The diagnostic
 still withheld the amount for missing breakdown evidence and replayed the
 same decisions offline.
 
+An additional original Nike FY2025 run reached exact provisional disclosure
+review. The Basis of Consolidation paragraph at HTML 8:1640319 is under
+unnumbered headings. Neither pass had note passages to send to the model.
+Ask withheld the amount and offline replay reproduced that result.
+
 The 12 established cases in the standalone historical cohort again matched
 their saved bytes with the recorded historical planner alias. The live
 lookup runner retained its current alias. Version-aware comparison of

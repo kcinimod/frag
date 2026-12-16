@@ -7,7 +7,9 @@ run one later pass. Both the Note A and later Note 8 synthetic controls
 verified the original Forestar statement amount. The new reviewer also
 verified Buckle's genuine Note A policy in a disclosure-boundary diagnostic.
 The normal Buckle Ask lookup still stopped at statement extraction. The
-historical 12-case cohort replay again matched its saved bytes.
+original Nike FY2025 lookup reached disclosure review and withheld the
+amount because its unnumbered consolidation policy fell outside both
+candidate pools. The historical 12-case cohort replay matched its saved bytes.
 [Spec and paired results](ASK_NOTE_DISCOVERY_AND_REPLAY_SPEC.md)
 
 ## Exact revenue breakdown reconciliation in Ask (#225)
