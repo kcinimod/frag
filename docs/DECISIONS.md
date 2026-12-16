@@ -1,5 +1,15 @@
 # Decision log
 
+## Let the model find consolidation policies in original filing passages
+
+Use original narrative position, table layout and optional tagged policy
+locations to assemble bounded evidence pools for exact annual Ask review.
+The model decides which supplied passages state the consolidation policy.
+Reopen each nominated original passage for applicability review, and use
+surrounding original text as context. Keep existing release requirements
+and record opening and later outcomes in the trace.
+[Spec](ASK_MODEL_LED_NOTE_DISCOVERY_SPEC.md)
+
 ## Search lettered and later notes in annual Ask review (#227)
 
 Use the first two original numbered or lettered notes for the opening

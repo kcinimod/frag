@@ -1,5 +1,15 @@
 # Project status
 
+## Model-led discovery of unnumbered consolidation policies (#230)
+
+Annual Ask reviews now offer bounded original filing passages for model
+nomination. The model verified Nike FY2025 at its original Basis of
+Consolidation paragraph, and Ask returned USD 46,309,000,000. Original
+Forestar and the synthetic lettered and later-note controls also verified.
+The missing-policy control withheld the amount. Warm reuse and offline
+replay preserved the results and original citations.
+[Spec and verification](ASK_MODEL_LED_NOTE_DISCOVERY_SPEC.md)
+
 ## Consolidation discovery across note layouts and historical replay (#227)
 
 Annual Ask reviews now search numbered and lettered original notes and can

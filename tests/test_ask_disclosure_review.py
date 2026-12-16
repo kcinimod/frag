@@ -273,7 +273,8 @@ def test_completed_review_reopens_original_citations_and_pins_both_replay_snapsh
         fact, = evidence["facts"]
         assert fact == base and fiscal_year == 2025 and inventory.original_sha256 == ORIGINAL_HASH
         assert options == {"require_recognition_coverage": True, "adjudicate_disclosure_scope": True,
-                           "nominate_consolidation": True, "allow_undimensioned_breakdown": True, "expand_consolidation": True}
+                           "nominate_consolidation": True, "allow_undimensioned_breakdown": True, "expand_consolidation": True,
+                           "model_led_consolidation": True}
         reviews.append(fiscal_year)
         discovery = _targeted_discovery(inventory, fact["locators"]["value"]["table"])
         note = discovery.opening_notes[0][CONSOLIDATION]
@@ -367,7 +368,9 @@ def test_forestar_consolidation_nomination_via_normal_ask(
                 else:
                     assert sources[CONSOLIDATION_HEADING]["text"] == "Basis of Presentation"
                     assert CONSOLIDATION not in sources
-                assert any("Summary of Significant Accounting Policies" in item["text"] for item in sources.values())
+                assert list(sources) == references
+                assert any("Summary of Significant Accounting Policies" in item["text"]
+                           for item in candidate["nearby_context"].values())
             claims.append({"candidate": key, "status": "supported" if verify and topic == "consolidation"
                            else "inapplicable", "reason": "Test applicability decision."})
         return json.dumps({"claims": claims})
@@ -387,7 +390,10 @@ def test_forestar_consolidation_nomination_via_normal_ask(
         fallback, = later
         assert fallback == {"pass": "later", "stage": "notes-nominate-consolidation-2025-later",
                             "status": "no_evidence", "references": [], "verification": "not_reviewed",
-                            "verified_references": [], "decisions": []}
+                            "verified_references": [], "decisions": [], "reason": (
+                                "The opening reference did not pass applicability review."
+                                if nomination_status == "nominated" else "The opening pass nominated no usable reference."
+                            )}
     by_topic = {item["topic"] for item in review["candidates_considered"]}
     assert {"revenue_recognition", "revenue_breakdown"} <= by_topic <= reviewed
     assert ("consolidation" in reviewed) == (nomination_status == "nominated")
@@ -398,8 +404,9 @@ def test_forestar_consolidation_nomination_via_normal_ask(
 
 
 @pytest.mark.parametrize(("layout", "first_decision"), [
-    ("lettered", "supported"), ("late", "absent"), ("late", "inapplicable"),
-    ("late", "unresolved"), ("late", "conflicting"), ("late", "original_unavailable"),
+    ("lettered", "supported"), ("lettered", "neighbor_unavailable"), ("untagged", "supported"), ("no_policy", "absent"),
+    ("late", "absent"), ("late", "inapplicable"),
+    ("late", "unresolved"), ("late", "conflicting"), ("late", "original_unavailable"), ("late", "invalid_references"),
 ])
 def test_consolidation_passes_reopen_and_verify_original_spans(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, forestar: tuple[SourceStore, dict[str, Any]],
@@ -414,15 +421,27 @@ def test_consolidation_passes_reopen_and_verify_original_spans(
     if layout == "lettered":
         start = original.rindex(b"Note 1", 0, marker)
         original = original[:start] + original[start:].replace(b"Note 1", b"Note A", 1)
+    elif layout == "untagged":
+        start = original.rindex(b"Note 1", 0, marker)
+        original = original[:start] + original[start:].replace(b"Note 1", b"Policy", 1)
+        for concept in (b"BasisOfAccountingPolicyPolicyTextBlock", b"RevenueRecognitionPolicyTextBlock"):
+            policy = original.index(b'name="us-gaap:' + concept + b'"', marker)
+            start = original.rindex(b"<ix:nonNumeric", marker, policy)
+            stop = original.index(b"</ix:nonNumeric>", policy) + len(b"</ix:nonNumeric>")
+            original = (
+                original[:start] + original[start:stop].replace(b"ix:nonNumeric", b"xx:nonNumeric") + original[stop:]
+            )
+        assert not filing_inventory(original).document.policy_blocks
     else:
         start = original.index(b"The accompanying consolidated financial statements have been prepared", marker)
         stop = original.index(b"</span>", start)
         paragraph = original[start:stop]
         initial = ambiguous if first_decision in {"unresolved", "conflicting"} else b""
         original = original[:start] + initial.ljust(len(paragraph)) + original[stop:]
-        note = original.index(b"Earnings per Share</", original.index(b"Note 8", stop))
-        after_heading = original.index(b"</div>", note) + len(b"</div>")
-        original = original[:after_heading] + b"<div>" + paragraph + b"</div>" + original[after_heading:]
+        if layout == "late":
+            note = original.index(b"Earnings per Share</", original.index(b"Note 8", stop))
+            after_heading = original.index(b"</div>", note) + len(b"</div>")
+            original = original[:after_heading] + b"<div>" + paragraph + b"</div>" + original[after_heading:]
     store = SourceStore(tmp_path / "synthetic-consolidation")
     source = store.ingest_bytes(original, provenance="local_original", metadata=SourceMetadata(
         company="Forestar Group Inc.", form="10-K",
@@ -431,7 +450,7 @@ def test_consolidation_passes_reopen_and_verify_original_spans(
     calls: list[str] = []
     nominated: list[str] = []
 
-    if first_decision == "original_unavailable":
+    if first_decision in {"original_unavailable", "neighbor_unavailable"}:
         def reopen(lines: list[str], locator: dict[str, Any]) -> str:
             if position_reference(locator["start"]) == CONSOLIDATION_HEADING:
                 raise SourceError("Test opening span could not be reopened.")
@@ -445,16 +464,19 @@ def test_consolidation_passes_reopen_and_verify_original_spans(
         if stage.startswith("notes-nominate-consolidation-"):
             passages = re.findall(r"<passage>(.*?)\nReference: ([0-9:]+)</passage>", content, re.S)
             assert sum(len(text) for text, _ in passages) <= 6_000
+            if layout == "no_policy":
+                assert all(ORIGINAL_SCOPE not in text for text, _ in passages)
+                return json.dumps({"claims": []})
             if layout == "late" and not stage.endswith("-later"):
                 assert all(ORIGINAL_SCOPE not in text for text, _ in passages)
                 if first_decision == "absent":
                     return json.dumps({"claims": []})
+                if first_decision == "invalid_references":
+                    return json.dumps({"claims": ["99:999999"]})
                 original_text = ("Basis of Presentation" if first_decision in {"inapplicable", "original_unavailable"}
                                  else ambiguous.decode())
                 ref, = [ref for text, ref in passages if text.startswith(original_text)]
                 return json.dumps({"claims": [ref]})
-            expected_heading = "Note A" if layout == "lettered" else "Note 8"
-            assert any(text.startswith(expected_heading) for text, _ in passages)
             ref, = [ref for text, ref in passages if ORIGINAL_SCOPE in text]
             nominated.append(ref)
             return json.dumps({"claims": [ref]})
@@ -476,9 +498,12 @@ def test_consolidation_passes_reopen_and_verify_original_spans(
                     ref, = nominated
                     text = sources[ref]["text"]
                     assert ORIGINAL_SCOPE in text
-                    suffix = ("the Company's net income equates to comprehensive income." if layout == "lettered"
+                    suffix = ("the Company's net income equates to comprehensive income." if layout != "late"
                               else "entities are recognized before income taxes.")
                     assert text.endswith(suffix)
+                    heading = {"lettered": "Note A", "untagged": "Policy", "late": "Note 8"}[layout]
+                    assert list(sources) == [ref]
+                    assert any(item["text"].startswith(heading) for item in candidate["nearby_context"].values())
         return json.dumps(result)
 
     app = create_app(store, tmp_path, intent_model=_intent, annual_review_model=model)
@@ -486,25 +511,35 @@ def test_consolidation_passes_reopen_and_verify_original_spans(
     answer, stages = _ask(client)
     review = stages["annual_disclosure_review"]["output"]
     opening, *fallback = review["consolidation_passes"]
-    if layout == "lettered":
+    if layout in {"lettered", "untagged"}:
         assert not fallback and opening["verified_references"] == nominated
         assert not any("-later" in stage for stage in calls)
     else:
-        assert opening["verification"] == ("not_reviewed" if first_decision == "absent" else "unverified")
+        assert opening["verification"] == (
+            "not_reviewed" if first_decision in {"absent", "invalid_references"} else "unverified"
+        )
         assert [item["status"] for item in opening["decisions"]] == (
-            [] if first_decision in {"absent", "original_unavailable"} else [first_decision]
+            [] if first_decision in {"absent", "original_unavailable", "invalid_references"} else [first_decision]
         )
         if first_decision == "original_unavailable":
             assert opening["status"] == "original_unavailable" and opening["references"] == [CONSOLIDATION_HEADING]
             assert "The opening consolidation references could not be reopened in the original filing." in review["gaps"]
+        if first_decision == "invalid_references":
+            assert opening["status"] == "invalid_references" and opening["references"] == []
+            assert "The opening consolidation nomination did not complete (invalid_references)." in review["gaps"]
         later, = fallback
+        if layout == "no_policy":
+            assert later["status"] == "no_evidence"
+            assert EXACT_BREAKDOWN_STAGE in review["call_statuses"]
+            assert answer["status"] == "evidence_unavailable" and "fact" not in answer
+            return
         assert later["verified_references"] == nominated
         nomination_stage = "notes-nominate-consolidation-2025-later"
         review_stage = "notes-review-2025-consolidation-later-1"
         assert calls.count(nomination_stage) == calls.count(review_stage) == 1
         assert calls.index(nomination_stage) < calls.index(review_stage)
     assert EXACT_BREAKDOWN_STAGE in review["call_statuses"]
-    if first_decision in {"unresolved", "conflicting", "original_unavailable"}:
+    if first_decision in {"unresolved", "conflicting", "original_unavailable", "invalid_references"}:
         assert answer["status"] == "evidence_unavailable"
         assert "fact" not in answer
         return
@@ -514,15 +549,63 @@ def test_consolidation_passes_reopen_and_verify_original_spans(
     citation = next(item for item in answer["citations"] if item["id"] == f'disclosure-{ref.replace(":", "-")}')
     response = client.get(citation["href"])
     assert response.status_code == 200 and ORIGINAL_SCOPE in response.get_data(as_text=True)
-    heading = "Note A" if layout == "lettered" else "Note 8"
     consolidation = [item for item in answer["citations"] if item["title"] == "Consolidation"]
-    governing, = [item for item in consolidation if item["id"] != citation["id"]]
-    opened_heading = client.get(governing["href"])
-    assert opened_heading.status_code == 200 and heading in opened_heading.get_data(as_text=True)
+    assert consolidation == [citation]
     cold_call_count = len(calls)
     warm, warm_stages = _ask(client)
     assert warm == answer and len(calls) == cold_call_count
     assert warm_stages["annual_disclosure_reuse"]["output"]["status"] == "verified"
+
+
+@pytest.mark.parametrize("second_decision", ["conflicting", "supported"])
+def test_ask_reviews_multiple_original_scope_statements_and_withholds_conflict(
+    tmp_path: Path, forestar: tuple[SourceStore, dict[str, Any]], second_decision: str,
+) -> None:
+    preserved_store, source = forestar
+    _, original = preserved_store.inspect_with_original(source["source_id"])
+    marker = original.index(b"Basis of Presentation</span>")
+    following = original.index(b"In October 2017, Forestar became", marker)
+    following_end = original.index(b"</span>", following)
+    contradictory = "The Company excludes majority-owned subsidiaries from its consolidated financial statements."
+    injected = contradictory.encode().ljust(following_end - following)
+    synthetic = original[:following] + injected + original[following_end:]
+    store = SourceStore(tmp_path / "synthetic-conflicting-scope")
+    store.ingest_bytes(synthetic, provenance="local_original", metadata=SourceMetadata(
+        company="Forestar Group Inc.", form="10-K",
+    ))
+    references: list[str] = []
+
+    def model(stage: str, payload: dict[str, Any]) -> str:
+        if stage == "notes-nominate-consolidation-2025":
+            passages = re.findall(
+                r"<passage>(.*?)\nReference: ([0-9:]+)</passage>", payload["messages"][1]["content"], re.S,
+            )
+            references.extend(ref for text, ref in passages if ORIGINAL_SCOPE in text or text == contradictory)
+            assert len(references) == 2 and references[0] == CONSOLIDATION
+            return json.dumps({"claims": references})
+        reply = json.loads(_forestar_disclosure_model(stage, payload))
+        if stage == "notes-review-2025-consolidation-opening-1":
+            candidates = json.loads(payload["messages"][1]["content"])["candidates"]
+            assert [list(candidate["sources"]) for candidate in candidates.values()] == [[ref] for ref in references]
+            for claim in reply["claims"]:
+                scope = candidates[claim["candidate"]]["sources"]
+                ref, = scope
+                if ref == references[1]:
+                    assert scope[ref]["text"] == contradictory
+                    claim.update(status=second_decision, reason="Authored second scope decision.")
+        return json.dumps(reply)
+
+    app = create_app(store, tmp_path, intent_model=_intent, annual_review_model=model)
+    answer, stages = _ask(app.test_client())
+    review = stages["annual_disclosure_review"]["output"]
+    first, = review["consolidation_passes"]
+    assert [(item["references"], item["status"]) for item in first["decisions"]] == [
+        ([references[0]], "supported"), ([references[1]], second_decision),
+    ]
+    if second_decision == "supported":
+        assert "The independently supported consolidation disclosures were not jointly verified for compatibility." in review["gaps"]
+    assert EXACT_BREAKDOWN_STAGE in review["call_statuses"]
+    assert answer["status"] == "evidence_unavailable" and "fact" not in answer
 
 
 def test_nomination_accepts_a_numbered_note_heading_and_policy_in_one_original_span() -> None:
