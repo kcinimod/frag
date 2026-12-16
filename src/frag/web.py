@@ -15,7 +15,7 @@ from flask import Flask, Response, jsonify, request
 from werkzeug.exceptions import RequestEntityTooLarge
 
 from frag.citations import FISCAL_CALENDAR_CITATION, citation_text
-from frag.collection import ask_collection, collection_excerpt, quarterly_excerpt
+from frag.collection import annual_lookup_gap_excerpt, ask_collection, collection_excerpt, quarterly_excerpt
 from frag.filing_claims import Model
 from frag.filing_acquisition import acquire_annual_filing
 from frag.growth import calculate_growth
@@ -176,6 +176,14 @@ def create_app(
     ) -> Response:
         return Response(
             collection_excerpt(store, source_id, fact_id, fingerprint, citation_id, citation_hash),
+            mimetype="text/plain",
+            headers={"X-Content-Type-Options": "nosniff"},
+        )
+
+    @app.get("/api/collection/citations/annual-gap/<source_id>/<int:year>/<gap_key>/<citation_id>")
+    def annual_gap_citation(source_id: str, year: int, gap_key: str, citation_id: str) -> Response:
+        return Response(
+            annual_lookup_gap_excerpt(store, source_id, year, gap_key, citation_id),
             mimetype="text/plain",
             headers={"X-Content-Type-Options": "nosniff"},
         )

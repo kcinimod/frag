@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 RESULT_VERSION = f"{PARSER_VERSION}:{PRIOR_LAYOUT_VERSION}:{EVIDENCE_VERSION}"
 ANNUAL_DISCLOSURE_REVIEW_VERSION = "parser-annual-disclosures-v2"
 LEGACY_ANNUAL_DISCLOSURE_REVIEW_VERSION = "parser-annual-disclosures-v1"
+CURRENT_DISCOVERY_REVIEW_VERSION = "parser-annual-disclosures-v3"
 
 
 class _DiscoveryOptions(TypedDict, total=False):
@@ -280,20 +281,38 @@ class SourceStore:
         identity = [version, SCOPE_VERSION, COVERAGE_VERSION, _extraction_cache_version(), fact]
         return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
 
-    def _apply_annual_reviews(self, source_id: str, result: dict[str, Any]) -> dict[str, Any]:
+    def _saved_annual_reviews(self, source_id: str) -> dict[str, str]:
         database = self.root / "recognition-coverage.sqlite3"
-        if self.annual_review_keys == frozenset() or not database.is_file():
-            return result
+        if not database.is_file():
+            return {}
         with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as cache:
             if cache.execute("SELECT 1 FROM sqlite_master WHERE name = 'annual_disclosure_reviews'").fetchone() is None:
-                return result
-            reviews = dict(cache.execute(
+                return {}
+            return dict(cache.execute(
                 "SELECT review_key, result FROM annual_disclosure_reviews WHERE source_id = ?", (source_id,),
             ))
+
+    def annual_review_history(self, source_id: str) -> tuple[str, ...]:
+        """Return the receipts that can reproduce previously issued citations."""
+        return tuple(sorted(self._saved_annual_reviews(source_id)))
+
+    def _apply_annual_reviews(self, source_id: str, result: dict[str, Any]) -> dict[str, Any]:
+        if self.annual_review_keys == frozenset():
+            return result
+        reviews = self._saved_annual_reviews(source_id)
+        if not reviews:
+            return result
+        current_only = self.discovery_agents and self.annual_review_keys is None
+        versions = (
+            (CURRENT_DISCOVERY_REVIEW_VERSION,) if current_only else (
+                CURRENT_DISCOVERY_REVIEW_VERSION, ANNUAL_DISCLOSURE_REVIEW_VERSION,
+                LEGACY_ANNUAL_DISCLOSURE_REVIEW_VERSION,
+            )
+        )
         facts, applied = [], []
         disclosures = {}
         for fact in result["facts"]:
-            for version in (ANNUAL_DISCLOSURE_REVIEW_VERSION, LEGACY_ANNUAL_DISCLOSURE_REVIEW_VERSION):
+            for version in versions:
                 key = self._annual_review_key(fact, version)
                 if key not in reviews or (self.annual_review_keys is not None and key not in self.annual_review_keys):
                     continue
@@ -310,7 +329,9 @@ class SourceStore:
                 if self.annual_review_keys is not None and key not in self.annual_review_keys:
                     continue
                 saved = json.loads(value)
-                if not saved.get("agent_observation"):
+                if not saved.get("agent_observation") or (
+                    current_only and saved.get("review_version") != CURRENT_DISCOVERY_REVIEW_VERSION
+                ):
                     continue
                 fact = saved["fact"]
                 year = fact["reporting_period"]["fiscal_year"]
@@ -328,6 +349,62 @@ class SourceStore:
         return result | {"facts": facts, "unresolved_requirements": requirements, "disclosure_reviews": disclosures,
                          "annual_disclosure_review_keys": sorted(applied),
                          "annual_disclosure_review_fact_ids": sorted(disclosures)}
+
+    def _save_annual_lookup_gap(
+        self, source: dict[str, Any], original: bytes, fact: dict[str, Any], candidates: list[dict[str, Any]],
+    ) -> str:
+        from frag.citations import citation_lines, revenue_cell_citation
+        from frag.growth import disclosure_citations
+
+        statement = revenue_cell_citation(fact, "revenue", include_statement_context=True)
+        reviewed = [{
+            "id": f'reviewed-{candidate["id"]}',
+            "title": f'Reviewed candidate for {candidate["topic"].replace("_", " ")}',
+            "locator": candidate["locator"],
+            **({"original_element": True} if candidate.get("original_element") else {}),
+        } for candidate in candidates]
+        lines = original.decode("utf-8-sig").split("\n")
+        citations = {}
+        locators = set()
+        for citation in (statement, *disclosure_citations([fact], {}).values(), *reviewed):
+            locator = json.dumps(citation["locator"], sort_keys=True)
+            if locator in locators:
+                continue
+            try:
+                citation_lines(lines, source["source_hash"], citation)
+            except (SourceError, KeyError, TypeError):
+                continue
+            citations[citation["id"]] = citation
+            locators.add(locator)
+        # Collect only locators and the gap explanation. Recovered observations without a complete review
+        # never enter the fact catalogue or a verification cache.
+        receipt = json.dumps({
+            "source_id": source["source_id"],
+            "fiscal_year": fact["reporting_period"]["fiscal_year"],
+            "message": fact.get("applicable_notes_gap")
+            or "The original disclosures did not verify the recovered revenue observation.",
+            "citations": list(citations.values()),
+        }, sort_keys=True)
+        key = hashlib.sha256(receipt.encode()).hexdigest()
+        database = self.root / "recognition-coverage.sqlite3"
+        with closing(sqlite3.connect(database)) as cache, cache:
+            cache.execute("CREATE TABLE IF NOT EXISTS annual_lookup_gaps (receipt_key TEXT PRIMARY KEY, receipt TEXT NOT NULL)")
+            cache.execute("INSERT OR IGNORE INTO annual_lookup_gaps VALUES (?, ?)", (key, receipt))
+        return key
+
+    def annual_lookup_gap(self, source_id: str, fiscal_year: int, key: str) -> dict[str, Any]:
+        database = self.root / "recognition-coverage.sqlite3"
+        saved = None
+        if database.is_file():
+            with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as cache:
+                if cache.execute("SELECT 1 FROM sqlite_master WHERE name = 'annual_lookup_gaps'").fetchone():
+                    saved = cache.execute("SELECT receipt FROM annual_lookup_gaps WHERE receipt_key = ?", (key,)).fetchone()
+        if saved is not None and hashlib.sha256(saved[0].encode()).hexdigest() == key:
+            receipt = json.loads(saved[0])
+            if (isinstance(receipt, dict) and receipt.get("source_id") == source_id
+                    and receipt.get("fiscal_year") == fiscal_year):
+                return receipt
+        raise SourceNotFound("The pinned annual lookup gap is unavailable in this store.")
 
     def _review_parser_disclosures(
         self, source: dict[str, Any], fact: dict[str, Any], trace: "QuestionTrace | None", parent_id: str,
@@ -362,14 +439,16 @@ class SourceStore:
                     and checked["status"] == "verified" and not checked["unresolved_requirements"])
         if complete:
             checked.pop("applicable_notes_gap", None)
+            version = CURRENT_DISCOVERY_REVIEW_VERSION if self.discovery_agents else ANNUAL_DISCLOSURE_REVIEW_VERSION
             database = self.root / "recognition-coverage.sqlite3"
             with closing(sqlite3.connect(database)) as cache, cache:
                 cache.execute("CREATE TABLE IF NOT EXISTS annual_disclosure_reviews "
                               "(source_id TEXT NOT NULL, review_key TEXT NOT NULL, result TEXT NOT NULL, "
                               "PRIMARY KEY (source_id, review_key))")
                 cache.execute("INSERT OR IGNORE INTO annual_disclosure_reviews VALUES (?, ?, ?)",
-                              (source["source_id"], self._annual_review_key(fact),
+                              (source["source_id"], self._annual_review_key(fact, version),
                                json.dumps({"fact": checked, "review": review,
+                                           **({"review_version": version} if self.discovery_agents else {}),
                                            **({"agent_observation": True} if agent_observation else {})},
                                           sort_keys=True)))
         if trace is not None:
@@ -385,8 +464,9 @@ class SourceStore:
         if complete:
             return self.inspect(source["source_id"])
         if agent_observation:
-            return source | {"ask_discovery_gap": checked.get("applicable_notes_gap") or
-                             "The original disclosures did not verify the recovered revenue observation."}
+            candidates = review["outcomes"][fact["fact_id"]]["candidates_considered"]
+            key = self._save_annual_lookup_gap(source, original, checked, candidates)
+            return source | {"annual_lookup_gap_key": key}
         return source
 
     def _prepare_agent_observation(

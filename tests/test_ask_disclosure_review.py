@@ -18,7 +18,10 @@ from frag.filing_claims import ClaimCalls, position_reference
 from frag.local_model import ModelUnavailable
 from frag.lookup import ask_revenue, replay_revenue
 from frag.revenue_selection import FilingInventory, filing_inventory
-from frag.store import LEGACY_ANNUAL_DISCLOSURE_REVIEW_VERSION, SourceError, SourceMetadata, SourceStore
+from frag.store import (
+    CURRENT_DISCOVERY_REVIEW_VERSION, LEGACY_ANNUAL_DISCLOSURE_REVIEW_VERSION, SourceError,
+    SourceMetadata, SourceStore,
+)
 from frag.trace import QuestionTrace
 from frag.web import create_app
 from test_opened_absent_periods import preserved_case
@@ -381,6 +384,57 @@ def test_completed_review_reopens_original_citations_and_pins_both_replay_snapsh
     assert legacy == answered | {"snapshot_id": legacy["snapshot_id"]}
     assert legacy_record["snapshot"]["sources"][0]["annual_disclosure_review_keys"] == [legacy_key]
     assert replay_collection(store, legacy_record) == legacy
+
+
+def test_current_disclosure_review_rechecks_stale_results_and_reopens_saved_citations(
+    tmp_path: Path, forestar: tuple[SourceStore, dict[str, Any]],
+) -> None:
+    store, source = forestar
+    source_id = source["source_id"]
+    fact = next(fact for fact in source["facts"] if fact["reporting_period"]["fiscal_year"] == 2025)
+    _, original = store.inspect_with_original(source_id)
+    inventory = filing_inventory(original)
+    discovery = _targeted_discovery(inventory, fact["locators"]["value"]["table"])
+    note = discovery.opening_notes[0][CONSOLIDATION]
+    locator = note.locator
+
+    def save_review(key: str, title: str, version: str | None = None) -> None:
+        checked = fact | {"status": "verified", "unresolved_requirements": [], "applicable_notes": [
+            {"id": "saved-policy", "number": None, "title": title,
+             "locator": locator, "original_element": "start" not in locator},
+        ]}
+        saved = {"fact": checked, "review": {
+            "outcomes": {fact["fact_id"]: {"candidates_considered": []}},
+        }}
+        if version:
+            saved["review_version"] = version
+        with sqlite3.connect(store.root / "recognition-coverage.sqlite3") as cache:
+            cache.execute("CREATE TABLE IF NOT EXISTS annual_disclosure_reviews "
+                          "(source_id TEXT, review_key TEXT, result TEXT, PRIMARY KEY(source_id, review_key))")
+            cache.execute("INSERT INTO annual_disclosure_reviews VALUES (?, ?, ?)",
+                          (source_id, key, json.dumps(saved)))
+
+    def acquire(current: SourceStore, issuer: str, year: int) -> dict[str, Any]:
+        return acquire_annual_filing(current, issuer, year, None)
+
+    old_key = store._annual_review_key(fact)
+    save_review(old_key, "Original saved policy")
+    saved_run: dict[str, Any] = {}
+    old = ask_collection(store, QUESTION, intent_model=_intent, acquire=acquire, record=saved_run)
+    assert old["status"] == "answered"
+    active = SourceStore(store.root, discovery_agents=True)
+    active_source = active.with_annual_reviews().inspect(source_id)
+    assert "annual_disclosure_review_keys" not in active_source
+    assert fact in active_source["facts"]
+    current_key = store._annual_review_key(fact, CURRENT_DISCOVERY_REVIEW_VERSION)
+    save_review(current_key, "Current reviewed policy", CURRENT_DISCOVERY_REVIEW_VERSION)
+    assert active.with_annual_reviews().inspect(source_id)["annual_disclosure_review_keys"] == [current_key]
+    assert replay_collection(active, saved_run) == old
+    client = create_app(active, tmp_path, intent_model=_intent).test_client()
+    for citation in old["citations"]:
+        response = client.get(citation["href"])
+        assert response.status_code == 200
+        assert ORIGINAL_HASH in response.get_data(as_text=True)
 
 
 @pytest.mark.parametrize(("references", "nomination_status", "verify"), [

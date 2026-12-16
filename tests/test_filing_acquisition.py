@@ -249,3 +249,27 @@ def test_edgar_transport_failure_surfaces_as_evidence_gap(tmp_path: Path, monkey
         acquire_annual_filing(store, "NVIDIA", 2023, AGENT)
     assert error.value.status == "evidence_unavailable"
     assert not store.root.exists()
+
+def test_new_annual_selection_offers_original_cover_identity_and_period(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    original = _synthetic_cover(2023)
+    _serve(monkeypatch, _routes(original))
+    store = SourceStore(tmp_path / "store")
+    store.discovery_agents = True
+
+    def model(stage: str, payload: dict[str, Any]) -> str:
+        assert stage == "ask-discover-filing"
+        data = json.loads(payload["messages"][-1]["content"])
+        source_id, = data["candidates"]
+        candidate = data["candidates"][source_id]
+        assert source_id == f"sha256:{sha256(original).hexdigest()}"
+        assert candidate["cik"] == CIK
+        assert candidate["issuer"] == "NVIDIA CORP"
+        assert candidate["trading_symbols"] == ["nvda"]
+        assert candidate["period_end"] == "2024-01-28"
+        assert candidate["checked_fiscal_year"] == 2023
+        return json.dumps({"claims": [source_id]})
+
+    store.annual_review_model = model
+    assert acquire_annual_filing(store, "NVIDIA", 2023, AGENT)["source_hash"] == sha256(original).hexdigest()

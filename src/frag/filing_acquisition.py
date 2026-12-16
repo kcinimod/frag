@@ -181,8 +181,8 @@ def saved_growth_filings(
 
 def _fetch_annual_filing(
     store: SourceStore, cik: str, issuer: str, fiscal_year: int, user_agent: str | None,
-) -> tuple[dict[str, Any], bool]:
-    matched: list[tuple[FilingMatch, bytes, dict[str, Any] | None]] = []
+) -> tuple[dict[str, Any], bool, AnnualCover | None]:
+    matched: list[tuple[FilingMatch, bytes, dict[str, Any] | None, AnnualCover]] = []
     for candidate in search_edgar_annual_filings(cik, fiscal_year, user_agent):
         cached = store.inspect_download(candidate.source_url)
         if cached is None:
@@ -203,7 +203,7 @@ def _fetch_annual_filing(
         else:
             facts = annual_revenue_facts(cached)
         if _current_year(cover, facts) == fiscal_year:
-            matched.append((candidate, original, cached))
+            matched.append((candidate, original, cached, cover))
     if len(matched) > 1:
         raise FilingAcquisitionError(
             "clarify", f"More than one SEC 10-K reports {issuer} FY{fiscal_year}. Open the intended filing.",
@@ -212,10 +212,11 @@ def _fetch_annual_filing(
         raise FilingAcquisitionError(
             "evidence_unavailable", f"Could not verify an original SEC 10-K for {issuer} FY{fiscal_year}.",
         )
-    candidate, original, cached = matched[0]
+    candidate, original, cached, cover = matched[0]
     if cached is not None:
-        return cached, True
-    return store.ingest_bytes(original, provenance="sec_download", metadata=filing_metadata(candidate)), False
+        return cached, True, None
+    source = store.ingest_bytes(original, provenance="sec_download", metadata=filing_metadata(candidate))
+    return source, False, cover
 
 
 def acquire_annual_filing(
@@ -224,8 +225,10 @@ def acquire_annual_filing(
     """Reuse a matching original or acquire the 10-K that covers the requested year."""
     stage = trace.start("acquire_filing", {"issuer": issuer, "fiscal_year": fiscal_year}) if trace else ""
     try:
-        source, reused = _acquire_annual_filing(store, issuer, fiscal_year, user_agent)
-        review_filing_selection(store, source, reused, {"issuer": issuer, "fiscal_year": fiscal_year}, trace, stage)
+        source, reused, cover = _acquire_annual_filing(store, issuer, fiscal_year, user_agent)
+        review_filing_selection(
+            store, source, reused, {"issuer": issuer, "fiscal_year": fiscal_year}, trace, stage, annual_cover=cover,
+        )
     except FilingAcquisitionError as error:
         if trace is not None:
             trace.finish(stage, {"status": error.status, "message": str(error)}, failed=True)
@@ -241,7 +244,7 @@ def acquire_annual_filing(
 
 def review_filing_selection(
     store: SourceStore, source: dict[str, Any], reused: bool, request: dict[str, Any],
-    trace: QuestionTrace | None, parent_id: str,
+    trace: QuestionTrace | None, parent_id: str, *, annual_cover: AnnualCover | None = None,
 ) -> None:
     """Have the filing agent identify the eligible original before downstream discovery."""
     if not store.discovery_agents:
@@ -257,12 +260,20 @@ def review_filing_selection(
             return AgentResult(source_id, "reused", (source_id,))
         if model is None:
             return AgentResult(None, "failed", details={"reason": "local_model_unavailable"})
-        return choose_reference(
-            model, "ask-discover-filing",
+        candidate = {field: source.get(field) for field in fields}
+        instructions = (
             "Choose the preserved original SEC filing for the requested reporting issuer and period. "
-            "Issuer identity and fiscal coverage of the offered filing were checked against its original cover.",
-            request, {source_id: {field: source.get(field) for field in fields}},
+            "Issuer identity and fiscal coverage of the offered filing were checked against its original cover."
         )
+        if annual_cover is not None:
+            candidate.update({
+                "cik": annual_cover.cik, "issuer": annual_cover.issuer,
+                "trading_symbols": sorted(annual_cover.symbols),
+                "period_end": annual_cover.period_end.isoformat(),
+                "checked_fiscal_year": request["fiscal_year"],
+            })
+            instructions += " Nominate the offered original when the checked issuer and fiscal year support the request."
+        return choose_reference(model, "ask-discover-filing", instructions, request, {source_id: candidate})
 
     selected = run_agents((AgentStep("filing", choose),), trace=trace, parent_id=parent_id)
     if selected["filing"] != source_id:
@@ -271,7 +282,7 @@ def review_filing_selection(
 
 def _acquire_annual_filing(
     store: SourceStore, issuer: str, fiscal_year: int, user_agent: str | None,
-) -> tuple[dict[str, Any], bool]:
+) -> tuple[dict[str, Any], bool, AnnualCover | None]:
     issuer = issuer.strip()
     if not issuer or not issuer_name_key(issuer) or type(fiscal_year) is not int or not 1000 <= fiscal_year <= 9999:
         raise FilingAcquisitionError("clarify", "Provide one issuer and a four-digit fiscal year.")
@@ -280,7 +291,7 @@ def _acquire_annual_filing(
                      if cover is not None]
         identified = [(cover, source) for cover, source in coverages if cover.matches(issuer)]
         if cached := _one_cached(identified, issuer, fiscal_year):
-            return cached, True
+            return cached, True, None
         if identified:
             cik = identified[0][0].cik
         else:
@@ -288,7 +299,7 @@ def _acquire_annual_filing(
             if cached := _one_cached(
                 [(cover, source) for cover, source in coverages if cover.cik == cik], issuer, fiscal_year,
             ):
-                return cached, True
+                return cached, True, None
         return _fetch_annual_filing(store, cik, issuer, fiscal_year, user_agent)
     except FilingAcquisitionError:
         raise

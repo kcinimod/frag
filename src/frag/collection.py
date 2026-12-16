@@ -310,22 +310,40 @@ def collection_excerpt(
     store: SourceStore, source_id: str, fact_id: str, fingerprint: str,
     citation_id: str | None = None, citation_hash: str | None = None,
 ) -> str:
-    source, original = store.with_annual_reviews().inspect_with_original(source_id)
-    identity = _source_identity(source)
-    for fact in source["facts"]:
-        entry = IndexedFact(fact, identity, set())
-        if (fact["fact_id"] == fact_id and fact["source_id"] == source_id
-                and fact["reporting_period"]["kind"] == "annual" and not _ineligible(entry)
-                and entry.fingerprint == fingerprint):
-            if citation_id is None:
-                return citation_text(original, source["source_hash"], _citation(entry))
-            comparison = source["comparison"]
-            parent = _parent_citation(fact)
-            item = (parent if citation_id == parent["id"]
-                    else disclosure_citations([fact], comparison).get(citation_id))
-            if item and _fingerprint(item) == citation_hash:
-                return citation_text(original, source["source_hash"], item)
+    def reopen(review_keys: frozenset[str] | None) -> str | None:
+        source, original = store.with_annual_reviews(review_keys).inspect_with_original(source_id)
+        identity = _source_identity(source)
+        for fact in source["facts"]:
+            entry = IndexedFact(fact, identity, set())
+            if (fact["fact_id"] == fact_id and fact["source_id"] == source_id
+                    and fact["reporting_period"]["kind"] == "annual" and not _ineligible(entry)
+                    and entry.fingerprint == fingerprint):
+                if citation_id is None:
+                    return citation_text(original, source["source_hash"], _citation(entry))
+                parent = _parent_citation(fact)
+                item = (parent if citation_id == parent["id"]
+                        else disclosure_citations([fact], source["comparison"]).get(citation_id))
+                if item and _fingerprint(item) == citation_hash:
+                    return citation_text(original, source["source_hash"], item)
+        return None
+
+    if text := reopen(None):
+        return text
+    for key in store.annual_review_history(source_id):
+        if text := reopen(frozenset({key})):
+            return text
     raise SourceNotFound("The pinned revenue citation is unavailable in this store.")
+
+
+def annual_lookup_gap_excerpt(
+    store: SourceStore, source_id: str, fiscal_year: int, gap_key: str, citation_id: str,
+) -> str:
+    gap = store.annual_lookup_gap(source_id, fiscal_year, gap_key)
+    for citation in gap["citations"]:
+        if citation["id"] == citation_id:
+            source, original = SourceStore(store.root).inspect_with_original(source_id)
+            return citation_text(original, source["source_hash"], citation)
+    raise SourceNotFound("The pinned annual lookup gap citation is unavailable in this store.")
 
 
 def _observation_signature(entry: IndexedFact) -> str:
@@ -1312,7 +1330,7 @@ def _ask_collection(
     if mode not in ("one-pass", "bounded", "auto"):
         raise SourceError("Choose one-pass or bounded collection retrieval.")
     selected_source = None
-    interpretation_outcome = None
+    interpretation_outcome: dict[str, Any] | None = None
     acquisition: dict[str, Any] | None = None
     growth_acquisition = None
     growth_source_ids = None
@@ -1335,7 +1353,21 @@ def _ask_collection(
             selected_source = (store.prepare_annual_evidence(selected_source, year, trace=trace)
                                if search_version is None else store.prepare_recognition_lookup(selected_source, year))
             acquisition = {"source_id": selected_source["source_id"]}
-            if gap := selected_source.get("ask_discovery_gap"):
+            if gap_key := selected_source.get("annual_lookup_gap_key"):
+                source_id = selected_source["source_id"]
+                gap_receipt = store.annual_lookup_gap(source_id, year, gap_key)
+                acquisition["annual_lookup_gap_key"] = gap_key
+                citation_path = f'/api/collection/citations/annual-gap/{quote(source_id, safe="")}/{year}/{gap_key}'
+                interpretation_outcome = {
+                    "status": "evidence_unavailable", "fiscal_year": year, "message": gap_receipt["message"],
+                    "citations": [
+                        citation | {
+                            "source_id": source_id, "source_hash": selected_source["source_hash"],
+                            "href": f'{citation_path}/{quote(citation["id"], safe="")}',
+                        } for citation in gap_receipt["citations"]
+                    ],
+                }
+            elif gap := selected_source.get("ask_discovery_gap"):
                 acquisition["discovery_gap"] = gap
                 interpretation_outcome = {"status": "evidence_unavailable", "message": gap}
     if acquire is not None and intent is not None and intent.request and intent.request["operation"] == "growth":
@@ -1720,6 +1752,11 @@ def replay_collection(store: SourceStore, record: object) -> dict[str, Any]:
                     source_id = saved_acquisition.get("source_id")
                     if isinstance(source_id, str) and source_id in source_ids:
                         if source := validate_acquired_filing(store, source_id, issuer, fiscal_year):
+                            if "annual_lookup_gap_key" in saved_acquisition:
+                                gap_key = saved_acquisition["annual_lookup_gap_key"]
+                                if not isinstance(gap_key, str) or not re.fullmatch(r"[a-f0-9]{64}", gap_key):
+                                    raise SourceError("The saved filing acquisition has an invalid annual lookup gap identity.")
+                                return source | {"annual_lookup_gap_key": gap_key}
                             gap = saved_acquisition.get("discovery_gap")
                             return source | {"ask_discovery_gap": gap} if isinstance(gap, str) and gap else source
                         raise SourceError("The saved filing does not match the replayed issuer and fiscal year.")

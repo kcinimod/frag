@@ -27,6 +27,22 @@ def retained_reply(
     })
 
 
+def test_annual_intent_prompt_preserves_prior_question_receipts() -> None:
+    question = "What was Lyft's FY2024 reported consolidated revenue?"
+    reply = retained_reply("lookup", [2024], "Lyft")
+    current = interpret_question(question, lambda _: reply, filing_scope=False)
+    assert current.request == {"operation": "lookup", "metric": METRIC, "fiscal_year": 2024}
+    saved = json.loads(json.dumps(current.receipt))
+    saved["version"] = "revenue-question-v2"
+    prompt = saved["request"]["messages"][0]["content"]
+    saved["request"]["messages"][0]["content"] = prompt.replace(
+        "For a revenue lookup, copy the explicit fiscal year into years. A year such as FY2024 specifies "
+        "the annual period by itself. Return period null unless the user actually names a quarter. ",
+        "lookup uses one fiscal year and may specify one fiscal quarter. For an annual lookup, period is null. ",
+    )
+    assert replay_question(question, saved, filing_scope=False).request == current.request
+
+
 @pytest.mark.parametrize("context,reply,model_reply,expected_year,reason", [
     ([{"question": "What was FY2023 revenue?", "reason": "issuer"}], "NVIDIA",
      retained_reply("lookup", [2023], "NVIDIA"), 2023, None),

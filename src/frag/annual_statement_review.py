@@ -25,7 +25,8 @@ COMBINED_EARNINGS_CONCEPTS = EARNINGS_CONCEPTS | {"us-gaap:comprehensiveincomene
 EARNINGS_PERIOD = r"for (?:the )?(?:year|period|fiscal (?:year(?: \d{4})?|\d{4}))"
 EARNINGS_LABEL = re.compile(
     rf"(?:(?:total|consolidated) )?(?:net (?:\(loss\) )?(?:income|loss|profit|earnings)"
-    rf"(?:[ /]\((?:loss|deficit)\))?(?: and comprehensive income(?: \(loss\))?)?(?: {EARNINGS_PERIOD})?"
+    rf"(?:[ /]\((?:loss|deficit)\))?(?: from consolidated operations)?"
+    rf"(?: and comprehensive income(?: \(loss\))?)?(?: {EARNINGS_PERIOD})?"
     rf"|(?:income|loss|profit|earnings)(?:[ /]\(loss\))? (?:{EARNINGS_PERIOD}|after (?:income )?tax(?:es)?))",
     re.I,
 )

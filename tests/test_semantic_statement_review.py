@@ -91,6 +91,7 @@ def parent_attribution_original() -> bytes:
     )
 
 
+@pytest.mark.parametrize("consolidated_label", ["Net (loss) income", "Net income from consolidated operations"])
 @pytest.mark.parametrize(("correction", "accepted"), [
     ("table-1/row-5", True),
     ("table-1/row-6", False),
@@ -98,9 +99,9 @@ def parent_attribution_original() -> bytes:
     (None, False),
 ])
 def test_parent_attribution_requires_an_explicit_corrected_consolidated_earnings_citation(
-    monkeypatch: pytest.MonkeyPatch, correction: str | None, accepted: bool,
+    monkeypatch: pytest.MonkeyPatch, correction: str | None, accepted: bool, consolidated_label: str,
 ) -> None:
-    original = parent_attribution_original()
+    original = parent_attribution_original().replace(b"Net (loss) income", consolidated_label.encode())
     result = lookup(monkeypatch, original, earnings="table-1/row-6", correction=correction)
     calls = result["search"]["calls"]
     assert "statement-earnings-correction-1" in calls
@@ -112,7 +113,7 @@ def test_parent_attribution_requires_an_explicit_corrected_consolidated_earnings
         selected = result["search"]["selected"]["earnings"]["label"]
         assert selected["row"] == 5
         line = original.splitlines()[selected["line"] - 1].decode()[selected["character"] - 1:]
-        assert line.startswith("<td>Net (loss) income</td>")
+        assert line.startswith(f"<td>{consolidated_label}</td>")
     else:
         assert result["selection_stop"] == "unsupported_scope"
         assert result["selection"] is None
