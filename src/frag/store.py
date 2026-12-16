@@ -18,7 +18,8 @@ if TYPE_CHECKING:
     from frag.trace import QuestionTrace
 
 RESULT_VERSION = f"{PARSER_VERSION}:{PRIOR_LAYOUT_VERSION}:{EVIDENCE_VERSION}"
-ANNUAL_DISCLOSURE_REVIEW_VERSION = "parser-annual-disclosures-v1"
+ANNUAL_DISCLOSURE_REVIEW_VERSION = "parser-annual-disclosures-v2"
+LEGACY_ANNUAL_DISCLOSURE_REVIEW_VERSION = "parser-annual-disclosures-v1"
 
 
 def _extraction_cache_version() -> str:
@@ -261,11 +262,11 @@ class SourceStore:
         return record | result, original
 
     @staticmethod
-    def _annual_review_key(fact: dict[str, Any]) -> str:
+    def _annual_review_key(fact: dict[str, Any], version: str = ANNUAL_DISCLOSURE_REVIEW_VERSION) -> str:
         from frag.annual_disclosure_scope import VERSION as SCOPE_VERSION
         from frag.recognition_coverage import VERSION as COVERAGE_VERSION
 
-        identity = [ANNUAL_DISCLOSURE_REVIEW_VERSION, SCOPE_VERSION, COVERAGE_VERSION, _extraction_cache_version(), fact]
+        identity = [version, SCOPE_VERSION, COVERAGE_VERSION, _extraction_cache_version(), fact]
         return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
 
     def _apply_annual_reviews(self, source_id: str, result: dict[str, Any]) -> dict[str, Any]:
@@ -281,12 +282,15 @@ class SourceStore:
         facts, applied = [], []
         disclosures = {}
         for fact in result["facts"]:
-            key = self._annual_review_key(fact)
-            if key in reviews and (self.annual_review_keys is None or key in self.annual_review_keys):
+            for version in (ANNUAL_DISCLOSURE_REVIEW_VERSION, LEGACY_ANNUAL_DISCLOSURE_REVIEW_VERSION):
+                key = self._annual_review_key(fact, version)
+                if key not in reviews or (self.annual_review_keys is not None and key not in self.annual_review_keys):
+                    continue
                 saved = json.loads(reviews[key])
                 applied.append(key)
                 fact = saved["fact"]
                 disclosures[fact["fact_id"]] = saved["review"]["outcomes"][fact["fact_id"]]["candidates_considered"]
+                break
             facts.append(fact)
         if not applied:
             return result
@@ -317,6 +321,7 @@ class SourceStore:
         evidence, review = interpret_notes(
             filing_inventory(original), {"facts": [fact]}, self.annual_review_model,
             fact["reporting_period"]["fiscal_year"], require_recognition_coverage=True, adjudicate_disclosure_scope=True,
+            nominate_consolidation=True,
         )
         checked, = evidence["facts"]
         complete = (set(fact["unresolved_requirements"]) == {"applicable_notes"}
@@ -336,7 +341,9 @@ class SourceStore:
             trace.finish(stage, {"status": "verified" if complete else "unresolved",
                                  "unresolved_requirements": checked["unresolved_requirements"],
                                  "gaps": receipt["gaps"], "candidates_considered": receipt["candidates_considered"],
-                                 "call_statuses": {name: call["status"] for name, call in review["calls"].items()}})
+                                 "call_statuses": {name: call["status"] for name, call in review["calls"].items()},
+                                 **({"consolidation_nomination": receipt["consolidation_nomination"]}
+                                    if "consolidation_nomination" in receipt else {})})
         return self.inspect(source["source_id"]) if complete else source
 
     def prepare_annual_evidence(

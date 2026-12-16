@@ -1,5 +1,17 @@
 # Project status
 
+## Model-led consolidation discovery in Ask (#223)
+
+For exact provisional annual observations, the local model nominates original
+consolidation passages for disclosure review. Qwen3-4B Q4_K_M selected Forestar's
+FY2025 Basis of Presentation paragraph at HTML 8:732537. The verifier accepted
+the policy. Ask withheld the amount because Note 4 presents revenue components
+with an undimensioned Inline XBRL context, which the breakdown checker rejects.
+Offline replay reproduced the nomination and the withheld answer. A controlled
+completed-review regression verifies warm reuse and original citation reopening.
+[Spec](ASK_MODEL_LED_CONSOLIDATION_SPEC.md) ·
+[Implementation](https://github.com/kcinimod/frag/issues/224)
+
 ## Annual disclosure review and Ask trace routes (#220)
 
 Ask sends an exact parser-produced annual observation to the existing

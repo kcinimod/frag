@@ -1,5 +1,16 @@
 # Decision log
 
+## Nominate original consolidation passages with the local model (#223)
+
+On the exact provisional annual Ask path, present up to twelve original
+narrative spans from each of the first two numbered notes. Limit each note to
+3,000 excerpt characters and each passage to 1,200 characters. Validate returned
+references and reopen full original passages with their numbered note context.
+Apply the existing applicability, recognition coverage, and breakdown checks
+before releasing an amount. Reuse complete reviews of the same observation,
+including reviews saved under the previous cache key.
+[Spec](ASK_MODEL_LED_CONSOLIDATION_SPEC.md)
+
 ## Review exact parser observations before releasing annual revenue (#220)
 
 Ask reviews unresolved disclosures for an exact parser-produced annual

@@ -186,16 +186,22 @@ def citation_lines(lines: list[str], source_hash: str, citation: dict[str, Any])
             raise SourceError("The disclosure has no visible text at its original locator.")
         return f"{heading}{_position(locator)}\n\n{excerpt}\n"
     start, end = locator["start"], locator["end_exclusive"]
-    try:
-        excerpt = _visible_text(original_span(lines, start, end))
-    except ValueError as exc:
-        raise SourceError("Unsupported disclosure locator.") from exc
+    excerpt = disclosure_span_text(lines, locator)
     if source_hash == REFERENCE["identity"]["source_hash"]:
         for line in REFERENCE["citation_heading_lines"].get(citation["id"], []):
             heading += f"{_visible_text(lines[line - 1])} · HTML line {line}\n"
+    return f"{heading}{_position(start)} to {_position(end)} (exclusive)\n\n{excerpt}\n"
+
+
+def disclosure_span_text(lines: list[str], locator: dict[str, Any]) -> str:
+    """Reopen a bounded original disclosure span and read its visible text."""
+    try:
+        excerpt = _visible_text(original_span(lines, locator["start"], locator["end_exclusive"]))
+    except ValueError as exc:
+        raise SourceError("Unsupported disclosure locator.") from exc
     if not excerpt:
         raise SourceError("The disclosure has no visible text at its verified locator.")
-    return f"{heading}{_position(start)} to {_position(end)} (exclusive)\n\n{excerpt}\n"
+    return excerpt
 
 
 def _position(locator: dict[str, int]) -> str:
