@@ -206,7 +206,6 @@ function TraceFlow({ run, visible, sourceLinks }: {
   const [panelOpen, setPanelOpen] = useState(false);
   const [hovered, setHovered] = useState<string>();
   const [following, setFollowing] = useState(true);
-  const [followRequest, setFollowRequest] = useState(0);
   const [evidence, setEvidence] = useState<string>();
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const [estimate, setEstimate] = useState<number>();
@@ -413,13 +412,12 @@ function TraceFlow({ run, visible, sourceLinks }: {
                 if (!canFollow) return;
                 setInspected(undefined);
                 setFollowing(true);
-                setFollowRequest(request => request + 1);
                 setCollapsed(collapsed.filter(id => !currentParents.has(id)));
               }}>Follow live</button>
           </div>
           <Suspense fallback={<div className="trace-canvas" aria-busy="true" />}>
-            <TraceCanvas stages={describeStages(flow)} followId={following && isRunning ? activeId : undefined}
-              followRequest={followRequest} inspectedId={panelOpen ? selected?.id : undefined}
+            <TraceCanvas stages={describeStages(flow)} isRunning={isRunning}
+              inspectedId={panelOpen ? selected?.id : undefined}
               onMove={() => setFollowing(false)} onViewportChange={() => reposition.current?.()}
               select={selectStage} hover={hoverStage} leave={scheduleHoverClose} toggle={toggleStage} />
           </Suspense>

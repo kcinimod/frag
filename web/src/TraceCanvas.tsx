@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  Background, BaseEdge, Handle, Position, ReactFlow, ReactFlowProvider, useReactFlow,
+  Background, BaseEdge, Handle, Position, ReactFlow, ReactFlowProvider,
+  getNodesBounds, getViewportForBounds, useReactFlow,
   type Edge, type EdgeProps, type Node, type NodeProps,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
@@ -42,7 +43,10 @@ type ProgressEdge = Edge<{
 }, 'progress'>;
 
 const cardHeight = 100;
-const stageGap = 130;
+const columns = 5;
+const columnGap = 36;
+const stageGap = 64;
+const minZoom = .01;
 
 function StageCard({ data }: NodeProps<StageNode>) {
   return <div className="trace-node" data-status={data.status}
@@ -128,8 +132,7 @@ const edgeTypes = { progress: Dash };
 
 type CanvasProps = {
   stages: CanvasStage[];
-  followId?: string;
-  followRequest: number;
+  isRunning: boolean;
   inspectedId?: string;
   onMove: () => void;
   onViewportChange: () => void;
@@ -147,9 +150,9 @@ function layoutGraph(stages: CanvasStage[], width: number, controls: LayoutContr
   const edges: ProgressEdge[] = [];
   const compact = width < 500;
   const inset = compact ? 12 : 24;
-  const cardWidth = Math.min(compact ? 128 : 184, Math.max(100, width - 2 * inset));
-  const columns = Math.max(1, Math.floor((width - 2 * inset + stageGap) / (cardWidth + stageGap)));
-  const columnX = (column: number) => inset + column * (cardWidth + stageGap);
+  const cardWidth = Math.min(184, Math.max(128, (width - 2 * inset - (columns - 1) * columnGap) / columns));
+  const layoutWidth = 2 * inset + columns * cardWidth + (columns - 1) * columnGap;
+  const columnX = (column: number) => inset + column * (cardWidth + columnGap);
   const cardSize = { width: cardWidth, height: cardHeight };
   const pointSize = { width: 1, height: 1 };
   const cards = new Map<string, Card>();
@@ -176,7 +179,7 @@ function layoutGraph(stages: CanvasStage[], width: number, controls: LayoutContr
   function placeAnnualRoutes(stage: CanvasStage, parent: Card, top: number) {
     const gap = compact ? 22 : 64;
     const laneWidth = 2 * cardWidth + gap;
-    const left = Math.max(inset, Math.min(parent.x - (cardWidth + gap) / 2, width - inset - laneWidth));
+    const left = Math.max(inset, Math.min(parent.x - (cardWidth + gap) / 2, layoutWidth - inset - laneWidth));
     let previous = parent;
     let right = inset;
     for (const [index, routes] of annualRoutes.entries()) {
@@ -321,13 +324,15 @@ export default function TraceCanvas(props: CanvasProps) {
   return <ReactFlowProvider><TraceViewport {...props} /></ReactFlowProvider>;
 }
 
-function TraceViewport({ stages, followId, followRequest, inspectedId, onMove, onViewportChange,
+function TraceViewport({ stages, isRunning, inspectedId, onMove, onViewportChange,
   select, hover, leave, toggle }: CanvasProps) {
   const canvas = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [ready, setReady] = useState(false);
-  const { getViewport, setCenter, zoomIn, zoomOut, fitView } = useReactFlow<CanvasNode, ProgressEdge>();
+  const { getViewport, setCenter, setViewport, zoomIn, zoomOut } = useReactFlow<CanvasNode, ProgressEdge>();
   const lastReveal = useRef('');
+  const lastFit = useRef('');
+  const wasRunning = useRef(false);
 
   useEffect(() => {
     const element = canvas.current;
@@ -342,7 +347,7 @@ function TraceViewport({ stages, followId, followRequest, inspectedId, onMove, o
 
   function reveal(id: string) {
     const node = nodes.find(item => item.id === id);
-    if (!node || !ready || !size.width || !size.height) return;
+    if (isRunning || !node || !ready || !size.width || !size.height) return;
     const { x, y, zoom } = getViewport();
     const width = Number(node.style?.width);
     const { x: left, y: top } = node.position;
@@ -353,11 +358,27 @@ function TraceViewport({ stages, followId, followRequest, inspectedId, onMove, o
   }
 
   const { nodes, edges } = layoutGraph(stages, size.width, { select, hover, leave, toggle, reveal });
+  const bounds = getNodesBounds(nodes);
+
+  function fitGraph() {
+    if (!ready || !nodes.length || !size.width || !size.height) return;
+    void setViewport(getViewportForBounds(bounds, size.width, size.height, minZoom, 1, .12));
+  }
 
   useEffect(() => {
-    const id = followId ?? inspectedId;
-    const node = nodes.find(item => item.id === id);
-    const key = node && `${node.id}:${node.position.x}:${node.position.y}:${size.width}:${size.height}:${followRequest}`;
+    if (!ready || !nodes.length || !size.width || !size.height) return;
+    const key = `${bounds.x}:${bounds.y}:${bounds.width}:${bounds.height}:${size.width}:${size.height}`;
+    const started = isRunning && !wasRunning.current;
+    const shouldFit = isRunning || wasRunning.current || !lastFit.current;
+    wasRunning.current = isRunning;
+    if (!shouldFit || (!started && lastFit.current === key)) return;
+    lastFit.current = key;
+    fitGraph();
+  });
+
+  useEffect(() => {
+    const node = nodes.find(item => item.id === inspectedId);
+    const key = !isRunning && node && `${node.id}:${node.position.x}:${node.position.y}:${size.width}:${size.height}`;
     if (!key || !ready) { lastReveal.current = ''; return; }
     if (key === lastReveal.current) return;
     lastReveal.current = key;
@@ -368,15 +389,17 @@ function TraceViewport({ stages, followId, followRequest, inspectedId, onMove, o
     <ReactFlow nodes={size.width ? nodes : []} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
       forceColorMode="dark" deleteKeyCode={null} nodesDraggable={false} nodesConnectable={false}
       nodesFocusable={false} edgesFocusable={false} elementsSelectable={false}
-      panOnDrag minZoom={.2} zoomOnScroll={false} zoomOnDoubleClick={false} preventScrolling={false}
+      panOnDrag={!isRunning} zoomOnPinch={!isRunning} minZoom={minZoom}
+      panActivationKeyCode={isRunning ? null : undefined} zoomActivationKeyCode={isRunning ? null : undefined}
+      zoomOnScroll={false} zoomOnDoubleClick={false} preventScrolling={false}
       onInit={() => setReady(true)} onMoveStart={event => { if (event) onMove(); }}
       onMove={onViewportChange}>
       <Background gap={18} size={1} color="#48627f" />
     </ReactFlow>
     <div className="trace-viewport-controls" role="group" aria-label="Graph viewport">
-      <button type="button" aria-label="Zoom in" onClick={() => { onMove(); void zoomIn(); }}>+</button>
-      <button type="button" aria-label="Zoom out" onClick={() => { onMove(); void zoomOut(); }}>−</button>
-      <button type="button" onClick={() => { onMove(); void fitView({ padding: .12, maxZoom: 1 }); }}>Fit view</button>
+      <button type="button" aria-label="Zoom in" disabled={isRunning} onClick={() => { onMove(); void zoomIn(); }}>+</button>
+      <button type="button" aria-label="Zoom out" disabled={isRunning} onClick={() => { onMove(); void zoomOut(); }}>−</button>
+      <button type="button" onClick={fitGraph}>Fit view</button>
     </div>
   </div>;
 }
