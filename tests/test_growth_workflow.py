@@ -2,6 +2,7 @@
 
 import gzip
 from decimal import localcontext
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -10,9 +11,50 @@ from test_source_workflow import success
 from test_verification_workflow import ARCHIVE
 from werkzeug.test import Client
 
-from frag.growth import calculate_growth
+from frag.growth import calculate_growth, reviewed_annual_comparison
+from frag.revenue_notes import reported_acquisition_comparison
+from frag.revenue_selection import filing_inventory
 from frag.store import SourceStore
 from frag.web import create_app
+
+
+def test_recovered_comparison_requires_two_reviewed_observations_on_one_statement(tmp_path: Path) -> None:
+    original = gzip.decompress(ARCHIVE.read_bytes())
+    store = SourceStore(tmp_path / "store")
+    source = store.ingest_bytes(original, provenance="local_original")
+    prior, current = source["facts"]
+    reviewed = {prior["fact_id"], current["fact_id"]}
+    comparison = reviewed_annual_comparison(original, source["facts"], reviewed)
+    assert comparison is not None and comparison["status"] == "compatible"
+    assert calculate_growth(source | {"comparison": comparison}, 2022, 2023)["percent"]["value"] == "6.88"
+    assert reviewed_annual_comparison(original, source["facts"], {current["fact_id"]}) is None
+    assert reviewed_annual_comparison(
+        original, [prior | {"parent_table_id": "different-statement"}, current], reviewed,
+    ) is None
+    assert reviewed_annual_comparison(
+        original, [prior | {"comparison_notes_unverified": True}, current], reviewed,
+    ) is None
+    assert reviewed_annual_comparison(original + b"\n", source["facts"], reviewed) is None
+
+
+@pytest.mark.parametrize(("years", "amounts", "expected"), [
+    ([2023, 2024], (5_206_760_000, 7_027_476_000), ["reported_acquisition_contribution"]),
+    ([2022, 2024], (5_206_760_000, 7_027_476_000), []),
+    ([2023, 2024], (5_109_760_000, 7_027_476_000), []),
+])
+def test_acquisition_discussion_reopens_only_for_the_matching_reported_pair(
+    years: list[int], amounts: tuple[int, int], expected: list[str],
+) -> None:
+    original = b"""<html><body>
+<h1>ITEM 7. Management's Discussion and Analysis of Financial Condition and Results of Operations</h1>
+<p>Revenue increased $1.82 billion, or 35.0%, to $7.03 billion in 2024 compared to 2023.
+The increase included a 12.1% increase related to the Example acquisitions.</p>
+<h1>ITEM 7A. Market Risk</h1></body></html>"""
+    inventory = filing_inventory(original)
+    matches = reported_acquisition_comparison(
+        inventory.document, inventory.lines, years, (Fraction(amounts[0]), Fraction(amounts[1])),
+    )
+    assert [entry["id"] for entry in matches] == expected
 
 
 def test_retained_microsoft_growth_through_offline_cli(tmp_path: Path) -> None:

@@ -7,7 +7,7 @@ from datetime import date
 from hashlib import sha256
 from typing import Any, Literal
 
-from frag.annual_periods import FISCAL_LABEL, PRINTED_DATE, _dates, _direct_name_pairs, _prose_batches
+from frag.annual_periods import _direct_name_pairs, _prose_batches
 from frag.dated_revenue import _cover, _original_cover_end, _statement_fiscal_focus
 from frag.growth import annual_revenue_facts
 from frag.income_html import UnsupportedLayout
@@ -19,15 +19,6 @@ from frag.sec import (
 from frag.store import SourceError, SourceStore, StoreMissing
 from frag.trace import QuestionTrace
 from frag.verification import inspect_revenue
-
-
-_SEPARATOR = r"(?:,\s*(?:and\s+)?|\s+and\s+)"
-_ISSUER_PERIOD_DEFINITION = re.compile(
-    rf"our fiscal years ended ({PRINTED_DATE}(?:{_SEPARATOR}{PRINTED_DATE})+),?\s+"
-    rf"(?:are|were) referred to (?:herein )?as ((?:{FISCAL_LABEL.pattern})"
-    rf"(?:{_SEPARATOR}{FISCAL_LABEL.pattern})+),\s*respectively\.?",
-    re.I,
-)
 
 
 class FilingAcquisitionError(SourceError):
@@ -77,13 +68,7 @@ def _annual_cover(original: bytes) -> AnnualCover | None:
         for reference in batch.values():
             if reference.other_entity_scope:
                 continue
-            pairs = _direct_name_pairs(reference.text)
-            if definition := _ISSUER_PERIOD_DEFINITION.fullmatch(reference.text):
-                ends = _dates(definition[1])
-                years = [int(year) for year in FISCAL_LABEL.findall(definition[2])]
-                if len(ends) == len(years) == len(set(ends)) == len(set(years)):
-                    pairs.update(zip(ends, years, strict=True))
-            names.update(year for end, year in pairs if end == period_end)
+            names.update(year for end, year in _direct_name_pairs(reference.text) if end == period_end)
     return AnnualCover(cik, issuer, symbols, period_end, int(focus.text) if focus is not None else None, frozenset(names))
 
 
@@ -273,7 +258,20 @@ def review_filing_selection(
                 "checked_fiscal_year": request["fiscal_year"],
             })
             instructions += " Nominate the offered original when the checked issuer and fiscal year support the request."
-        return choose_reference(model, "ask-discover-filing", instructions, request, {source_id: candidate})
+        candidates = {source_id: candidate}
+        selection = choose_reference(model, "ask-discover-filing", instructions, request, candidates)
+        if (selection.status == "no_evidence" and annual_cover is not None
+                and annual_cover.matches(request["issuer"]) and annual_cover.period_end.year != request["fiscal_year"]):
+            # Fiscal names and calendar dates can differ on an original 10-K cover.
+            return choose_reference(
+                model, "ask-discover-filing-fiscal-name",
+                "Match the requested issuer to the original issuer name, CIK, or trading symbols. "
+                "Match the requested fiscal year to checked_fiscal_year, the verified designation for this "
+                "original filing. A fiscal year may end in the next calendar year. The period end and filing "
+                "date are calendar dates and do not override that fiscal designation.",
+                request, candidates,
+            )
+        return selection
 
     selected = run_agents((AgentStep("filing", choose),), trace=trace, parent_id=parent_id)
     if selected["filing"] != source_id:

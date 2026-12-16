@@ -273,3 +273,34 @@ def test_new_annual_selection_offers_original_cover_identity_and_period(
 
     store.annual_review_model = model
     assert acquire_annual_filing(store, "NVIDIA", 2023, AGENT)["source_hash"] == sha256(original).hexdigest()
+
+
+@pytest.mark.parametrize("confirm", [True, False])
+def test_filing_agent_reviews_checked_fiscal_name_after_calendar_year_rejection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, confirm: bool,
+) -> None:
+    original = _synthetic_cover(2023)
+    _serve(monkeypatch, _routes(original))
+    store = SourceStore(tmp_path / "store")
+    store.discovery_agents = True
+    stages = []
+
+    def model(stage: str, payload: dict[str, Any]) -> str:
+        stages.append(stage)
+        if stage == "ask-discover-filing":
+            return '{"claims": []}'
+        assert stage == "ask-discover-filing-fiscal-name"
+        data = json.loads(payload["messages"][-1]["content"])
+        source_id, = data["candidates"]
+        candidate = data["candidates"][source_id]
+        assert candidate["period_end"] == "2024-01-28"
+        assert candidate["checked_fiscal_year"] == data["request"]["fiscal_year"] == 2023
+        return json.dumps({"claims": [source_id] if confirm else []})
+
+    store.annual_review_model = model
+    if confirm:
+        assert acquire_annual_filing(store, "NVIDIA", 2023, AGENT)["source_hash"] == sha256(original).hexdigest()
+    else:
+        with pytest.raises(FilingAcquisitionError, match="could not select the verified original"):
+            acquire_annual_filing(store, "NVIDIA", 2023, AGENT)
+    assert stages == ["ask-discover-filing", "ask-discover-filing-fiscal-name"]

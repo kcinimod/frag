@@ -81,6 +81,21 @@ REPORTED_NET_SALES_QUALIFICATION = re.compile(
     re.I,
 )
 COMPARISON_FISCAL_YEAR = re.compile(r"\b(?:FY\s*|fiscal(?: year)?\s+)((?:19|20)\d{2})\b", re.I)
+MANAGEMENT_DISCUSSION = re.compile(
+    r"ITEM 7\s*[.\u2013\u2014-]\s*MANAGEMENT.S DISCUSSION AND ANALYSIS "
+    r"OF FINANCIAL CONDITION AND RESULTS OF OPERATIONS", re.I,
+)
+REPORTED_REVENUE_CHANGE = re.compile(
+    r"(?:(?:Net sales|Revenue)[^\w\s]\s*)?(?:Consolidated )?(?:Net sales|Revenue) "
+    r"(increased|decreased) \$([\d,]+(?:\.\d+)?) (thousand|million|billion), or "
+    r"([\d,]+(?:\.\d+)?)%, to \$([\d,]+(?:\.\d+)?) (thousand|million|billion) "
+    r"in (?:fiscal(?: year)? )?(\d{4}) compared to (?:fiscal(?: year)? )?(\d{4})\.\s+",
+    re.I,
+)
+ACQUISITION_CONTRIBUTION = re.compile(
+    r"The (increase|decrease) included (?:an? )?\d+(?:\.\d+)?% (?:increase|decrease) "
+    r"related to (?:the )?[^.!?]+\bacquisitions?\b", re.I,
+)
 NUMBERED_BASIS = re.compile(r"1\.\s*Basis of Presentation", re.I)
 NUMBERED_POLICIES = re.compile(r"2\.\s*Summary of Significant Accounting Policies", re.I)
 NUMBERED_ACQUISITIONS = re.compile(r"(\d+)\.\s*Acquisitions", re.I)
@@ -1273,6 +1288,44 @@ def comparison_disclosures(
                 })
             break
     return disclosures
+
+
+def reported_acquisition_comparison(
+    document: StatementHTML, lines: list[str], years: list[int], amounts: tuple[Fraction, Fraction],
+) -> list[dict[str, Any]]:
+    """Reopen original acquisition attribution after matching the printed annual comparison."""
+    prior, current = amounts
+    if prior <= 0 or current == prior:
+        return []
+    blocks = document.blocks
+    item = _unique_heading(blocks, MANAGEMENT_DISCUSSION)
+    if item is None:
+        return []
+    body = _policy_body(blocks, item, re.compile(r"ITEM (?:7A|8)\s*[.\u2013\u2014-]", re.I))
+    change = current - prior
+    direction = "increased" if change > 0 else "decreased"
+    scales = {"thousand": 1_000, "million": 1_000_000, "billion": 1_000_000_000}
+
+    def matches_precision(printed: str, value: Fraction) -> bool:
+        places = len(printed.partition(".")[2])
+        return Fraction(printed.replace(",", "")) == Fraction(f"{value:.{places}f}")
+
+    evidence = []
+    for block in body:
+        statement = REPORTED_REVENUE_CHANGE.match(block.text)
+        if statement is None:
+            continue
+        movement, delta, delta_scale, percent, value, value_scale, latest, earlier = statement.groups()
+        contribution = ACQUISITION_CONTRIBUTION.match(block.text[statement.end():])
+        if (movement.casefold() != direction or [int(earlier), int(latest)] != years
+                or contribution is None or contribution[1].casefold() != direction.removesuffix("d")
+                or not matches_precision(delta, abs(change) / scales[delta_scale.casefold()])
+                or not matches_precision(percent, abs(change) / prior * 100)
+                or not matches_precision(value, current / scales[value_scale.casefold()])):
+            continue
+        if locator := _disclosure_locator(lines, block, block.end):
+            evidence.append({"id": "reported_acquisition_contribution", "locator": locator})
+    return evidence if len(evidence) == 1 else []
 
 
 def retail_net_sales_comparison(

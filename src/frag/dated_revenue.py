@@ -87,7 +87,7 @@ EXPLICIT_FISCAL_YEAR = re.compile(r"(?:fiscal(?: year)?|fy)\s*((?:19|20)\d{2})",
 MONTH_DAY_CAPTION = re.compile(r"(?:for (?:the )?)?(?:fiscal )?years? ended ([A-Za-z]+ \d{1,2}),?$", re.I)
 SUBANNUAL_CAPTION = re.compile(r"\b(?:months?|quarters?|weeks?) ended\b", re.I)
 DISPLAYED_MONEY = re.compile(
-    r"(?:(?:\$|dollars)(?: and shares)? |amounts )?in (thousands|millions|billions)"
+    r"(?:(?:\$|dollars?)(?: and shares?(?: data)?(?: amounts)?)? |amounts )?in (thousands|millions|billions)"
     r"|(thousands|millions|billions)(?: of dollars)?|\$([0]+)", re.I,
 )
 PER_SHARE_SUFFIX = re.compile(
@@ -144,6 +144,15 @@ def _share_exception_caption(text: str) -> bool:
 def is_monetary_caption(text: str) -> bool:
     return (_share_exception_caption(text) or displayed_money_scale(text) is not None
             or MONETARY_BASE.fullmatch(text.strip("()")) is not None)
+
+
+def embedded_statement_money_caption(text: str) -> str | None:
+    title, opening, caption = text.partition("(")
+    if opening and caption.endswith(")") and is_statement_heading(title, allow_short_income_heading=False):
+        declaration = opening + caption
+        if is_monetary_caption(declaration):
+            return declaration
+    return None
 
 
 def _amount_row(row: list[GridCell]) -> bool:

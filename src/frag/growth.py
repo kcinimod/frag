@@ -22,6 +22,63 @@ def annual_revenue_facts(source: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+def reviewed_annual_comparison(
+    original: bytes, facts: list[dict[str, Any]], reviewed_ids: set[str],
+) -> dict[str, Any] | None:
+    from frag.dated_revenue import compare_original_revenue
+    from frag.revenue_notes import comparison_disclosures, reported_acquisition_comparison
+    from frag.revenue_selection import filing_inventory
+
+    current = [fact for fact in facts if not fact["comparative"]]
+    if len(current) != 1:
+        return None
+    latest, = current
+    current_year = latest["reporting_period"]["fiscal_year"]
+    prior = [fact for fact in facts if fact["comparative"]
+             and fact["reporting_period"]["fiscal_year"] == current_year - 1]
+    if len(prior) != 1:
+        return None
+    earlier, = prior
+    pair = (earlier, latest)
+    if (any(fact["fact_id"] not in reviewed_ids or fact["status"] != "verified"
+            or fact["unresolved_requirements"] or fact.get("comparison_notes_unverified")
+            or fact["metric"] != METRIC or fact["scope"] != "consolidated"
+            or fact["basis"] != "as_reported_in_filing" or fact.get("value_kind", "actual") != "actual"
+            or not fact["inline_xbrl"] or not has_citable_amount(fact) for fact in pair)
+            or any(earlier[key] != latest[key] for key in ("source_id", "parent_table_id", "currency"))
+            or earlier["locators"]["metric_label"] != latest["locators"]["metric_label"]):
+        return None
+    inventory = filing_inventory(original)
+    if latest["source_id"] != f"sha256:{inventory.original_sha256}":
+        return None
+    years = [current_year - 1, current_year]
+    disclosures = comparison_disclosures(
+        inventory.document, inventory.lines, after=(0, 0), years=set(years), match_pair=True,
+    )
+    weeks = {}
+    for fact in pair:
+        period = fact["reporting_period"]
+        days = (date.fromisoformat(period["end"]) - date.fromisoformat(period["start"])).days + 1
+        if days in (364, 371):
+            weeks[period["fiscal_year"]] = days // 7
+    comparison = compare_original_revenue(facts, years, weeks, disclosures, unresolved_notes=False)
+    comparison["reviewed_annual_pair"] = True
+    if comparison["status"] == "compatible":
+        comparison["evidence"].extend(reported_acquisition_comparison(
+            inventory.document, inventory.lines, years,
+            (Fraction(earlier["normalized_amount"]), Fraction(latest["normalized_amount"])),
+        ))
+    naming = {
+        (locator["start"]["line"], locator["start"]["character"]): locator
+        for fact in pair for locator in fact.get("fiscal_year_sources", ()) if "end_exclusive" in locator
+    }
+    comparison["evidence"].extend(
+        {"id": f"fiscal_year_naming_{index}", "locator": locator}
+        for index, locator in enumerate(naming.values(), 1)
+    )
+    return comparison
+
+
 def assess_growth(
     source: dict[str, Any], prior_year: int, current_year: int, *, equal_length: bool = False,
     legacy_gaps: bool = False,

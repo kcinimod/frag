@@ -5,7 +5,7 @@ import json
 import re
 from typing import Any
 
-from frag.dated_revenue import DATE_HEADER, _caption_covers_value, displayed_money_scale
+from frag.dated_revenue import DATE_HEADER, _caption_covers_value, displayed_money_scale, embedded_statement_money_caption
 from frag.filing_claims import ClaimCalls, position_reference
 from frag.income_html import GridCell, StatementHTML, Table
 from frag.revenue import NUMBER, _normalize
@@ -54,9 +54,18 @@ def _resolve_reference(
             or DATE_HEADER.fullmatch(quote) or re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", quote)):
         return None
     if citation in sources:
-        return citation if citation in eligible and sources[citation]["text"] == quote else None
-    if citation == quote:
-        matches = {key for key in eligible if sources[key]["text"] == quote
+        if citation not in eligible:
+            return None
+        original = sources[citation]["text"]
+        return citation if quote in (original, embedded_statement_money_caption(original)) else None
+    # A model can omit the leading dollar marker from the source name while
+    # quoting it exactly in the evidence field. Keep the original full quote.
+    declaration = quote.removeprefix("(")
+    without_marker = quote.replace("$ ", "", 1) if declaration.startswith("$ ") else quote
+    if citation in {quote, without_marker}:
+        matches = {key for key in eligible if quote in (
+                       sources[key]["text"], embedded_statement_money_caption(sources[key]["text"]),
+                   )
                    or (quote == "$" and key == embedded_dollar_source)}
         if len(matches) == 1:
             return next(iter(matches))

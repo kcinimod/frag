@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 from frag.annual_periods import ANNUAL_DURATION
 from frag.dated_revenue import COMPANY_CAPTION, SUBANNUAL_CAPTION, _statement_inline_dates, is_monetary_caption
 from frag.filing_claims import ClaimCalls
-from frag.income_html import EvidenceText, GridCell, Table, UnsupportedLayout
+from frag.income_html import EvidenceText, GridCell, Table, UnsupportedLayout, is_statement_heading
 from frag.revenue import _normalize
 from frag.revenue_selection import REVENUE_LABELS, STATEMENT_CONTEXT, FilingInventory
 
@@ -30,6 +30,9 @@ EARNINGS_LABEL = re.compile(
     rf"|(?:income|loss|profit|earnings)(?:[ /]\(loss\))? (?:{EARNINGS_PERIOD}|after (?:income )?tax(?:es)?))",
     re.I,
 )
+GROUP_EARNINGS_LABEL = re.compile(
+    rf"{EARNINGS_LABEL.pattern} (?:of the group|(?:including|before) non[- ]?controlling interests)", re.I,
+)
 PARENT_EARNINGS_LABEL = re.compile(
     r"net (?:\(loss\) )?(?:income|loss|profit|earnings)(?: \(loss\))? attributable to "
     r"(?!.*\bnoncontrolling\b).+", re.I,
@@ -39,6 +42,12 @@ EQUITY_METHOD_LABEL = re.compile(
     r"(?:of|from) unconsolidated (?:affiliates|investees|investments|entities|ventures)", re.I,
 )
 EQUITY_METHOD_CONCEPT = "us-gaap:incomelossfromequitymethodinvestments"
+CONTINUING_EARNINGS = re.compile(r"(?:net )?(?:income|loss|income \(loss\)) from continuing operations", re.I)
+CONTINUING_EARNINGS_CONCEPT = "us-gaap:incomelossfromcontinuingoperations"
+DISCONTINUED_EARNINGS_CONCEPTS = {
+    "us-gaap:incomelossfromdiscontinuedoperationsnetoftax",
+    "us-gaap:incomelossfromdiscontinuedoperationsnetoftaxattributabletoreportingentity",
+}
 DISCLOSURE_SCOPE = re.compile(
     r"\b(?:reportable segments?|by (?:business |reportable )?segments?|"
     r"segment (?:results|summary|information|revenue)|"
@@ -105,6 +114,12 @@ def _governing_headings(
         if len(visible) == 1 and _normalize(visible[0].cell.text, 1) is None:
             cell = visible[0]
             headings[f"{table_id}/heading-{cell.row}-{cell.physical_cell}"] = cell.cell
+        elif len(visible) > 1:
+            title, *captions = visible
+            if (is_statement_heading(title.cell.text, allow_short_income_heading=False)
+                    and title.columns.stop <= match.label.columns.stop
+                    and all(_statement_preamble(cell.cell.text) for cell in captions)):
+                headings[f"{table_id}/heading-{title.row}-{title.physical_cell}"] = title.cell
     return headings
 
 
@@ -220,7 +235,8 @@ def _reviewed_earnings(
         raise RejectedNomination(f"The earnings citation in {table_id} must follow its revenue row.")
     row = match.rows[row_number - 1]
     label = next((cell for cell in row if cell.cell.text), None)
-    if label is None or not label_pattern.fullmatch(label.cell.text):
+    group_earnings = label is not None and label_pattern is EARNINGS_LABEL and GROUP_EARNINGS_LABEL.fullmatch(label.cell.text)
+    if label is None or (not label_pattern.fullmatch(label.cell.text) and not group_earnings):
         raise RejectedNomination(f"The cited row in {table_id} does not name final after-tax earnings.")
     revenue_dates = [_statement_inline_dates(inventory.document, amount, cik) for amount in match.amounts]
     for index, other_row in enumerate(match.rows[:row_number - 1], 1):
@@ -242,6 +258,9 @@ def _reviewed_earnings(
     annual_cells = _amount_cells(row, label)
     if len(annual_cells) != len(match.amounts):
         raise RejectedNomination(f"The cited earnings row in {table_id} does not cover the revenue periods.")
+    result = StatementEarnings(label, [cell for cell, _ in annual_cells])
+    if group_earnings and not _uses_earnings_concept(result, "us-gaap:profitloss"):
+        raise RejectedNomination(f"The cited group earnings row in {table_id} lacks consolidated earnings tags.")
     for (earnings, amount), revenue, interval in zip(annual_cells, match.amounts, revenue_dates, strict=True):
         if not _same_column(earnings, revenue):
             raise RejectedNomination(f"The cited earnings row in {table_id} does not align with the revenue columns.")
@@ -254,7 +273,7 @@ def _reviewed_earnings(
                 ) from exc
             if earnings_interval != interval:
                 raise RejectedNomination(f"The cited earnings row in {table_id} uses a different annual period.")
-    return StatementEarnings(label, [cell for cell, _ in annual_cells])
+    return result
 
 
 def _uses_earnings_concept(earnings: StatementEarnings, concept: str) -> bool:
@@ -280,6 +299,35 @@ def _consolidated_earnings_before_attribution(
         except RejectedNomination:
             continue
         if _uses_earnings_concept(earnings, "us-gaap:profitloss"):
+            candidates.append(earnings)
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def _consolidated_earnings_after_discontinued_operations(
+    inventory: FilingInventory, match: "StatementClaim", cited_row: int, cik: str,
+) -> StatementEarnings | None:
+    row = match.rows[cited_row - 1]
+    label = next((cell for cell in row if cell.cell.text), None)
+    if label is None or not CONTINUING_EARNINGS.fullmatch(label.cell.text):
+        return None
+    if not any((tag.attrs.get("name") or "").casefold() == CONTINUING_EARNINGS_CONCEPT
+               for cell in row for tag in cell.cell.inline_facts):
+        return None
+    discontinued = False
+    candidates = []
+    for row_number in range(cited_row + 1, len(match.rows) + 1):
+        following = match.rows[row_number - 1]
+        if any((tag.attrs.get("name") or "").casefold() in DISCONTINUED_EARNINGS_CONCEPTS
+               for cell in following for tag in cell.cell.inline_facts):
+            discontinued = True
+            continue
+        if not discontinued:
+            continue
+        try:
+            earnings = _reviewed_earnings(inventory, match, row_number, cik)
+        except RejectedNomination:
+            continue
+        if _uses_earnings_concept(earnings, "us-gaap:netincomeloss"):
             candidates.append(earnings)
     return candidates[0] if len(candidates) == 1 else None
 
@@ -350,6 +398,12 @@ def review_statement(
         return _reviewed_earnings(inventory, match, row_number, cik)
     except RejectedNomination:
         candidate = _consolidated_earnings_before_attribution(inventory, match, row_number, cik)
+        reason = "is a parent-attribution amount."
+        description = "the candidate row before allocation to the parent and noncontrolling interests."
+        if candidate is None:
+            candidate = _consolidated_earnings_after_discontinued_operations(inventory, match, row_number, cik)
+            reason = "is a continuing-operations subtotal."
+            description = "the candidate final earnings row after discontinued operations."
         if candidate is None:
             raise
     validate_primary(candidate)
@@ -358,9 +412,9 @@ def review_statement(
     correction_request = deepcopy(request)
     correction_request["messages"] = [
         {"role": "system", "content": REVIEW_SYSTEM + " "
-         f"The earlier citation {table_id}/row-{row_number} is a parent-attribution amount. "
-         f"Review {candidate_row_id}, the candidate row before allocation to the parent and noncontrolling "
-         "interests. Cite it with the heading and revenue row if the table supports all three references. "
+         f"The earlier citation {table_id}/row-{row_number} {reason} "
+         f"Review {candidate_row_id}, {description} "
+         "Cite it with the heading and revenue row if the table supports all three references. "
          'Otherwise return {"claims":[]}. '},
         messages[-1],
     ]

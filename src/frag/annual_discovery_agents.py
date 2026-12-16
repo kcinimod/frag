@@ -37,6 +37,7 @@ ROLE_JOBS = {
 }
 MAX_CANDIDATES = 6
 MAX_PROMPT_CHARS = 14_000
+OPEN_STATEMENT_REQUIREMENTS = {"statement_issuer_verification", "fiscal_calendar_verification"}
 
 
 @dataclass(frozen=True)
@@ -203,16 +204,22 @@ def discover_annual_observation(
         candidates = [candidate for fact in source["facts"]
                       if (candidate := _original_candidate(inventory, fact, fiscal_year)) is not None]
         origin = "preserved_interpretation" if source.get("model_assisted_recognition") else "parser"
-        if not candidates:
+        if not candidates or all(
+            OPEN_STATEMENT_REQUIREMENTS.intersection(candidate.fact["unresolved_requirements"])
+            and not any(requirement.startswith("supplied_") for requirement in candidate.fact["unresolved_requirements"])
+            for candidate in candidates
+        ):
             recovered = interpret_statement(
                 inventory, source, model, note_year=fiscal_year, interval_header_chains=True,
                 scoped_interval_headers=True, recover_fiscal_year_names=True, match_fiscal_calendar_evidence=True,
                 match_tagged_fiscal_year_names=True, validate_primary_statement=True,
                 ground_period_absence=True, bind_current_fiscal_year=True, naming_nomination_max_tokens=256,
             )
-            candidates = [candidate for fact in recovered["observations"]
-                          if (candidate := _original_candidate(inventory, fact, fiscal_year)) is not None]
-            origin = "model_interpretation"
+            reconstructed = [candidate for fact in recovered["observations"]
+                             if (candidate := _original_candidate(inventory, fact, fiscal_year)) is not None]
+            if reconstructed or not candidates:
+                candidates = reconstructed
+                origin = "model_interpretation"
         result = _nominate(calls, "statement", fiscal_year, {candidate.value_ref: candidate for candidate in candidates})
         return AgentResult(result.value, result.status, result.references, result.details | {"candidate_origin": origin})
 

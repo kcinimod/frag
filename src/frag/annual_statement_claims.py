@@ -11,7 +11,9 @@ from frag.annual_note_claims import NoteDiscoveryCache, interpret_notes
 from frag.annual_statement_review import (
     EARNINGS_CONCEPTS, RejectedNomination, StatementEarnings, displayed_statement_amount, review_statement,
 )
-from frag.dated_revenue import CONTRACT_REVENUE_CONCEPTS, _cover, _original_cover_end, _statement_inline_dates
+from frag.dated_revenue import (
+    CONTRACT_REVENUE_CONCEPTS, _cover, _original_cover_end, _statement_inline_dates, embedded_statement_money_caption,
+)
 from frag.filing_claims import ClaimCalls, Model
 from frag.income_html import EvidenceText, GridCell, Table, UnsupportedLayout, table_grid
 from frag.revenue import _normalize
@@ -104,6 +106,15 @@ def _context(table: Table, previous: Table | None) -> dict[str, EvidenceText]:
     if table.caption and table.caption.text:
         sources.append(table.caption)
     return {f"source-{index}": item for index, item in enumerate(sources, 1)}
+
+
+def _matches_statement_title(original: str, quoted: str) -> bool:
+    if original == quoted:
+        return True
+    caption = embedded_statement_money_caption(original)
+    if caption is None or not quoted.endswith(caption):
+        return False
+    return quoted[:-len(caption)].rstrip() == original[:-len(caption)].rstrip()
 
 
 def _validate_primary_statement(
@@ -225,7 +236,10 @@ def _interpret_table(
     headings = {item.position: item for item in context.values() if item.text == claim["title"]}
     headings.update({
         cells[key].cell.position: cells[key].cell for key in titles if key in cells
-        and cells[key].row < label.row and cells[key].cell.text == claim["title"]
+        and cells[key].row < label.row and (
+            _matches_statement_title(cells[key].cell.text, claim["title"])
+            if semantic_statement_review else cells[key].cell.text == claim["title"]
+        )
     })
     if not headings:
         raise RejectedNomination(f"The model did not cite a unique title for the selected statement in {table_id}.")

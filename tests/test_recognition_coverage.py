@@ -126,6 +126,172 @@ def test_whole_company_policy_requires_verified_quotes_and_independent_confirmat
     assert check_coverage(ClaimCalls(reviewer), observation, {}, incomplete).missing == ["consolidated revenue"]
 
 
+def test_explicit_end_use_market_partition_uses_confirmed_consolidated_policy(cava_bytes):
+    # Synthetic layout derived from the existing tagged product-axis fixture.
+    lead_in = b"revenue was as follows for the fiscal years indicated"
+    revised_lead_in = b"revenue by end-use markets was as follows for the fiscal years indicated"
+    rule_start = b"CPG revenue associated with dips, spreads, and dressings"
+    rule = b"All consolidated sales are recognized upon transfer of control."
+    assert lead_in in cava_bytes and rule_start in cava_bytes
+    inventory = filing_inventory(cava_bytes.replace(lead_in, revised_lead_in, 1)
+                                 .replace(rule_start, rule + b" " + rule_start, 1))
+    fact = retained_case(2024)["lookup"]["fact"]
+    statement = fact["locators"]["value"]["table"]
+    original = _sources(inventory, statement)
+    ref, policy = next((ref, source) for ref, source in original.items() if source.text.startswith(rule.decode()))
+    decisions = [{"topic": "revenue_recognition", "status": "supported", "sources": [ref],
+                  "locators": [policy.locator]}]
+
+    def confirm_original_scope(stage, payload):
+        evidence = json.loads(payload["messages"][1]["content"])
+        assert list(evidence["streams"]) == [WHOLE]
+        if stage.endswith("-confirm"):
+            assert "end-use markets" in evidence["mappings"][WHOLE]["scope_quote"]
+            assert evidence["mappings"][WHOLE]["policy_quote"] == rule.decode()
+            return json.dumps({"claims": [{"stream": WHOLE}]})
+        quotes = evidence["quotations"]
+        return json.dumps({"claims": [{
+            "stream": WHOLE,
+            "scope_quote": next(key for key, quote in quotes.items() if "end-use markets" in quote["text"]),
+            "policy_quote": next(key for key, quote in quotes.items() if quote["text"] == rule.decode()),
+        }]})
+
+    discovery = _targeted_discovery(inventory, statement)
+    coverage, sources = _check_recognition_coverage(inventory, ClaimCalls(confirm_original_scope), fact,
+                                                     discovery, decisions)
+    assert not coverage.missing
+    assert coverage.links[WHOLE]["policy_source"] == ref
+    assert "end-use markets" in sources[coverage.links[WHOLE]["scope_source"]].text
+    rejected, _ = _check_recognition_coverage(inventory, ClaimCalls(lambda *_: '{"claims":[]}'), fact,
+                                              discovery, decisions)
+    assert rejected.missing == ["consolidated revenue"]
+
+
+@pytest.mark.parametrize("universal", [False, True])
+def test_service_segment_policies_need_genuinely_universal_original_scope(universal):
+    from frag.annual_note_claims import NoteSource
+
+    scope = "We provide installation and maintenance services."
+    rule = "All of our revenue is recognized over time." if universal else "We recognize some revenue over time."
+    groups = {"install": {"label": "Installation Segment"}, "maintain": {"label": "Maintenance Segment"}}
+    facts = {"reporting_period": {"fiscal_year": 2024}}
+    policies = {
+        "8:20": NoteSource(scope + " " + rule, {"start": {"line": 8, "character": 20}}),
+        "8:100": NoteSource("Revenue is recognized based on progress.", {"start": {"line": 8, "character": 100}}),
+    }
+
+    def reviewer(stage, payload):
+        evidence = json.loads(payload["messages"][1]["content"])
+        if stage.endswith("-all-revenue"):
+            assert evidence["quotations"]["Q2"]["text"] == rule
+            return '{"claims":[{"stream":"consolidated_revenue","scope_quote":"Q1","policy_quote":"Q2"}]}'
+        if stage.endswith("-all-revenue-confirm"):
+            return '{"claims":[{"stream":"consolidated_revenue"}]}'
+        return json.dumps({"claims": [
+            {"stream": stream, "scope_source": "8:20", "policy_source": "8:100"} for stream in groups
+        ]})
+
+    coverage = check_coverage(ClaimCalls(reviewer), facts, groups, policies, original_sources=policies)
+    assert set(coverage.links) == (set(groups) if universal else set())
+
+
+@pytest.mark.parametrize("confirm", [True, False])
+def test_named_scope_recovery_distinguishes_the_reported_stream_from_a_sibling_exclusion(confirm):
+    from frag.annual_note_claims import NoteSource
+
+    stream = "reimbursements"
+    label = "Pooled wellness contribution reimbursements"
+    streams = {stream: {"label": label}, "other": {"label": f"Service fees, excluding {label}"}}
+    policies = {
+        "8:20": NoteSource("Service fees are recognized over time.", {"start": {"line": 8, "character": 20}}),
+    }
+    scope = NoteSource(f"The wellness services category is disaggregated to show {label}.",
+                       {"start": {"line": 8, "character": 200}})
+    facts = {"reporting_period": {"fiscal_year": 2024}}
+
+    def reviewer(stage, payload):
+        if "named-scope" in stage:
+            evidence = json.loads(payload["messages"][1]["content"])
+            if stream not in evidence["streams"]:
+                return '{"claims":[]}'
+            assert evidence["original_sources"]["8:200"]["text"] == scope.text
+            if stage.endswith("-confirm"):
+                return json.dumps({"claims": [{"stream": stream}] if confirm else []})
+            return json.dumps({"claims": [{"stream": stream, "scope_source": "8:200", "policy_source": "8:20"}]})
+        return '{"claims":[]}'
+
+    coverage = check_coverage(ClaimCalls(reviewer), facts, streams, policies,
+                              original_sources=policies | {"8:200": scope})
+    assert (stream in coverage.links) is confirm
+    assert "other" not in coverage.links
+
+
+@pytest.mark.parametrize("confirm", [True, False])
+def test_product_class_requires_independent_timing_confirmation_and_preserves_exceptions(confirm):
+    from frag.annual_note_claims import NoteSource
+    from frag.recognition_coverage import ProductClass, _product_class_coverage
+
+    source = NoteSource("We recognize revenue from product sales upon delivery to customers.",
+                        {"start": {"line": 8, "character": 20}})
+    group = ProductClass("8:90", "8:110", "1500", {
+        "8:90": NoteSource("Total product sales", {"start": {"line": 8, "character": 90}}),
+        "8:110": NoteSource("1,500", {"start": {"line": 8, "character": 110}}),
+    }, ("product_a", "product_b", "revenue_share", "confirmed_share"))
+    streams = {
+        "product_a": {"label": "Product A"}, "product_b": {"label": "Product B"},
+        "revenue_share": {"label": "Revenue share"},
+        "confirmed_share": {"label": "Other collaboration revenue share"},
+        "royalty": {"label": "Royalty revenue"},
+    }
+    existing = {"confirmed_share": {"scope_source": "8:400", "policy_source": "8:400"}}
+    calls_seen = []
+
+    def model(stage, payload):
+        calls_seen.append(stage)
+        evidence = json.loads(payload["messages"][1]["content"])
+        if stage.endswith("-confirm"):
+            assert evidence["proposed_timing_quote"] == source.text
+            return json.dumps({"claims": [{
+                "scope_source": "8:90", "conclusion": "product sales timing policy" if confirm else "limited or unclear",
+            }]})
+        assert set(evidence["streams"]) == {"product_a", "product_b"}
+        assert evidence["subtotal_normalized_amount"] == "1500"
+        assert evidence["separately_covered_product_rows"] == ["Other collaboration revenue share"]
+        assert evidence["unverified_exceptions"] == ["Revenue share"]
+        assert evidence["other_revenue_rows"] == ["Royalty revenue"]
+        return '{"claims":[{"scope_source":"8:90","policy_quote":"Q1"}]}'
+
+    grouped = _product_class_coverage(
+        ClaimCalls(model), "product-coverage",
+        {"company": "Example Corporation", "reporting_period": {"fiscal_year": 2024}, "scope": "consolidated"},
+        streams, existing, {"8:20": source}, group,
+    )
+    assert calls_seen == ["product-coverage", "product-coverage-confirm"]
+    assert set(grouped) == ({"product_a", "product_b"} if confirm else set())
+    for link in grouped.values():
+        assert link["subtotal_source"] == "8:110" and link["policy_source"] == "8:20"
+
+
+@pytest.mark.parametrize(("recognition_text", "complete", "expected"), [
+    ("Systems revenue is recognized upon shipment. Services revenue is recognized over time.", True, True),
+    ("Systems revenue is recognized upon shipment. Services revenue is recognized over time.", False, False),
+    ("Systems revenue and services revenue are included in the consolidated total.", True, False),
+])
+def test_empty_nomination_recovery_requires_exact_complete_operative_component_coverage(
+    recognition_text, complete, expected,
+):
+    from frag.annual_note_claims import _confirmed_original_recognition
+    from frag.recognition_coverage import Coverage
+
+    inventory = filing_inventory(f"<html><body><div>{recognition_text}</div></body></html>".encode())
+    sources = _sources(inventory, -1)
+    ref, = sources
+    streams = {label: {"label": label, "amount_locator": {"line": 5}} for label in ("Systems", "Services")}
+    links = {label: {"stream": label, "scope_source": ref, "policy_source": ref}
+             for label in streams if complete or label == "Systems"}
+    assert _confirmed_original_recognition(inventory, Coverage(streams, links, False), sources) is expected
+
+
 @pytest.mark.parametrize("stop", [None, "initial", "confirmation", "tokenizer"])
 def test_budget_checks_long_original_scope_and_policy_together(stop):
     from frag.annual_note_claims import NoteSource
@@ -184,6 +350,32 @@ def test_budget_checks_long_original_scope_and_policy_together(stop):
         else:
             assert receipt == {"reason": "review_budget_exceeded", "stage": receipt["stage"],
                                "prompt_tokens": 851, "output_tokens": 650, "context_tokens": 1500}
+
+
+def test_wide_recognition_partition_reserves_a_bounded_reply_for_all_streams():
+    from frag.annual_note_claims import NoteSource
+
+    streams = {f"custom:Product{chr(65 + index)}Member": {"label": f"Item{chr(65 + index)}"}
+               for index in range(16)}
+    scope_and_policy = ", ".join(row["label"] for row in streams.values()) + " are recognized on delivery."
+    policies = {"8:20": NoteSource(scope_and_policy, {"start": {"line": 8, "character": 20}})}
+
+    class Reviewer(RecognitionReviewer):
+        def prompt_budget(self, payload):
+            return PromptBudget(200, payload["max_tokens"], 2_000)
+
+        def __call__(self, stage, payload):
+            if stage.endswith("-confirm"):
+                assert payload["max_tokens"] == 650
+                return json.dumps({"claims": [{"stream": key} for key in streams]})
+            assert payload["max_tokens"] >= 1_280
+            return json.dumps({"claims": [
+                {"stream": key, "scope_source": "8:20", "policy_source": "8:20"} for key in streams
+            ]})
+
+    observation = {"reporting_period": {"fiscal_year": 2024}}
+    coverage = check_coverage(ClaimCalls(Reviewer()), observation, streams, policies)
+    assert coverage.links.keys() == streams.keys()
 
 
 def test_local_token_budget_uses_the_chat_payload_and_effective_slot_context(monkeypatch):

@@ -108,8 +108,9 @@ def test_annual_agents_stop_when_original_observation_cannot_be_established(
 
 
 
-def test_missing_parser_observation_uses_original_statement_interpretation(
-    forestar: tuple[FilingInventory, dict[str, Any]],
+@pytest.mark.parametrize("parser_guess", [False, True])
+def test_unverified_parser_observation_uses_original_statement_interpretation(
+    forestar: tuple[FilingInventory, dict[str, Any]], parser_guess: bool,
 ) -> None:
     inventory, source = forestar
 
@@ -133,7 +134,9 @@ def test_missing_parser_observation_uses_original_statement_interpretation(
             claims = [_selection(payload)]
         return json.dumps({"claims": claims})
 
-    selected = discover_annual_observation(inventory, source | {"facts": []}, 2025, model)
+    facts = [fact | {"unresolved_requirements": ["statement_issuer_verification", "applicable_notes"]}
+             for fact in source["facts"]] if parser_guess else []
+    selected = discover_annual_observation(inventory, source | {"facts": facts}, 2025, model)
     assert selected is not None
     assert selected["normalized_amount"] == "1662400000.0"
     assert selected["locators"]["value"]["character"] == 558974

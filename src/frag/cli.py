@@ -11,7 +11,7 @@ from tempfile import NamedTemporaryFile
 from typing import Any, Sequence
 
 from frag.collection import (
-    DEFAULT_MAX_CALLS, DEFAULT_MAX_SECONDS, GROWTH_CONTEXT_LIMIT,
+    DEFAULT_MAX_CALLS, DEFAULT_MAX_SECONDS,
     CollectionIndex, RecoveryBudget, ask_collection, replay_collection,
 )
 from frag.extraction_examples import ReviewedExample, load_approved_examples
@@ -95,7 +95,7 @@ def main(argv: Sequence[str] | None = None, *, intent_model: Planner | None = pr
     collection.add_argument("question", nargs="?", help="Question text. Omit to read from standard input.")
     collection.add_argument("--store", type=Path, required=True)
     collection.add_argument("--record", type=Path, help="Save the candidates and outcome to a new JSON file")
-    collection.add_argument("--context-limit", type=int, default=GROWTH_CONTEXT_LIMIT,
+    collection.add_argument("--context-limit", type=int,
                             help="Maximum evidence records selected for a growth question")
     collection.add_argument("--initial-fact-limit", type=int, help="Limit facts retained on the first pass")
     collection.add_argument("--initial-context-limit", type=int,

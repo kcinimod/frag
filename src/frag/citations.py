@@ -158,10 +158,26 @@ def citation_lines(lines: list[str], source_hash: str, citation: dict[str, Any])
     if "table_locators" in citation:
         table = _fragment_at(lines, locator)
         context = citation["table_locators"]
-        statement = _context_text(lines, "statement_heading", context["statement_heading"])
+        statement_locator = context["statement_heading"]
+        statement = _context_text(lines, "statement_heading", statement_locator)
+
+        def in_scope(header: dict[str, int]) -> bool:
+            if "table" in header:
+                return bool(header["table"] == locator["table"])
+            if not citation.get("allow_scoped_headers") or not (
+                (statement_locator["line"], statement_locator["character"])
+                < (header["line"], header["character"]) < (locator["line"], locator["character"])
+            ):
+                return False
+            try:
+                surrounding = original_span(lines, statement_locator, locator)
+            except ValueError:
+                return False
+            return re.search(r"<table[\s>]", surrounding, re.IGNORECASE) is None
+
         if (not re.match(r"<table[\s>]", table, re.IGNORECASE)
                 or not is_statement_heading(statement)
-                or not all(context[key]["table"] == locator["table"] for key in ("annual_header", "unit_header"))):
+                or not all(in_scope(context[key]) for key in ("annual_header", "unit_header"))):
             raise SourceError("The statement table cannot be opened at its verified locators.")
         annual, unit = (_context_text(lines, key, context[key]) for key in ("annual_header", "unit_header"))
         if not annual or not unit:

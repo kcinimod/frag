@@ -16,7 +16,9 @@ from frag.citations import citation_lines, citation_text, has_citable_amount, re
 from frag.dated_revenue import ORIGINAL_EVIDENCE_PARSERS, legacy_comparison
 from frag.dated_revenue import PARSER_VERSION as DATED_PARSER_VERSION
 from frag.filing_acquisition import FilingAcquisitionError, saved_growth_filings, validate_acquired_filing
-from frag.growth import annual_revenue_facts, calculate_growth, disclosure_citations, note_citation_id, observation_gap
+from frag.growth import (
+    annual_revenue_facts, assess_growth, calculate_growth, disclosure_citations, note_citation_id, observation_gap,
+)
 from frag.lookup import METRIC, Planner, filing_lookup_gap, resolve_request
 from frag.quarterly_acquisition import acquire_quarterly_filing
 from frag.quarterly_revenue import verify_quarterly_revenue
@@ -29,7 +31,8 @@ from frag.trace import MAX_ITEMS, QuestionTrace
 
 INDEX_VERSION = "collection-index-v2"
 LEGACY_LOOKUP_VERSION = "annual-revenue-search-v1"
-LOOKUP_SEARCH_VERSION = "annual-revenue-search-v2"
+PREVIOUS_LOOKUP_VERSION = "annual-revenue-search-v2"
+LOOKUP_SEARCH_VERSION = "annual-revenue-search-v3"
 QUARTERLY_SEARCH_VERSION = "quarterly-revenue-search-v1"
 RECORD_VERSION = "collection-run-v1"
 LEGACY_GROWTH_VERSION = "revenue-growth-search-v1"
@@ -38,6 +41,8 @@ PREVIOUS_GROWTH_VERSION = "revenue-growth-search-v2"
 PREVIOUS_BOUNDED_VERSION = "bounded-revenue-search-v2"
 GROWTH_SEARCH_VERSION = "revenue-growth-search-v3"
 GROWTH_CONTEXT_LIMIT = 16
+REVIEWED_GROWTH_CONTEXT_LIMIT = 64
+MAX_REVIEWED_GROWTH_CONTEXT = 128
 BOUNDED_SEARCH_VERSION = "bounded-revenue-search-v3"
 GROWTH_SEARCH_VERSIONS = (LEGACY_GROWTH_VERSION, PREVIOUS_GROWTH_VERSION, GROWTH_SEARCH_VERSION)
 BOUNDED_SEARCH_VERSIONS = (LEGACY_BOUNDED_VERSION, PREVIOUS_BOUNDED_VERSION, BOUNDED_SEARCH_VERSION)
@@ -158,7 +163,15 @@ class CollectionIndex:
                     "annual_header": locators["annual_header"],
                     "unit_header": locators["unit_header"],
                 }
-                if parents.setdefault(parent_id, parent) != parent:
+                previous_parent = parents.setdefault(parent_id, parent)
+                # Parser and model-backed locators can carry different table metadata for the same visible caption.
+                if previous_parent != parent and (
+                    previous_parent["table"] != table or any(
+                        (previous_parent[key] or {}).get(axis) != (parent[key] or {}).get(axis)
+                        for key in ("statement_heading", "annual_header", "unit_header")
+                        for axis in ("line", "character")
+                    )
+                ):
                     raise SourceError("Collection facts disagree on their parent table context.")
                 terms = _words(" ".join((
                     fact["company"] or identity["company"] or "", "income statement",
@@ -303,6 +316,23 @@ def _parent_citation(fact: dict[str, Any]) -> dict[str, Any]:
         "title": "Consolidated income statement context",
         "locator": locators["table"],
         "table_locators": {key: locators[key] for key in ("statement_heading", "annual_header", "unit_header")},
+        **({"allow_scoped_headers": True} if fact["parser_version"] == "model-annual-period-v1"
+           and any("table" not in locators[key] for key in ("annual_header", "unit_header")) else {}),
+    }
+
+
+def _fiscal_year_discrepancy_citations(fact: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    discrepancy = fact.get("cover_discrepancy")
+    if discrepancy is None:
+        return {}
+    return {
+        f"fiscal-year-definition-{number}": {
+            "id": f"fiscal-year-definition-{number}",
+            "title": f'Issuer definition of FY{discrepancy["fiscal_year"]}',
+            "locator": locator,
+            **({"original_element": True} if locator.get("fiscal_year_focus") else {}),
+        }
+        for number, locator in enumerate(discrepancy["sources"], 1)
     }
 
 
@@ -322,7 +352,8 @@ def collection_excerpt(
                     return citation_text(original, source["source_hash"], _citation(entry))
                 parent = _parent_citation(fact)
                 item = (parent if citation_id == parent["id"]
-                        else disclosure_citations([fact], source["comparison"]).get(citation_id))
+                        else (disclosure_citations([fact], source["comparison"])
+                              | _fiscal_year_discrepancy_citations(fact)).get(citation_id))
                 if item and _fingerprint(item) == citation_hash:
                     return citation_text(original, source["source_hash"], item)
         return None
@@ -863,7 +894,9 @@ def _answer_growth(
             note_owners: dict[str, IndexedFact] = {}
             for operand in entries:
                 for note in operand.fact["applicable_notes"]:
-                    note_owners.setdefault(note_citation_id(note), operand)
+                    note_id = note_citation_id(note)
+                    if notes[note_id] == note:
+                        note_owners.setdefault(note_id, operand)
             selected_citations = [
                 _citation(note_owners.get(citation_id, entry), citation)
                 for citation_id, citation in disclosure_citations(facts, selected_comparison).items()
@@ -1254,9 +1287,23 @@ def _growth_filing_gaps(
             issue["detail"] = f'FY{year} original SEC 10-K unavailable. {attempted[year]["message"]}'
 
 
+def _reviewed_growth_context_limit(index: CollectionIndex, issuer_sources: set[str]) -> int:
+    limit = GROWTH_CONTEXT_LIMIT
+    for source_id in issuer_sources:
+        selected = index.comparisons[source_id]
+        comparison = selected["comparison"]
+        if not comparison.get("reviewed_annual_pair"):
+            continue
+        facts = [entry.fact for entry in index.facts if entry.fact["fact_id"] in selected["fact_ids"]]
+        parents = {fact["parent_table_id"] for fact in facts}
+        required = len(facts) + len(parents) + 1 + len(disclosure_citations(facts, comparison))
+        limit = max(limit, REVIEWED_GROWTH_CONTEXT_LIMIT, min(required, MAX_REVIEWED_GROWTH_CONTEXT))
+    return limit
+
+
 def ask_collection(
     index: CollectionIndex | SourceStore, question: str, *, record: dict[str, Any] | None = None,
-    context_limit: int = GROWTH_CONTEXT_LIMIT,
+    context_limit: int | None = None,
     initial_fact_limit: int | None = None, initial_context_limit: int | None = None,
     mode: Literal["one-pass", "bounded", "auto"] = "one-pass",
     budget: RecoveryBudget | None = None, trace: QuestionTrace | None = None,
@@ -1301,10 +1348,11 @@ def ask_collection(
             **({"clarification": intent.clarification} if intent.clarification in FOLLOW_UP_REASONS else {}),
         }, failed=intent.outcome is not None and intent.outcome["status"] not in ("clarify", "question_too_long"))
     return _ask_collection(
-        index, question, record, context_limit, initial_fact_limit, mode,
+        index, question, record, GROWTH_CONTEXT_LIMIT if context_limit is None else context_limit,
+        initial_fact_limit, mode,
         budget or RecoveryBudget(), None,
         initial_context_limit=initial_context_limit, intent=intent, acquire=acquire, trace=trace,
-        acquire_quarter=acquire_quarter,
+        acquire_quarter=acquire_quarter, use_default_context=context_limit is None,
     )
 
 
@@ -1318,6 +1366,8 @@ def _ask_collection(
     acquire_quarter: AcquireQuarter | None = None,
     growth_initial_source_ids: set[str] | None = None,
     growth_discovery_gap: str | None = None,
+    growth_acquisition_review_keys: frozenset[str] | None = None,
+    use_default_context: bool = False,
 ) -> dict[str, Any]:
     if type(context_limit) is not int or context_limit < 1:
         raise SourceError("The collection context limit must be a positive integer.")
@@ -1382,9 +1432,48 @@ def _ask_collection(
             except StoreMissing:
                 growth_source_ids = set()
         growth_years = (intent.request["prior_year"], intent.request["current_year"])
+        acquisition_store = (store if growth_acquisition_review_keys is None
+                             else store.with_annual_reviews(growth_acquisition_review_keys))
         growth_acquisition, covered_growth_years, growth_issuer_sources, interpretation_outcome = _growth_acquisition(
-            store, intent.issuer, growth_years, acquire, growth_source_ids,
+            acquisition_store, intent.issuer, growth_years, acquire, growth_source_ids,
         )
+        if (search_version is None and store.discovery_agents and interpretation_outcome is None):
+            # Review the comparative cell in the current 10-K as well as the current
+            # cell. An older filing cannot establish the newer filing's reporting basis.
+            prior, current = growth_years
+            current_source = covered_growth_years.get(current)
+            targets = [(current_source, year) for year in (current, prior)] if current_source else []
+            if prior in covered_growth_years:
+                targets.append((covered_growth_years[prior], prior))
+            prepared = set()
+            original_keys = {
+                key for source in store.inspect_sources(growth_source_ids)
+                for key in source.get("annual_disclosure_review_keys", ())
+            } if targets else set()
+            for source, year in targets:
+                preparation_target = (source["source_id"], year)
+                if preparation_target in prepared:
+                    continue
+                if current_source is not None and current_source["source_id"] != source["source_id"]:
+                    comparison = assess_growth(
+                        store.inspect(current_source["source_id"]), prior, current,
+                        equal_length=intent.request.get("equal_length", False),
+                    )
+                    if comparison["status"] == "ready":
+                        continue
+                prepared.add(preparation_target)
+                source = store.inspect(source["source_id"])
+                if any(fact["reporting_period"]["fiscal_year"] == year
+                       and fact["status"] == "verified" and has_citable_amount(fact)
+                       for fact in annual_revenue_facts(source)):
+                    continue
+                updated = store.prepare_annual_evidence(source, year, trace=trace)
+                if set(updated.get("annual_disclosure_review_keys", ())) - original_keys:
+                    growth_acquisition_review_keys = frozenset(original_keys)
+        if growth_acquisition_review_keys is not None:
+            growth_acquisition["preparation_input_review_keys"] = sorted(growth_acquisition_review_keys)
+            covered_growth_years = {year: store.inspect(source["source_id"])
+                                    for year, source in covered_growth_years.items()}
         if growth_initial_source_ids is not None and isinstance(collection, CollectionIndex):
             if growth_source_ids != {source["source_id"] for source in collection.manifest["sources"]}:
                 raise SourceError("The saved growth acquisition does not match the collection snapshot.")
@@ -1403,6 +1492,8 @@ def _ask_collection(
     else:
         assert isinstance(collection, CollectionIndex)
         index = collection
+    if use_default_context and growth_issuer_sources:
+        context_limit = _reviewed_growth_context_limit(index, growth_issuer_sources)
     if elapsed is None:
         elapsed = _recovery_clock(trace)
 
@@ -1557,8 +1648,10 @@ def _ask_collection(
                 selected = [entry.fact["fact_id"]]
                 result.update(status="answered", fact=entry.fact, source=entry.source,
                               citations=[_citation(entry)])
-                if search_version in (None, LOOKUP_SEARCH_VERSION, BOUNDED_SEARCH_VERSION):
+                if search_version in (None, LOOKUP_SEARCH_VERSION, PREVIOUS_LOOKUP_VERSION, BOUNDED_SEARCH_VERSION):
                     notes = disclosure_citations([entry.fact], {})
+                    if search_version in (None, LOOKUP_SEARCH_VERSION):
+                        notes.update(_fiscal_year_discrepancy_citations(entry.fact))
                     lookup_notes = _PinnedCitations(index.store).valid_ids(entry.source["source_id"], notes)
                     result["citations"].extend(_citation(entry, notes[key]) for key in lookup_notes)
                     if missing_notes := notes.keys() - set(lookup_notes):
@@ -1568,7 +1661,8 @@ def _ask_collection(
     if record is not None:
         record.update(
             record_version=RECORD_VERSION,
-            search_version=LEGACY_LOOKUP_VERSION if search_version == LEGACY_LOOKUP_VERSION else LOOKUP_SEARCH_VERSION,
+            search_version=search_version if search_version in (LEGACY_LOOKUP_VERSION, PREVIOUS_LOOKUP_VERSION)
+            else LOOKUP_SEARCH_VERSION,
             question=question,
             snapshot=index.manifest, ranked_candidates=[candidate for candidate, _ in ranked],
             selected_evidence_ids=selected, outcome=result,
@@ -1700,7 +1794,8 @@ def _replay_growth_acquisition(
 
 def replay_collection(store: SourceStore, record: object) -> dict[str, Any]:
     if (not isinstance(record, dict) or record.get("record_version") != RECORD_VERSION
-            or record.get("search_version") not in (LEGACY_LOOKUP_VERSION, LOOKUP_SEARCH_VERSION, QUARTERLY_SEARCH_VERSION,
+            or record.get("search_version") not in (LEGACY_LOOKUP_VERSION, PREVIOUS_LOOKUP_VERSION,
+                                                   LOOKUP_SEARCH_VERSION, QUARTERLY_SEARCH_VERSION,
                                                     *GROWTH_SEARCH_VERSIONS, *BOUNDED_SEARCH_VERSIONS)
             or not isinstance(record.get("question"), str)):
         raise SourceError("Unsupported collection validation record.")
@@ -1739,6 +1834,7 @@ def replay_collection(store: SourceStore, record: object) -> dict[str, Any]:
     intent = None
     acquire: AcquireFiling | None = None
     growth_initial_source_ids = None
+    growth_acquisition_review_keys = None
     if "question_interpretation" in record:
         try:
             intent = replay_question(record["question"], record["question_interpretation"], filing_scope=False)
@@ -1772,7 +1868,13 @@ def replay_collection(store: SourceStore, record: object) -> dict[str, Any]:
         if (intent is None or intent.request is None or intent.request["operation"] != "growth"
                 or "filing_acquisition" in record):
             raise SourceError("The saved growth acquisition must identify a resolved annual growth question.")
-        growth_initial_source_ids, acquire = _replay_growth_acquisition(record["growth_filing_acquisition"], source_ids)
+        saved_growth = record["growth_filing_acquisition"]
+        growth_initial_source_ids, acquire = _replay_growth_acquisition(saved_growth, source_ids)
+        if "preparation_input_review_keys" in saved_growth:
+            keys = saved_growth["preparation_input_review_keys"]
+            if not isinstance(keys, list) or any(not isinstance(key, str) or key not in annual_review_keys for key in keys):
+                raise SourceError("The saved growth acquisition has an invalid disclosure review identity.")
+            growth_acquisition_review_keys = frozenset(keys)
 
     reproduced: dict[str, Any] = {}
     initial_fact_limit = record.get("initial_fact_limit")
@@ -1799,13 +1901,15 @@ def replay_collection(store: SourceStore, record: object) -> dict[str, Any]:
         result = _ask_collection(index, record["question"], reproduced, limit, initial_fact_limit, "bounded", budget,
                                  elapsed, initial_context_limit=initial_context_limit, search_version=version,
                                  intent=intent, acquire=acquire, growth_initial_source_ids=growth_initial_source_ids,
-                                 growth_discovery_gap=record.get("growth_discovery_gap"))
+                                 growth_discovery_gap=record.get("growth_discovery_gap"),
+                                 growth_acquisition_review_keys=growth_acquisition_review_keys)
     else:
         result = _ask_collection(index, record["question"], reproduced, limit, initial_fact_limit, "one-pass",
                                  RecoveryBudget(), lambda: 0, initial_context_limit=initial_context_limit,
                                  search_version=version, intent=intent, acquire=acquire,
                                  growth_initial_source_ids=growth_initial_source_ids,
-                                 growth_discovery_gap=record.get("growth_discovery_gap"))
+                                 growth_discovery_gap=record.get("growth_discovery_gap"),
+                                 growth_acquisition_review_keys=growth_acquisition_review_keys)
     if _fingerprint(reproduced) != _fingerprint(record):
         raise SourceError("The saved collection validation record does not match the replayed run.")
     return result

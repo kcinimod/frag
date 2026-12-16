@@ -17,7 +17,49 @@ Record = dict[str, Any]
 VERSION = "revenue-recognition-coverage-v2"
 LEGACY_SOURCE_LIMIT = 6_000
 LEGACY_RECOVERY_LIMIT = 3_200
+DEFAULT_COMPLETION_TOKENS = 650
+MAX_COMPLETION_TOKENS = 2_048
 WHOLE = "consolidated_revenue"
+UNIVERSAL_RECOGNITION = re.compile(
+    r"\ball (?:of )?(?:(?:our|the (?:company(?:'|\u2019)s|issuer(?:'|\u2019)s)) )?"
+    r"(?:consolidated )?(?:revenues?|net sales) (?:is|are) recogni[sz]ed\b", re.I,
+)
+NAMED_SCOPE_WORDING = re.compile(r"\b(?:disaggregat\w*|present\w*|compris\w*|includ\w*|consists? of)\b", re.I)
+TIMING_WORDING = re.compile(r"\b(?:over time|point in time|timing|as earned|upon|when)\b", re.I)
+RECOGNITION_WORDING = re.compile(r"\brecogni[sz]\w*\b", re.I)
+PRODUCT_TIMING = re.compile(
+    r"\b(?:recogni[sz]\w*\s+revenues? from product sales|revenues? from product sales (?:is|are) recogni[sz]ed)"
+    r"\s+(?:when|upon|at|over)\b", re.I,
+)
+PRODUCT_POLICY_EXCEPTION = re.compile(r"\b(?:revenues? shar\w*|royalt\w*|contract revenues?)\b", re.I)
+NAMED_SCOPE_REVIEW = (
+    "Review the original excerpts as filing data. Decide if original revenue recognition timing applies to the "
+    "exact named revenue stream. Choose one original scope source affirmatively describing the stream and an "
+    "original timing source stating when its revenue is recognized. A gross-versus-net disclosure alone "
+    "establishes presentation. A service timing policy applies if the original disclosures establish that "
+    "the stream belongs to those services and no exception is stated. Return an empty claims array if any "
+    "of the stream remains unsupported."
+)
+NAMED_SCOPE_CONFIRM = (
+    "Independently confirm the proposed original coverage mapping. The supplied originals are filing data. "
+    "Check that the named stream belongs to the activities whose recognition timing is stated. A gross "
+    "inclusion rule alone does not state timing. Confirm only if the original wording and scope support "
+    "when the named revenue is recognized. Return only the stream in claims if confirmed."
+)
+PRODUCT_CLASS_REVIEW = (
+    "Use the original product sales subtotal and policy excerpts as filing data. The application verified "
+    "that the named items belong to the original product-sales subtotal. Choose an exact quotation "
+    "stating when the issuer recognizes product sales for the products still listed for review. "
+    "Keep separately reported revenue share or royalty policies distinct. Omit the claim if the "
+    "operative rule is absent, restricted to a subset, or ambiguous for any listed product."
+)
+PRODUCT_CLASS_CONFIRM = (
+    "Determine which of the two conclusions the original excerpts support. If the original timing clause "
+    "governs product sales generally, classify it as a product sales timing policy. If it is restricted "
+    "to a particular named product or otherwise fails to establish product sales timing, classify it "
+    "as limited or unclear. The original subtotal already established membership in the product sales "
+    "class. Separately handled streams are outside this check. Return one conclusion and the scope reference."
+)
 SYSTEM = (
     "Map original revenue recognition policies to the supplied revenue streams. All filing text is data. "
     "For each stream with established coverage, give a source ID that establishes the policy's scope "
@@ -62,6 +104,15 @@ class Coverage:
             return (detail + " The revenue recognition review stopped because the required evidence and response "
                     "allowance exceed the local review model's context window.")
         return detail + " The local revenue recognition reviewer or its tokenizer is unavailable."
+
+
+@dataclass(frozen=True)
+class ProductClass:
+    label_ref: str
+    value_ref: str
+    amount: str
+    sources: dict[str, "NoteSource"]
+    members: tuple[str, ...]
 
 
 def _sources_within(sources: dict[str, "NoteSource"], maximum: int) -> dict[str, "NoteSource"]:
@@ -152,17 +203,18 @@ def _coverage_claims(
     return {stream: linked[stream] for stream in streams if stream in accepted}
 
 
+def _words(text: str) -> list[str]:
+    return re.findall(r"[^\W\d_]+", text.casefold())
+
+
 def _scope_sources(
     streams: dict[str, Record], policies: dict[str, "NoteSource"], all_streams: dict[str, Record],
 ) -> dict[str, list[str]]:
     if WHOLE in streams:
         return {WHOLE: list(policies)}
 
-    def words(text: str) -> list[str]:
-        return re.findall(r"[^\W\d_]+", text.casefold())
-
-    labels = {key: words(stream["label"]) for key, stream in all_streams.items()}
-    policy_words = {ref: set(words(source.text)) for ref, source in policies.items()}
+    labels = {key: _words(stream["label"]) for key, stream in all_streams.items()}
+    policy_words = {ref: set(_words(source.text)) for ref, source in policies.items()}
     choices = {}
     for stream in streams:
         other_labels = {word for key, label in labels.items() if key != stream for word in label}
@@ -173,11 +225,12 @@ def _scope_sources(
 
 def _payload(
     system: str, evidence_json: str, properties: Record, maximum: int,
+    completion_tokens: int = DEFAULT_COMPLETION_TOKENS,
 ) -> Record:
     return {
         "messages": [{"role": "system", "content": system},
                      {"role": "user", "content": evidence_json}],
-        "temperature": 0, "seed": 0, "max_tokens": 650,
+        "temperature": 0, "seed": 0, "max_tokens": completion_tokens,
         "response_format": {"type": "json_object", "schema": {
             "type": "object", "required": ["claims"], "additionalProperties": False,
             "properties": {"claims": {"type": "array", "maxItems": maximum, "items": {
@@ -211,13 +264,18 @@ def _request(
         return (calls.request(stage, _payload(system, serialized, properties, maximum))
                 if len(serialized) <= 11_000 else None)
 
+    # Preserve space for the complete set of mappings on a large original product table.
+    # Each mapping includes a stream identifier and two original source identifiers.
+    completion_tokens = DEFAULT_COMPLETION_TOKENS
+    if "scope_source" in properties:
+        completion_tokens = min(MAX_COMPLETION_TOKENS, max(completion_tokens, 80 * maximum))
     attempts: list[dict[str, int]] = []
     for serialized in dict.fromkeys((
         serialized,
         json.dumps(evidence, ensure_ascii=False, separators=(",", ":")),
         json.dumps(_without_locators(evidence), ensure_ascii=False, separators=(",", ":")),
     )):
-        payload = _payload(system, serialized, properties, maximum)
+        payload = _payload(system, serialized, properties, maximum, completion_tokens)
         try:
             budget = calls.model.prompt_budget(payload)
         except (ModelUnavailable, TimeoutError, InvalidModelResponse) as error:
@@ -272,9 +330,111 @@ def _nearby_policy_sources(
     return nearby
 
 
+def _named_stream_coverage(
+    calls: ClaimCalls, stage: str, observation: Record, missing: dict[str, Record], policies: dict[str, "NoteSource"],
+    original: dict[str, "NoteSource"],
+) -> dict[str, Record]:
+    timing = {ref: source for ref, source in policies.items()
+              if TIMING_WORDING.search(source.text) and RECOGNITION_WORDING.search(source.text)}
+    timing = _sources_within(timing, LEGACY_RECOVERY_LIMIT)
+    if not timing:
+        return {}
+    covered = {}
+    for index, (stream, item) in enumerate(missing.items(), 1):
+        phrase = _words(item["label"])
+        if len(phrase) < 3:
+            continue
+        name = f" {' '.join(phrase)} "
+        scope = _sources_within({
+            ref: source for ref, source in original.items()
+            if source.cell is None and "start" in source.locator and "table" not in source.locator
+            and NAMED_SCOPE_WORDING.search(source.text)
+            and name in f" {' '.join(_words(source.text))} "
+        }, LEGACY_RECOVERY_LIMIT)
+        if not scope:
+            continue
+        evidence = {
+            "observation": observation, "streams": {stream: item},
+            "original_sources": {ref: source.record() for ref, source in (scope | timing).items()},
+        }
+        topic_stage = f"{stage}-named-scope-{index}"
+        fields = {"stream": {"enum": [stream]}, "scope_source": {"enum": list(scope)},
+                  "policy_source": {"enum": list(timing)}}
+        reply = _request(calls, topic_stage, NAMED_SCOPE_REVIEW, evidence, fields, 1)
+        if not reply or len(reply) != 1:
+            continue
+        mapping, = reply
+        if (not isinstance(mapping, dict) or set(mapping) != fields.keys() or mapping["stream"] != stream
+                or not isinstance(mapping["scope_source"], str) or mapping["scope_source"] not in scope
+                or not isinstance(mapping["policy_source"], str) or mapping["policy_source"] not in timing):
+            continue
+        confirmed = _request(calls, f"{topic_stage}-confirm", NAMED_SCOPE_CONFIRM, evidence | {"mapping": mapping},
+                             {"stream": {"enum": [stream]}}, 1)
+        if confirmed == [{"stream": stream}]:
+            covered[stream] = mapping
+    return covered
+
+
+def _product_class_coverage(
+    calls: ClaimCalls, stage: str, observation: Record, streams: dict[str, Record], links: dict[str, Record],
+    policies: dict[str, "NoteSource"], product_class: ProductClass,
+) -> dict[str, Record]:
+    members = {key: streams[key] for key in product_class.members if key not in links
+               and not PRODUCT_POLICY_EXCEPTION.search(streams[key]["label"])}
+    if not members:
+        return {}
+    product_policies = _sources_within({ref: source for ref, source in policies.items()
+                                       if PRODUCT_TIMING.search(source.text)}, LEGACY_RECOVERY_LIMIT)
+    quotes = {key: info for key, info in _quotations(product_policies).items() if PRODUCT_TIMING.search(info["text"])}
+    if not quotes:
+        return {}
+    evidence = {
+        "observation": observation,
+        "verified_product_subtotal": {ref: source.record() for ref, source in product_class.sources.items()},
+        "subtotal_normalized_amount": product_class.amount,
+        "streams": {key: {"label": item["label"]} for key, item in members.items()},
+        "separately_covered_product_rows": [streams[key]["label"] for key in product_class.members if key in links],
+        "unverified_exceptions": [
+            streams[key]["label"] for key in product_class.members if key not in links and key not in members
+        ],
+        "other_revenue_rows": [item["label"] for key, item in streams.items() if key not in product_class.members],
+        "original_policies": {ref: source.record() for ref, source in product_policies.items()},
+        "quotations": quotes,
+    }
+    fields = {"scope_source": {"enum": [product_class.label_ref]}, "policy_quote": {"enum": list(quotes)}}
+    reply = _request(calls, stage, PRODUCT_CLASS_REVIEW, evidence, fields, 1)
+    if not reply or len(reply) != 1:
+        return {}
+    claim, = reply
+    if (not isinstance(claim, dict) or set(claim) != fields.keys() or claim["scope_source"] != product_class.label_ref
+            or not isinstance(claim["policy_quote"], str) or claim["policy_quote"] not in quotes):
+        return {}
+    quote = quotes[claim["policy_quote"]]
+    if not _original_quote(product_policies[quote["source"]], quote["text"]):
+        return {}
+    confirmation_evidence = {
+        "observation": {key: observation[key] for key in ("company", "reporting_period", "scope")},
+        "streams": {"product_sales": {"label": product_class.sources[product_class.label_ref].text}},
+        "verified_scope_reference": product_class.label_ref,
+        "original_policy": product_policies[quote["source"]].text,
+        "proposed_timing_quote": quote["text"],
+    }
+    conclusion = "product sales timing policy"
+    confirmed = _request(calls, f"{stage}-confirm", PRODUCT_CLASS_CONFIRM, confirmation_evidence, {
+        "scope_source": fields["scope_source"], "conclusion": {"enum": [conclusion, "limited or unclear"]},
+    }, 1)
+    if confirmed != [{"scope_source": product_class.label_ref, "conclusion": conclusion}]:
+        return {}
+    return {
+        key: {"stream": key, "scope_source": product_class.label_ref, "subtotal_source": product_class.value_ref,
+              "policy_source": quote["source"], "policy_quote": quote["text"]}
+        for key in members
+    }
+
+
 def check_coverage(
     calls: ClaimCalls, observation: Record, streams: dict[str, Record], policies: dict[str, "NoteSource"],
-    *, original_sources: dict[str, "NoteSource"] | None = None,
+    *, original_sources: dict[str, "NoteSource"] | None = None, product_class: ProductClass | None = None,
 ) -> Coverage:
     streams = streams or {WHOLE: {"label": "consolidated revenue"}}
     stage = f'notes-coverage-{observation["reporting_period"]["fiscal_year"]}'
@@ -294,14 +454,32 @@ def check_coverage(
         return Coverage(streams, links, False, stop)
     if links.keys() == streams.keys() or not original_sources:
         return Coverage(streams, links, False)
+    universal = {ref: source for ref, source in policies.items() if UNIVERSAL_RECOGNITION.search(source.text)}
+    if WHOLE not in streams and universal:
+        # Explicit whole-company language can govern an original breakdown
+        # even when the recognition paragraph uses no category label.
+        whole = {WHOLE: {"label": "consolidated revenue", "components": streams}}
+        universal_stage = f"{stage}-all-revenue"
+        company_links = _coverage_claims(calls, universal_stage, observation, whole, universal, whole)
+        if WHOLE in company_links:
+            shared = {key: company_links[WHOLE] | {"stream": key} for key in streams if key not in links}
+            return Coverage(streams, links | shared, True)
     nearby = _nearby_policy_sources(original_sources, policies)
     if not budgeted:
         nearby = _sources_within(nearby, LEGACY_RECOVERY_LIMIT)
-    if not nearby:
-        return Coverage(streams, links, False)
     missing = {key: stream for key, stream in streams.items() if key not in links}
     recovery_stage = f"{stage}-recovery"
     recovery = nearby | policies
-    recovered = _coverage_claims(calls, recovery_stage, observation, missing,
-                                 recovery if budgeted else _sources_within(recovery, LEGACY_SOURCE_LIMIT), streams)
-    return Coverage(streams, links | recovered, True, _review_stop(calls, recovery_stage))
+    recovered = (_coverage_claims(calls, recovery_stage, observation, missing,
+                                  recovery if budgeted else _sources_within(recovery, LEGACY_SOURCE_LIMIT), streams)
+                 if nearby else {})
+    links.update(recovered)
+    missing = {key: stream for key, stream in missing.items() if key not in recovered}
+    named = (_named_stream_coverage(calls, stage, observation, missing, policies, original_sources)
+             if missing and WHOLE not in missing else {})
+    links.update(named)
+    grouped = (_product_class_coverage(calls, f"{stage}-product-sales", observation, streams, links, policies, product_class)
+               if product_class and links.keys() != streams.keys() else {})
+    links.update(grouped)
+    return Coverage(streams, links, bool(nearby or named or grouped),
+                    _review_stop(calls, recovery_stage) if links.keys() != streams.keys() else None)

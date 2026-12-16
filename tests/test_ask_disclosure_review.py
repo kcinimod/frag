@@ -19,8 +19,8 @@ from frag.local_model import ModelUnavailable
 from frag.lookup import ask_revenue, replay_revenue
 from frag.revenue_selection import FilingInventory, filing_inventory
 from frag.store import (
-    CURRENT_DISCOVERY_REVIEW_VERSION, LEGACY_ANNUAL_DISCLOSURE_REVIEW_VERSION, SourceError,
-    SourceMetadata, SourceStore,
+    ANNUAL_DISCLOSURE_REVIEW_VERSION, CURRENT_DISCOVERY_REVIEW_VERSION, LEGACY_ANNUAL_DISCLOSURE_REVIEW_VERSION,
+    PREVIOUS_DISCOVERY_REVIEW_VERSION, SourceError, SourceMetadata, SourceStore,
 )
 from frag.trace import QuestionTrace
 from frag.web import create_app
@@ -109,6 +109,53 @@ def test_forestar_ask_reconciles_original_undimensioned_components(
         assert response.status_code == 200
         assert text in response.get_data(as_text=True)
     assert store.inspect(source["source_id"])["source_hash"] == ORIGINAL_HASH
+
+
+@pytest.mark.parametrize(("nomination", "confirm", "expected"), [
+    ([], True, "verified"),
+    ([], False, "provisional"),
+    (["99:999999"], True, "provisional"),
+])
+def test_exact_whole_company_recognition_can_resolve_a_missing_nomination(
+    forestar: tuple[SourceStore, dict[str, Any]], nomination: list[str], confirm: bool, expected: str,
+) -> None:
+    store, source = forestar
+    _, original = store.inspect_with_original(source["source_id"])
+    fact = next(item for item in source["facts"] if item["reporting_period"]["fiscal_year"] == 2025)
+
+    def model(stage: str, payload: dict[str, Any]) -> str:
+        if stage == "notes-discover-revenue_recognition-2025":
+            return json.dumps({"claims": nomination})
+        if stage == "notes-discover-revenue_breakdown-2025":
+            return '{"claims":["8:801050"]}'
+        if stage == "notes-discover-revenue_qualification-2025":
+            return '{"claims":[]}'
+        if stage == "notes-coverage-2025":
+            request = json.loads(payload["messages"][1]["content"])
+            quote = next(key for key, item in request["quotations"].items()
+                         if item["source"] == "8:736635" and item["text"].startswith("Real estate revenue"))
+            return json.dumps({"claims": [
+                {"stream": "consolidated_revenue", "scope_quote": quote, "policy_quote": quote},
+            ]})
+        if stage.startswith("notes-coverage-") and not confirm and stage != "notes-coverage-2025":
+            return '{"claims":[]}'
+        return _forestar_disclosure_model(stage, payload)
+
+    result, receipt = interpret_notes(
+        filing_inventory(original), {"facts": [fact]}, model, 2025, discovery_agents=True,
+        require_recognition_coverage=True, allow_undimensioned_breakdown=True,
+    )
+    updated, = result["facts"]
+    assert updated["status"] == expected, (updated.get("applicable_notes_gap"), updated["recognition_coverage"])
+    review = receipt["outcomes"][fact["fact_id"]]
+    assert "notes-coverage-2025-confirm" in receipt["calls"]
+    if expected == "verified":
+        assert updated["normalized_amount"] == "1662400000.0"
+        assert any(note["title"] == "Revenue recognition" for note in updated["applicable_notes"])
+    elif nomination:
+        assert any("invalid_references" in gap for gap in review["gaps"])
+    else:
+        assert any("Original revenue recognition discovery did not complete" in gap for gap in review["gaps"])
 
 
 @pytest.mark.parametrize("control", ["wrong_period", "untagged_dash", "blank_amount", "duplicate_subtotal",
@@ -386,8 +433,9 @@ def test_completed_review_reopens_original_citations_and_pins_both_replay_snapsh
     assert replay_collection(store, legacy_record) == legacy
 
 
+@pytest.mark.parametrize("previous_version", [ANNUAL_DISCLOSURE_REVIEW_VERSION, PREVIOUS_DISCOVERY_REVIEW_VERSION])
 def test_current_disclosure_review_rechecks_stale_results_and_reopens_saved_citations(
-    tmp_path: Path, forestar: tuple[SourceStore, dict[str, Any]],
+    tmp_path: Path, forestar: tuple[SourceStore, dict[str, Any]], previous_version: str,
 ) -> None:
     store, source = forestar
     source_id = source["source_id"]
@@ -417,8 +465,8 @@ def test_current_disclosure_review_rechecks_stale_results_and_reopens_saved_cita
     def acquire(current: SourceStore, issuer: str, year: int) -> dict[str, Any]:
         return acquire_annual_filing(current, issuer, year, None)
 
-    old_key = store._annual_review_key(fact)
-    save_review(old_key, "Original saved policy")
+    old_key = store._annual_review_key(fact, previous_version)
+    save_review(old_key, "Original saved policy", previous_version)
     saved_run: dict[str, Any] = {}
     old = ask_collection(store, QUESTION, intent_model=_intent, acquire=acquire, record=saved_run)
     assert old["status"] == "answered"
@@ -435,6 +483,32 @@ def test_current_disclosure_review_rechecks_stale_results_and_reopens_saved_cita
         response = client.get(citation["href"])
         assert response.status_code == 200
         assert ORIGINAL_HASH in response.get_data(as_text=True)
+
+
+@pytest.mark.parametrize("verified_base", [False, True])
+def test_pinned_recovered_observation_can_replace_only_unverified_parser_guesses(
+    forestar: tuple[SourceStore, dict[str, Any]], monkeypatch: pytest.MonkeyPatch, verified_base: bool,
+) -> None:
+    store, source = forestar
+    source_id = source["source_id"]
+    fact = next(fact for fact in source["facts"] if fact["reporting_period"]["fiscal_year"] == 2025)
+    checked = fact | {"status": "verified", "unresolved_requirements": []}
+    parser_fact = fact | ({"status": "verified", "unresolved_requirements": []} if verified_base else {
+        "status": "provisional", "inline_xbrl": None, "unresolved_requirements": ["inline_xbrl_verification"],
+    })
+    wrong_year = parser_fact | {"reporting_period": fact["reporting_period"] | {"fiscal_year": 2026}}
+    original_result = source | {"facts": [parser_fact, wrong_year]}
+    key = "recovered-review"
+    saved = {"fact": checked, "agent_observation": True, "review_version": CURRENT_DISCOVERY_REVIEW_VERSION,
+             "review": {"outcomes": {fact["fact_id"]: {"candidates_considered": []}}}}
+    reviewing = store.with_annual_reviews(frozenset({key}))
+    monkeypatch.setattr(reviewing, "_saved_annual_reviews", lambda _: {key: json.dumps(saved)})
+    result = reviewing._apply_annual_reviews(source_id, original_result, b"")
+    if verified_base:
+        assert result == original_result
+    else:
+        assert result["facts"] == [checked]
+        assert result["annual_disclosure_review_keys"] == [key]
 
 
 @pytest.mark.parametrize(("references", "nomination_status", "verify"), [
@@ -468,14 +542,12 @@ def test_forestar_consolidation_nomination_via_normal_ask(
             reviewed.add(topic)
             if topic == "consolidation":
                 sources = candidate["sources"]
-                if CONSOLIDATION in references:
-                    paragraph = sources[CONSOLIDATION]["text"]
-                    assert ORIGINAL_SCOPE in paragraph
-                    assert paragraph.endswith("the Company's net income equates to comprehensive income.")
-                else:
-                    assert sources[CONSOLIDATION_HEADING]["text"] == "Basis of Presentation"
-                    assert CONSOLIDATION not in sources
-                assert list(sources) == references
+                paragraph = sources[CONSOLIDATION]["text"]
+                assert ORIGINAL_SCOPE in paragraph
+                assert paragraph.endswith("the Company's net income equates to comprehensive income.")
+                assert list(sources) == [CONSOLIDATION]
+                if CONSOLIDATION_HEADING in references:
+                    assert candidate["nearby_context"][CONSOLIDATION_HEADING]["text"] == "Basis of Presentation"
                 assert any("Summary of Significant Accounting Policies" in item["text"]
                            for item in candidate["nearby_context"].values())
             claims.append({"candidate": key, "status": "supported" if verify and topic == "consolidation"
@@ -487,6 +559,7 @@ def test_forestar_consolidation_nomination_via_normal_ask(
     review = stages["annual_disclosure_review"]["output"]
     assert review["consolidation_nomination"] == {
         "status": nomination_status, "references": references if nomination_status == "nominated" else [],
+        **({"review_references": [CONSOLIDATION]} if CONSOLIDATION_HEADING in references else {}),
     }
     opening, *later = review["consolidation_passes"]
     assert opening["pass"] == "opening" and opening["status"] == nomination_status
@@ -512,6 +585,7 @@ def test_forestar_consolidation_nomination_via_normal_ask(
 
 @pytest.mark.parametrize(("layout", "first_decision"), [
     ("lettered", "supported"), ("lettered", "neighbor_unavailable"), ("untagged", "supported"), ("no_policy", "absent"),
+    ("no_policy", "heading_supported"),
     ("late", "absent"), ("late", "inapplicable"),
     ("late", "unresolved"), ("late", "conflicting"), ("late", "original_unavailable"), ("late", "invalid_references"),
 ])
@@ -573,6 +647,8 @@ def test_consolidation_passes_reopen_and_verify_original_spans(
             assert sum(len(text) for text, _ in passages) <= 6_000
             if layout == "no_policy":
                 assert all(ORIGINAL_SCOPE not in text for text, _ in passages)
+                if first_decision == "heading_supported" and not stage.endswith("-later"):
+                    return json.dumps({"claims": [CONSOLIDATION_HEADING]})
                 return json.dumps({"claims": []})
             if layout == "late" and not stage.endswith("-later"):
                 assert all(ORIGINAL_SCOPE not in text for text, _ in passages)
@@ -595,7 +671,10 @@ def test_consolidation_passes_reopen_and_verify_original_spans(
                 if candidate["topic"] != "consolidation":
                     continue
                 sources = candidate["sources"]
-                if layout == "late" and "-later-" not in stage:
+                if first_decision == "heading_supported":
+                    assert sources[CONSOLIDATION_HEADING]["text"] == "Basis of Presentation"
+                    claim["status"] = "supported"
+                elif layout == "late" and "-later-" not in stage:
                     if first_decision == "inapplicable":
                         assert sources[CONSOLIDATION_HEADING]["text"] == "Basis of Presentation"
                     else:
@@ -625,8 +704,9 @@ def test_consolidation_passes_reopen_and_verify_original_spans(
         assert opening["verification"] == (
             "not_reviewed" if first_decision in {"absent", "invalid_references"} else "unverified"
         )
+        opening_status = "inapplicable" if first_decision == "heading_supported" else first_decision
         assert [item["status"] for item in opening["decisions"]] == (
-            [] if first_decision in {"absent", "original_unavailable", "invalid_references"} else [first_decision]
+            [] if first_decision in {"absent", "original_unavailable", "invalid_references"} else [opening_status]
         )
         if first_decision == "original_unavailable":
             assert opening["status"] == "original_unavailable" and opening["references"] == [CONSOLIDATION_HEADING]
@@ -657,7 +737,12 @@ def test_consolidation_passes_reopen_and_verify_original_spans(
     response = client.get(citation["href"])
     assert response.status_code == 200 and ORIGINAL_SCOPE in response.get_data(as_text=True)
     consolidation = [item for item in answer["citations"] if item["title"] == "Consolidation"]
-    assert consolidation == [citation]
+    if layout in {"lettered", "untagged"} and first_decision == "supported":
+        assert consolidation[0] == citation
+        _, heading = consolidation
+        assert "Basis of Presentation" in client.get(heading["href"]).get_data(as_text=True)
+    else:
+        assert consolidation == [citation]
     cold_call_count = len(calls)
     warm, warm_stages = _ask(client)
     assert warm == answer and len(calls) == cold_call_count

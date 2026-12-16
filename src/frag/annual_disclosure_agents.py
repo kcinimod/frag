@@ -32,6 +32,26 @@ ACQUISITION_DATE = re.compile(r"\b(?:acquisition dates?|dates? of (?:the |respec
 INCLUDED_OPERATIONS = re.compile(r"\b(?:results|operations|segments?)\b", re.I)
 INCLUSION = re.compile(r"\binclud\w*\b", re.I)
 ACQUISITION_WORDING = re.compile(r"\b(?:acquir\w*|acquisitions?|business combinations?)\b", re.I)
+ACQUISITION_HEADING = re.compile(
+    r"^(?:(?:note\s+)?\d+\s*[.\-:\u2013\u2014]\s*)?(?:business )?(?:combinations?|acquisitions?)$",
+    re.I,
+)
+RENTAL_POLICY_HEADING = re.compile(r"^rental revenues?(?:\s*\([^)]*\))?\s*:?$", re.I)
+RENTAL_POLICY_WORDING = re.compile(r"\b(?:rentals?|subleas\w+|operating leases?|ASC 842)\b", re.I)
+RECOGNITION_POLICY_HEADING = re.compile(r"^revenues? recognition\s*:?$", re.I)
+REVENUE_REDUCTION = re.compile(r"\breductions? (?:to|of|in) (?:the )?(?:transaction price|revenues?)\b", re.I)
+ANNUAL_REVENUE_REDUCTION = re.compile(r"\b(?:recorded|recognized)\b.{0,130}\b(?:revenues?|sales) reductions?\b", re.I)
+REPORTED_STREAM_INCLUSION = re.compile(
+    r"\brecogni[sz]\w*\b.{0,120}\brevenues?\b.{0,170}\bincluded in [^\w]{0,3}(?:sales|revenues?)\b",
+    re.I,
+)
+AMORTIZED_REVENUE = re.compile(
+    r"\b(?:amorti[sz]\w*|recogniz\w*)\b.{0,100}\b(?:into|as) (?:net )?revenues?\b"
+    r".{0,70}\b(?:over|throughout)\b", re.I,
+)
+PRO_FORMA_BASIS = re.compile(
+    r"\bpro forma (?:net )?(?:revenues?|sales)\b.{0,180}\bas if\b", re.I,
+)
 PROMPTS = {
     RECOGNITION: (
         "Find passages that actually say when consideration from customers is recorded for the issuer's "
@@ -118,9 +138,9 @@ def _nominate(
     )
     if reply is None:
         return [], receipt | {"status": calls.records[stage]["status"]}
-    if (len(reply) > MAX_NOMINATIONS or any(not isinstance(ref, str) or ref not in pool for ref in reply)
-            or len(set(reply)) != len(reply)):
+    if len(reply) > MAX_NOMINATIONS or any(not isinstance(ref, str) or ref not in pool for ref in reply):
         return [], receipt | {"status": "invalid_references"}
+    reply = list(dict.fromkeys(reply))
     selected = []
     try:
         for ref in reply:
@@ -212,19 +232,71 @@ def acquisition_scope_candidates(passages: ConsolidationPassages) -> list[NoteCa
     """Present original scope wording and its nearest dated event or governing heading for review."""
     candidates = []
     for index, (ref, source) in enumerate(passages.narrative):
-        if not any(ACQUISITION_DATE.search(sentence) and INCLUDED_OPERATIONS.search(sentence)
-                   and INCLUSION.search(sentence) for sentence in SENTENCE_END.split(source.text)):
+        if not acquisition_scope_excerpt(source.text):
             continue
         context: dict[str, NoteSource] = {}
-        for key, earlier in reversed(passages.narrative[max(0, index - 5):index]):
+        first = index
+        for previous in range(index - 1, max(-1, index - 6), -1):
+            key, earlier = passages.narrative[previous]
             if ACQUISITION_WORDING.search(earlier.text) and (
                 len(earlier.text) < 90 or _dates(earlier.text)
             ):
                 context[key] = earlier
+                first = previous
                 break
             if NOTE_HEADING.match(earlier.text) or LETTERED_NOTE.match(earlier.text):
                 break
-        candidates.append(NoteCandidate(QUALIFICATION, context | {ref: source}))
+        heading = next(((key, earlier) for key, earlier in reversed(passages.narrative[max(0, first - 3):first])
+                        if ACQUISITION_HEADING.fullmatch(earlier.text)), None)
+        candidates.append(NoteCandidate(QUALIFICATION, context | {ref: source},
+                                        context=dict([heading]) if heading else {}))
+    return candidates
+
+
+def acquisition_scope_excerpt(text: str) -> str:
+    return next((sentence for sentence in SENTENCE_END.split(text)
+                 if ACQUISITION_DATE.search(sentence) and INCLUDED_OPERATIONS.search(sentence)
+                 and INCLUSION.search(sentence)), "")
+
+
+def revenue_basis_candidates(passages: ConsolidationPassages, year: int) -> list[NoteCandidate]:
+    """Identify original policies and stated annual sales effects for bounded applicability review."""
+    candidates = []
+    alternative_bases = set()
+    narrative = passages.narrative
+    for index, (ref, source) in enumerate(narrative):
+        text = source.text
+        if RENTAL_POLICY_HEADING.fullmatch(text):
+            context = {}
+            for key, policy in narrative[index + 1:index + 7]:
+                if policy.text.strip().isdigit():
+                    continue
+                if len(policy.text) < 85 or not RENTAL_POLICY_WORDING.search(policy.text):
+                    break
+                context[key] = policy
+            if context:
+                candidates.append(NoteCandidate(RECOGNITION, {ref: source} | context))
+        elif RECOGNITION_POLICY_HEADING.fullmatch(text):
+            # A page break can split the policy's introduction without ending it.
+            opening = [(key, part) for key, part in narrative[index + 1:index + 4] if not part.text.isdigit()][:2]
+            intro = " ".join(part.text for _, part in opening)
+            if re.search(r"\bASC 606\b", intro) and re.search(r"\bASC 842\b", intro) and ANNUAL_REVENUE.search(intro):
+                candidates.append(NoteCandidate(RECOGNITION, dict(opening)))
+        elif re.match(r"^.{0,60}\brevenues? recognition\.", text, re.I) and AMORTIZED_REVENUE.search(text):
+            candidates.append(NoteCandidate(RECOGNITION, {ref: source}))
+        elif str(year) in text and PRO_FORMA_BASIS.search(text) and text not in alternative_bases:
+            alternative_bases.add(text)
+            candidates.append(NoteCandidate(QUALIFICATION, {ref: source}))
+        elif REVENUE_REDUCTION.search(text) or any(
+            str(year) in sentence and STATED_AMOUNT.search(sentence) and (
+                REPORTED_STREAM_INCLUSION.search(sentence) or (
+                    ANNUAL_REVENUE_REDUCTION.search(sentence)
+                    and re.search(rf"\byear ended\b[^.;]{{0,25}}\b{year}\b", sentence, re.I)
+                )
+            )
+            for sentence in SENTENCE_END.split(text)
+        ):
+            candidates.append(NoteCandidate(QUALIFICATION, {ref: source}))
     return candidates
 
 
@@ -245,9 +317,13 @@ def discover_disclosures(
                     continue
                 source = candidate.sources[ref]
                 context = [entry.text[:110] for entry in candidate.sources.values() if entry.cell is None]
-                labels = [entry.text[:55] for entry in candidate.sources.values()
-                          if entry.cell and entry.cell.columns.start == 1]
                 heading = candidate.sources.get(candidate.period_header or "")
+                partition_across_columns = source.cell and sum(
+                    bool(entry.cell and entry.cell.row == source.cell.row and entry.cell.cell.inline_facts)
+                    for entry in candidate.sources.values()
+                ) > 1
+                labels = [entry.text[:55] for ref, entry in candidate.sources.items() if entry.cell
+                          and (entry.cell.columns.start == 1 or (partition_across_columns and ref in candidate.context))]
                 title = f"Period: {heading.text}. " if heading else ""
                 if candidate.total:
                     title += f"Published total: {source.text}. "

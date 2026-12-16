@@ -20,11 +20,13 @@ if TYPE_CHECKING:
 RESULT_VERSION = f"{PARSER_VERSION}:{PRIOR_LAYOUT_VERSION}:{EVIDENCE_VERSION}"
 ANNUAL_DISCLOSURE_REVIEW_VERSION = "parser-annual-disclosures-v2"
 LEGACY_ANNUAL_DISCLOSURE_REVIEW_VERSION = "parser-annual-disclosures-v1"
-CURRENT_DISCOVERY_REVIEW_VERSION = "parser-annual-disclosures-v3"
+PREVIOUS_DISCOVERY_REVIEW_VERSION = "parser-annual-disclosures-v3"
+CURRENT_DISCOVERY_REVIEW_VERSION = "parser-annual-disclosures-v4"
 
 
 class _DiscoveryOptions(TypedDict, total=False):
     discovery_agents: bool
+    allow_rounded_breakdown: bool
     agent_trace: "QuestionTrace | None"
     agent_parent_id: str
 
@@ -33,6 +35,23 @@ def _extraction_cache_version() -> str:
     # Collection snapshots already pin each source's parser and evidence versions.
     return (f"{RESULT_VERSION}:{dated_revenue.PARSER_VERSION}:{dated_revenue.EVIDENCE_VERSION}"
             f":{dated_revenue.EXTRACTION_CACHE_REVISION}")
+
+
+def _same_annual_slot(existing: dict[str, Any], recovered: dict[str, Any]) -> bool:
+    period = existing["reporting_period"]
+    if period["kind"] != "annual":
+        return False
+    if period["fiscal_year"] == recovered["reporting_period"]["fiscal_year"]:
+        return True
+    value = existing["locators"].get("value")
+    original = recovered["locators"]["value"]
+    return bool(value and (value.get("line"), value.get("character")) == (original["line"], original["character"]))
+
+
+def _has_established_annual_observation(fact: dict[str, Any]) -> bool:
+    return fact["status"] == "verified" or (
+        bool(fact.get("inline_xbrl")) and set(fact["unresolved_requirements"]) <= {"applicable_notes"}
+    )
 
 
 class SourceError(ValueError):
@@ -264,7 +283,7 @@ class SourceStore:
                 for fact in result["facts"]
             )
         ):
-            result = self._apply_annual_reviews(record["source_id"], result)
+            result = self._apply_annual_reviews(record["source_id"], result, original)
         if self.recognition_model is not None and result["parser_version"] in dated_revenue.ORIGINAL_EVIDENCE_PARSERS:
             result = self._check_recognition(original, result, self.recognition_model)
         if self.recognition_model is not None and not result["facts"]:
@@ -296,7 +315,7 @@ class SourceStore:
         """Return the receipts that can reproduce previously issued citations."""
         return tuple(sorted(self._saved_annual_reviews(source_id)))
 
-    def _apply_annual_reviews(self, source_id: str, result: dict[str, Any]) -> dict[str, Any]:
+    def _apply_annual_reviews(self, source_id: str, result: dict[str, Any], original: bytes) -> dict[str, Any]:
         if self.annual_review_keys == frozenset():
             return result
         reviews = self._saved_annual_reviews(source_id)
@@ -305,12 +324,13 @@ class SourceStore:
         current_only = self.discovery_agents and self.annual_review_keys is None
         versions = (
             (CURRENT_DISCOVERY_REVIEW_VERSION,) if current_only else (
-                CURRENT_DISCOVERY_REVIEW_VERSION, ANNUAL_DISCLOSURE_REVIEW_VERSION,
+                CURRENT_DISCOVERY_REVIEW_VERSION, PREVIOUS_DISCOVERY_REVIEW_VERSION, ANNUAL_DISCLOSURE_REVIEW_VERSION,
                 LEGACY_ANNUAL_DISCLOSURE_REVIEW_VERSION,
             )
         )
         facts, applied = [], []
         disclosures = {}
+        current_reviews = set()
         for fact in result["facts"]:
             for version in versions:
                 key = self._annual_review_key(fact, version)
@@ -319,11 +339,12 @@ class SourceStore:
                 saved = json.loads(reviews[key])
                 applied.append(key)
                 fact = saved["fact"]
+                if saved.get("review_version") == CURRENT_DISCOVERY_REVIEW_VERSION:
+                    current_reviews.add(fact["fact_id"])
                 disclosures[fact["fact_id"]] = saved["review"]["outcomes"][fact["fact_id"]]["candidates_considered"]
                 break
             facts.append(fact)
         if self.discovery_agents or self.annual_review_keys:
-            existing_years = {fact["reporting_period"]["fiscal_year"] for fact in facts}
             # A recovered observation is pinned by the same review key in saved collection lookups.
             for key, value in sorted(reviews.items()):
                 if self.annual_review_keys is not None and key not in self.annual_review_keys:
@@ -334,19 +355,34 @@ class SourceStore:
                 ):
                     continue
                 fact = saved["fact"]
-                year = fact["reporting_period"]["fiscal_year"]
-                if year in existing_years or fact["source_id"] != source_id or fact["status"] != "verified":
+                if fact["source_id"] != source_id or fact["status"] != "verified":
                     continue
+                occupied = [existing for existing in facts if _same_annual_slot(existing, fact)]
+                if any(_has_established_annual_observation(existing) for existing in occupied):
+                    continue
+                facts = [existing for existing in facts if existing not in occupied]
                 facts.append(fact)
                 applied.append(key)
-                existing_years.add(year)
+                if saved.get("review_version") == CURRENT_DISCOVERY_REVIEW_VERSION:
+                    current_reviews.add(fact["fact_id"])
                 disclosures[fact["fact_id"]] = saved["review"]["outcomes"][fact["fact_id"]]["candidates_considered"]
         if not applied:
             return result
         requirements = [requirement for requirement in result["unresolved_requirements"]
                         if requirement != "applicable_notes" or any(
                             requirement in fact["unresolved_requirements"] for fact in facts)]
-        return result | {"facts": facts, "unresolved_requirements": requirements, "disclosure_reviews": disclosures,
+        comparison = result["comparison"]
+        if comparison["status"] != "compatible" and not comparison.get("evidence") and len(current_reviews) >= 2:
+            from frag.growth import reviewed_annual_comparison
+
+            recovered = reviewed_annual_comparison(original, facts, current_reviews)
+            if recovered is not None:
+                comparison = recovered
+                if comparison["status"] == "compatible":
+                    requirements = [item for item in requirements
+                                    if item not in result["comparison"]["unresolved_requirements"]]
+        return result | {"facts": facts, "comparison": comparison,
+                         "unresolved_requirements": requirements, "disclosure_reviews": disclosures,
                          "annual_disclosure_review_keys": sorted(applied),
                          "annual_disclosure_review_fact_ids": sorted(disclosures)}
 
@@ -426,7 +462,8 @@ class SourceStore:
         _, original = self.inspect_with_original(source["source_id"])
         options: _DiscoveryOptions = {}
         if self.discovery_agents:
-            options = {"discovery_agents": True, "agent_trace": trace, "agent_parent_id": stage}
+            options = {"discovery_agents": True, "allow_rounded_breakdown": True,
+                       "agent_trace": trace, "agent_parent_id": stage}
         evidence, review = interpret_notes(
             filing_inventory(original), {"facts": [fact]}, self.annual_review_model,
             fact["reporting_period"]["fiscal_year"], require_recognition_coverage=True, adjudicate_disclosure_scope=True,
@@ -500,8 +537,8 @@ class SourceStore:
                         "A statement observation was unavailable for disclosure review.", trace=trace, parent_id=parent)
             return source | {"ask_discovery_gap": "The observation agents could not establish the original revenue cell, "
                              "reporting period and units."}
-        recovered = not any(existing["fact_id"] == fact["fact_id"] for existing in source["facts"])
-        if recovered and any(existing["reporting_period"]["fiscal_year"] == fiscal_year
+        recovered = fact not in source["facts"]
+        if recovered and any(_same_annual_slot(existing, fact) and _has_established_annual_observation(existing)
                              for existing in source["facts"]):
             return source | {"ask_discovery_gap": "The nominated revenue observation competes with a preserved "
                              "observation for the same fiscal year."}

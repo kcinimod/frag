@@ -11,6 +11,8 @@ from zipfile import ZipFile
 
 import pytest
 
+from frag.annual_statement_claims import _matches_statement_title
+
 
 ROOT = Path(__file__).resolve().parents[1]
 TITLE = "Consolidated and Combined Statements of Income (Loss)"
@@ -126,6 +128,75 @@ def test_parent_attribution_without_consolidated_earnings_stops_without_a_retry(
     result = lookup(monkeypatch, original, earnings="table-1/row-6", correction="table-1/row-5")
     assert result["selection_stop"] == "unsupported_scope"
     assert "statement-earnings-correction-1" not in result["search"]["calls"]
+
+
+def test_combined_statement_title_binds_original_adjacent_unit_text() -> None:
+    title = "CONSOLIDATED STATEMENTS OF OPERATIONS"
+    unit = "(In millions, except per share data)"
+    assert _matches_statement_title(title + unit, title + " " + unit)
+    assert not _matches_statement_title(title + unit, title + " (In thousands, except per share data)")
+    assert not _matches_statement_title("SEGMENT RESULTS" + unit, "SEGMENT RESULTS " + unit)
+
+
+def test_statement_remains_governing_after_a_combined_dollar_and_share_caption(monkeypatch: pytest.MonkeyPatch) -> None:
+    original = statement_original(TITLE).replace(
+        b"\n<table>", b"\n<div>(dollar and share data amounts in thousands, except per share data)</div>\n<table>",
+    )
+    result = lookup(monkeypatch, original)
+    assert result["search"]["selected"]["earnings"]["label"]["row"] == 5
+
+
+@pytest.mark.parametrize("neighbor", ["Fiscal Years Ended May 31,", "Supplemental Segment Results"])
+def test_statement_title_can_share_a_row_with_its_period_heading(
+    monkeypatch: pytest.MonkeyPatch, neighbor: str,
+) -> None:
+    title = "Consolidated Statements of Income"
+    original = statement_original(title).replace(f"<h2>{title}</h2>\n".encode(), b"").replace(
+        b"<td>Year ended December 31, 2024</td><td>2024</td>", f"<td>{title}</td><td>{neighbor}</td>".encode(),
+    )
+    result = lookup(monkeypatch, original, title, heading="table-1/heading-1-1")
+    if neighbor.startswith("Fiscal Years"):
+        locator = result["search"]["selected"]["title"]
+        line = original.splitlines()[locator["line"] - 1].decode()[locator["character"] - 1:]
+        assert line.startswith(f"<td>{title}</td>")
+    else:
+        assert result["selection"] is None
+
+
+@pytest.mark.parametrize("label", [
+    "Net Earnings of the Group", "Net income (loss) including non-controlling interests",
+    "Net earnings before noncontrolling interests",
+])
+def test_explicit_group_earnings_require_consolidated_inline_evidence(
+    monkeypatch: pytest.MonkeyPatch, label: str,
+) -> None:
+    original = statement_original(TITLE).replace(b"Net (loss) income", label.encode())
+    wrong_scope = lookup(monkeypatch, original)
+    correct_scope = lookup(monkeypatch, original.replace(b"us-gaap:NetIncomeLoss", b"us-gaap:ProfitLoss"))
+    assert wrong_scope["selection"] is None
+    assert correct_scope["search"]["selected"]["earnings"]["label"]["row"] == 5
+
+
+@pytest.mark.parametrize("has_discontinued", [False, True])
+def test_continuing_subtotal_requires_a_model_confirmed_final_earnings_correction(
+    monkeypatch: pytest.MonkeyPatch, has_discontinued: bool,
+) -> None:
+    original = statement_original(TITLE).replace(
+        b"<tr><td>Net (loss) income",
+        b'<tr><td>Income from continuing operations</td><td>'
+        b'<ix:nonfraction name="us-gaap:IncomeLossFromContinuingOperations" contextref="annual">20</ix:nonfraction></td></tr>\n'
+        b'<tr><td>Income from discontinued operations, net of tax</td><td>'
+        b'<ix:nonfraction name="us-gaap:IncomeLossFromDiscontinuedOperationsNetOfTax" contextref="annual">1'
+        b"</ix:nonfraction></td></tr>\n<tr><td>Net (loss) income",
+    )
+    if not has_discontinued:
+        original = original.replace(b"us-gaap:IncomeLossFromDiscontinuedOperationsNetOfTax", b"us-gaap:IncomeTaxExpenseBenefit")
+    result = lookup(monkeypatch, original, earnings="table-1/row-5", correction="table-1/row-7")
+    if has_discontinued:
+        assert result["search"]["selected"]["earnings"]["label"]["row"] == 7
+    else:
+        assert result["selection"] is None
+        assert "statement-earnings-correction-1" not in result["search"]["calls"]
 
 
 @pytest.mark.parametrize("earnings_label", [
