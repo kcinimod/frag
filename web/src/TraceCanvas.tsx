@@ -4,12 +4,13 @@ import {
   type Edge, type EdgeProps, type Node, type NodeProps,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import type { TraceStage } from './traceRuns';
+import { annualRoutes, isAnnualRoute, type TraceStage } from './traceRuns';
 
 type StageStatus = TraceStage['status'] | 'interrupted';
 
 export type CanvasStage = {
   id: string;
+  kind: string;
   title: string;
   status: StageStatus;
   statusLabel: string;
@@ -18,6 +19,7 @@ export type CanvasStage = {
   selected: boolean;
   active: boolean;
   highlighted: boolean;
+  returnTo?: string;
   expanded?: boolean;
   children: CanvasStage[];
 };
@@ -29,8 +31,14 @@ type StageNode = Node<CanvasStage & {
   toggle: (id: string) => void;
   reveal: (id: string) => void;
 }, 'stage'>;
-type CanvasNode = StageNode | Node<Record<string, never>, 'entry' | 'group'>;
-type ProgressEdge = Edge<{ status: StageStatus; active: boolean; turn?: number }, 'progress'>;
+type CanvasNode = StageNode | Node<Record<string, never>, 'entry' | 'group' | 'join'>;
+type ProgressEdge = Edge<{
+  active?: boolean;
+  taken: boolean;
+  status: StageStatus;
+  route?: 'branch' | 'bypass' | 'return';
+  turn?: number;
+}, 'progress'>;
 
 const cardHeight = 100;
 const stageGap = 130;
@@ -40,6 +48,7 @@ function StageCard({ data }: NodeProps<StageNode>) {
     <Handle type="target" id="left" position={Position.Left} isConnectable={false} />
     <Handle type="target" id="right" position={Position.Right} isConnectable={false} />
     <Handle type="target" id="top" position={Position.Top} isConnectable={false} />
+    <Handle type="target" id="bottom" position={Position.Bottom} isConnectable={false} />
     <Handle type="source" id="left" position={Position.Left} isConnectable={false} />
     <Handle type="source" id="right" position={Position.Right} isConnectable={false} />
     <Handle type="source" id="bottom" position={Position.Bottom} isConnectable={false} />
@@ -65,22 +74,54 @@ function EntryPoint() {
   return <Handle type="source" id="right" position={Position.Right} isConnectable={false} />;
 }
 
+function BranchJoin() {
+  return <>
+    <Handle type="target" id="top" position={Position.Top} isConnectable={false} />
+    <Handle type="source" id="bottom" position={Position.Bottom} isConnectable={false} />
+  </>;
+}
+
 function Dash({ id, data, sourceX, sourceY, targetX, targetY, sourcePosition }: EdgeProps<ProgressEdge>) {
   const start = `M ${sourceX} ${sourceY}`;
   const finish = `L ${targetX} ${targetY}`;
   let path = `${start} ${finish}`;
-  if (data?.turn !== undefined) {
+  if (data?.route === 'return' && data.turn !== undefined) {
+    const gutter = data.turn;
+    const lower = sourceY + 20;
+    const upper = targetY - 20;
+    path = `${start} Q ${sourceX} ${lower} ${sourceX + 12} ${lower} H ${gutter - 12}` +
+      ` Q ${gutter} ${lower} ${gutter} ${lower - 12} V ${upper + 12}` +
+      ` Q ${gutter} ${upper} ${gutter - 12} ${upper} H ${targetX + 12}` +
+      ` Q ${targetX} ${upper} ${targetX} ${targetY}`;
+  } else if (data?.route === 'branch') {
+    const bend = (sourceY + targetY) / 2;
+    path = `${start} C ${sourceX} ${bend} ${targetX} ${bend} ${targetX} ${targetY}`;
+  } else if (data?.route === 'bypass') {
+    const lower = sourceY + 22;
+    path = data.turn === undefined
+      ? `${start} V ${lower} H ${targetX} ${finish}`
+      : `${start} V ${lower} H ${data.turn} V ${targetY - 22} H ${targetX} ${finish}`;
+  } else if (data?.turn !== undefined) {
     path = `${start} H ${data.turn} V ${targetY} ${finish}`;
   } else if (sourcePosition === Position.Bottom && targetX !== sourceX) {
     const bend = (sourceY + targetY) / 2;
     path = `${start} V ${bend} H ${targetX} ${finish}`;
   }
-  return <g className="trace-connector" data-status={data?.status} data-active={data?.active} aria-hidden="true">
-    <BaseEdge id={id} path={path} className="trace-dashes" interactionWidth={0} />
+  const arrowId = `arrow:${id}`;
+  return <g className="trace-connector" data-status={data?.status} data-taken={data?.taken} data-active={data?.active}
+    data-route={data?.route} aria-hidden="true">
+    {data?.route === 'return' && <defs>
+      <marker id={arrowId} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7"
+        markerUnits="userSpaceOnUse" orient="auto">
+        <path d="M0 0 L8 4 L0 8 Z" className="trace-arrow" />
+      </marker>
+    </defs>}
+    <BaseEdge id={id} path={path} className="trace-dashes" interactionWidth={0}
+      markerEnd={data?.route === 'return' ? `url(#${arrowId})` : undefined} />
   </g>;
 }
 
-const nodeTypes = { stage: StageCard, entry: EntryPoint };
+const nodeTypes = { stage: StageCard, entry: EntryPoint, join: BranchJoin };
 const edgeTypes = { progress: Dash };
 
 type CanvasProps = {
@@ -96,7 +137,7 @@ type CanvasProps = {
   toggle: (id: string) => void;
 };
 
-type Card = { id: string; x: number; y: number };
+type Card = { id: string; x: number; y: number; status: StageStatus; active?: boolean; join?: boolean };
 type LayoutControls = Pick<CanvasProps, 'select' | 'hover' | 'leave' | 'toggle'> & { reveal: (id: string) => void };
 
 function layoutGraph(stages: CanvasStage[], width: number, controls: LayoutControls) {
@@ -108,70 +149,151 @@ function layoutGraph(stages: CanvasStage[], width: number, controls: LayoutContr
   const columns = Math.max(1, Math.floor((width - 2 * inset + stageGap) / (cardWidth + stageGap)));
   const columnX = (column: number) => inset + column * (cardWidth + stageGap);
   const cardSize = { width: cardWidth, height: cardHeight };
+  const pointSize = { width: 1, height: 1 };
+  const cards = new Map<string, Card>();
+  const returns: { source: Card; targetId: string }[] = [];
+  const bypasses: { source: Card; target: Card }[] = [];
 
-  function connect(source: Card, target: CanvasStage, sourceHandle: string, targetHandle: string, turn?: number) {
+  function connect(source: Card, target: Card, sourceHandle: string, targetHandle: string,
+    options?: Pick<NonNullable<ProgressEdge['data']>, 'route' | 'turn'>) {
     edges.push({ id: `${source.id}:${target.id}`, type: 'progress', source: source.id, target: target.id,
-      sourceHandle, targetHandle, ariaLabel: `Progress to ${target.title}`,
-      data: { status: target.status, active: target.active, turn } });
+      sourceHandle, targetHandle,
+      data: { status: options?.route === 'return' || target.join ? source.status : target.status,
+        active: target.active, taken: source.status !== 'skipped' && target.status !== 'skipped', ...options } });
+  }
+
+  function addCard(stage: CanvasStage, x: number, y: number) {
+    nodes.push({ id: stage.id, type: 'stage', position: { x, y },
+      style: cardSize, measured: cardSize, data: { ...stage, ...controls } });
+    const card = { id: stage.id, x, y, status: stage.status, active: stage.active };
+    cards.set(card.id, card);
+    if (stage.returnTo && stage.status !== 'skipped') returns.push({ source: card, targetId: stage.returnTo });
+    return card;
+  }
+
+  function placeAnnualRoutes(stage: CanvasStage, parent: Card, top: number) {
+    const gap = compact ? 22 : 64;
+    const laneWidth = 2 * cardWidth + gap;
+    const left = Math.max(inset, Math.min(parent.x - (cardWidth + gap) / 2, width - inset - laneWidth));
+    let previous = parent;
+    let right = inset;
+    for (const [index, routes] of annualRoutes.entries()) {
+      const lanes = routes.map(kind => stage.children.find(child => child.kind === kind));
+      if (!lanes.some(Boolean)) continue;
+      const taken = lanes.find(child => child && child.status !== 'skipped');
+      // Each pair converges before the next decision so a skipped lane never feeds a taken one.
+      const join: Card = { id: `join:${parent.id}:${index}`, x: left + laneWidth / 2, y: top + cardHeight + 32,
+        status: taken?.status ?? previous.status, join: true };
+      nodes.push({ id: join.id, type: 'join', position: { x: join.x, y: join.y }, data: {},
+        style: pointSize, measured: pointSize });
+      lanes.forEach((child, lane) => {
+        if (!child) return;
+        const card = addCard(child, left + lane * (cardWidth + gap), top);
+        connect(previous, card, 'bottom', 'top', { route: 'branch' });
+        connect(card, join, 'bottom', 'top', { route: 'branch' });
+        right = Math.max(right, card.x + cardWidth);
+      });
+      if (lanes.every(child => child?.status === 'skipped')) {
+        connect(previous, join, 'bottom', 'top', { route: 'branch' });
+      }
+      previous = join;
+      top = join.y + 32;
+    }
+    return { previous, bottom: top, right };
   }
 
   function place(siblings: CanvasStage[], top: number, parent?: Card): { bottom: number; right: number } {
     let y = top;
     let right = inset;
     let previous: Card | undefined;
+    let lastTaken = parent;
     let rightward = true;
 
-    for (let start = 0; start < siblings.length; start += columns) {
-      const row = siblings.slice(start, start + columns);
-      const cards = row.map((stage, index) => {
+    const hasAnnualRoutes = (stage: CanvasStage) => stage.kind === 'prepare_annual_evidence' &&
+      stage.children.some(child => isAnnualRoute(child.kind));
+    for (let start = 0; start < siblings.length;) {
+      let row = siblings.slice(start, start + columns);
+      const annualIndex = row.findIndex(hasAnnualRoutes);
+      if (annualIndex >= 0) row = row.slice(0, annualIndex + 1);
+      start += row.length;
+      const rowCards = row.map((stage, index) => {
         const x = columnX(rightward ? index : columns - 1 - index);
         right = Math.max(right, x + cardWidth);
-        nodes.push({ id: stage.id, type: 'stage', position: { x, y },
-          style: cardSize, measured: cardSize, data: { ...stage, ...controls } });
-        return { id: stage.id, x, y };
+        return addCard(stage, x, y);
       });
 
-      for (let index = 0; index < cards.length; index++) {
+      for (let index = 0; index < rowCards.length; index++) {
         const target = row[index];
-        const card = cards[index];
+        const card = rowCards[index];
         if (previous) {
-          if (index === 0 && card.x === previous.x && card.y - previous.y === cardHeight + stageGap) {
-            connect(previous, target, 'bottom', 'top');
+          if (previous.join) {
+            connect(previous, card, 'bottom', 'top', { route: 'branch' });
+          } else if (index === 0 && card.x === previous.x && card.y - previous.y === cardHeight + stageGap) {
+            connect(previous, card, 'bottom', 'top');
           } else if (index === 0) {
             const side = rightward ? 'left' : 'right';
             const turn = rightward ? card.x - inset / 2 : card.x + cardWidth + inset / 2;
-            connect(previous, target, side, side, turn);
-          } else connect(previous, target, rightward ? 'right' : 'left', rightward ? 'left' : 'right');
-        } else if (parent) connect(parent, target, 'bottom', 'top');
+            connect(previous, card, side, side, { turn });
+          } else connect(previous, card, rightward ? 'right' : 'left', rightward ? 'left' : 'right');
+        } else if (parent) connect(parent, card, 'bottom', 'top');
         else if (target.status !== 'finished') {
-          const entry = { id: `entry:${card.id}`, x: 3, y: y + cardHeight / 2 };
-          const entrySize = { width: 1, height: 1 };
+          const entry = { id: `entry:${card.id}`, x: 3, y: y + cardHeight / 2, status: card.status };
           nodes.push({ id: entry.id, type: 'entry', position: { x: entry.x, y: entry.y }, data: {},
-            style: entrySize, measured: entrySize });
-          connect(entry, target, 'right', 'left');
+            style: pointSize, measured: pointSize });
+          connect(entry, card, 'right', 'left');
+        }
+        if (card.status !== 'skipped') {
+          if (previous?.status === 'skipped' && lastTaken) bypasses.push({ source: lastTaken, target: card });
+          lastTaken = card;
         }
         previous = card;
       }
 
       y += cardHeight + stageGap;
       for (let index = 0; index < row.length; index++) {
-        const children = row[index].children;
+        const stage = row[index];
+        const card = rowCards[index];
+        const children = hasAnnualRoutes(stage) ? stage.children.filter(child => !isAnnualRoute(child.kind)) : stage.children;
         if (!children.length) continue;
         const branchTop = y;
-        const branch = place(children, branchTop, cards[index]);
+        const branch = place(children, branchTop, card);
         y = branch.bottom;
         right = Math.max(right, branch.right);
         const groupSize = { width: branch.right - inset + 16, height: y - branchTop - stageGap + 20 };
-        nodes.unshift({ id: `group:${cards[index].id}`, type: 'group', position: { x: inset - 8, y: branchTop - 10 },
+        nodes.unshift({ id: `group:${card.id}`, type: 'group', position: { x: inset - 8, y: branchTop - 10 },
           style: groupSize, measured: groupSize,
           className: 'trace-recovery-group', data: {}, zIndex: -1 });
+      }
+      if (annualIndex >= 0) {
+        const branch = placeAnnualRoutes(row[annualIndex], rowCards[annualIndex], y);
+        previous = branch.previous;
+        if (previous.status !== 'skipped') lastTaken = previous;
+        y = branch.bottom;
+        right = Math.max(right, branch.right);
       }
       rightward = !rightward;
     }
     return { bottom: y, right };
   }
 
-  place(stages, inset + 32);
+  const { right } = place(stages, inset + 32);
+  let gutter = right + 32;
+  for (const { source, target } of bypasses) {
+    const wrapped = source.y !== target.y || !!source.join;
+    connect(source, target, 'bottom', wrapped ? 'top' : 'bottom',
+      { route: 'bypass', ...(wrapped ? { turn: gutter } : {}) });
+    if (wrapped) gutter += 12;
+  }
+  for (const { source, targetId } of returns) {
+    const target = cards.get(targetId);
+    if (!target || target.id === source.id) continue;
+    connect(source, target, 'bottom', 'top', { route: 'return', turn: gutter });
+    gutter += 12;
+  }
+  if (gutter > right + 32) {
+    nodes.push({ id: 'return-gutter', type: 'group', position: { x: gutter, y: inset + 32 }, data: {},
+      style: pointSize, measured: pointSize });
+  }
   const stageNodes = new Map(nodes.map(node => [node.id, node]));
   const ordered = (items: CanvasStage[]): CanvasNode[] => items.flatMap(stage => {
     const node = stageNodes.get(stage.id);

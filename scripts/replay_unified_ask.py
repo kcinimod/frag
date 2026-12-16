@@ -40,6 +40,19 @@ def submit(page: Page, question: str) -> None:
     page.get_by_role("button", name="Ask", exact=True).click()
 
 
+def expect_annual_routes(page: Page) -> None:
+    for name, status in (
+        ("Resolve request", "Finished"), ("Find or acquire filing", "Finished"),
+        ("Prepare annual evidence", "Finished"), ("Parser observation", "Finished"),
+        ("Model observation", "Skipped"), ("Review disclosures", "Skipped"),
+        ("Reuse verified disclosures", "Finished"), ("Retrieve evidence", "Finished"),
+        ("Check evidence", "Finished"), ("Return outcome", "Finished"),
+    ):
+        expect(page.get_by_role("button", name=f"{name} {status}", exact=True)).to_be_visible()
+    expect(page.locator('.trace-connector[data-route=branch][data-taken=false]')).not_to_have_count(0)
+    expect(page.locator('.trace-connector[data-route=branch][data-taken=true]')).not_to_have_count(0)
+
+
 def main() -> None:
     original = gzip.decompress((ROOT / "artifacts/phase06/originals/nvda-20250126.htm.gz").read_bytes())
     release = Event()
@@ -90,6 +103,7 @@ def main() -> None:
                     assert left["x"] < 40 and 1440 - right["x"] - right["width"] < 40
                     submit(desktop, "What was FY2025 revenue?")
                     expect(desktop.get_by_text("Name one company or ticker", exact=False)).to_be_visible()
+                    expect(desktop.locator('.trace-connector[data-route=bypass][data-taken=true]')).not_to_have_count(0)
                     assert not transport
                     desktop.reload()
                     expect(desktop.get_by_placeholder("Reply to the clarification")).to_be_visible()
@@ -104,7 +118,7 @@ def main() -> None:
                     release_scope.set()
                     first = desktop.get_by_role("link", name=re.compile("130,497.*Open original evidence"))
                     expect(first).to_be_visible()
-                    expect(desktop.locator(".trace-stage")).to_have_count(5)
+                    expect_annual_routes(desktop)
                     retrieval_stage = desktop.get_by_role("button", name=re.compile("Retrieve evidence Finished"))
                     expect(retrieval_stage).to_have_attribute("data-stage-id", retrieval_id)
                     expect(desktop.get_by_role("button", name=re.compile("Load evidence scope"))).to_have_count(0)
@@ -118,13 +132,13 @@ def main() -> None:
                     expect(desktop.locator(".ask-turn").last.get_by_text("Name one company or ticker", exact=False)).to_be_visible()
                     assert len(transport) == 3
                     desktop.get_by_role("button", name="Ask a different question").click()
-                    expect(desktop.get_by_placeholder("NVIDIA FY2023 revenue")).to_be_visible()
+                    expect(desktop.get_by_role("textbox", name="Question", exact=True)).to_be_visible()
                     submit(desktop, "NVIDIA")
                     expect(desktop.locator(".ask-turn").last.get_by_text("Name the fiscal year", exact=False)).to_be_visible()
                     assert len(transport) == 3
                     desktop.get_by_role("link", name="View trace for NVIDIA", exact=True).first.click()
                     assert desktop.url == cold_trace
-                    expect(desktop.locator(".trace-stage")).to_have_count(5)
+                    expect_annual_routes(desktop)
                     desktop.get_by_role("textbox", name="Question").fill("NVIDIA FY2024 revenue")
                     desktop.get_by_role("region", name="Trace run").get_by_role("link", name="Open source filing").click()
                     drawer = desktop.get_by_role("dialog", name="Sources")
@@ -137,7 +151,7 @@ def main() -> None:
                     expect(drawer).to_be_hidden()
                     assert desktop.url == cold_trace
                     expect(desktop.get_by_role("textbox", name="Question")).to_have_value("NVIDIA FY2024 revenue")
-                    expect(desktop.locator(".trace-stage")).to_have_count(5)
+                    expect_annual_routes(desktop)
 
                     mobile = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
                     mobile.goto(origin)
@@ -167,7 +181,7 @@ def main() -> None:
                     mobile_drawer.get_by_role("button", name="Close sources").tap()
                     expect(mobile.get_by_role("textbox", name="Question")).to_have_value("NVIDIA FY2024 revenue")
                     mobile.get_by_role("button", name="Trace", exact=True).tap()
-                    expect(mobile.locator(".trace-stage")).to_have_count(5)
+                    expect_annual_routes(mobile)
                     stage = mobile.get_by_role("button", name=re.compile("Find or acquire filing Finished"))
                     stage.tap()
                     panel = mobile.get_by_role("region", name="Stage details")
@@ -178,10 +192,13 @@ def main() -> None:
                     expect(answer).to_be_visible()
                     assert mobile.evaluate("document.documentElement.scrollWidth <= innerWidth")
                     submit(mobile, "How did NVIDIA revenue grow from FY2021 to FY2023?")
-                    expect(mobile.locator(".ask-turn").last.get_by_text("lacks verified FY2021 revenue", exact=False)).to_be_visible()
+                    expect(mobile.locator(".ask-turn").last.get_by_text(
+                        "FY2021 original SEC 10-K unavailable", exact=False)).to_be_visible()
                     mobile.get_by_role("button", name="Trace", exact=True).tap()
                     expect(mobile.get_by_role("button", name=re.compile("Recover context Finished"))).to_be_visible()
-                    assert len(transport) == 3
+                    expect(mobile.locator('.trace-connector[data-route=return][data-taken=true]')).to_have_count(1)
+                    assert transport[:3] == [sec.TICKER_INDEX_URL, SUBMISSIONS, FILING]
+                    assert all(url in (sec.TICKER_INDEX_URL, SUBMISSIONS) for url in transport[3:])
                     legacy_source = app.test_client().get('/api/sources').get_json()["sources"][0]["source_id"]
                     legacy = browser.new_page()
                     legacy.goto(f"{origin}/sources?source={legacy_source}")

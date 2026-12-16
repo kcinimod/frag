@@ -61,6 +61,12 @@ def test_automatic_recovery_runs_only_when_growth_needs_more_evidence(
     assert ("recover_context" in stage_kinds) is recovers
     if recovers:
         assert "recovery_search" in stage_kinds
+        recovery, children = _recovery_stages(events)
+        recheck, search = children
+        assert recheck["kind"] == "recovery_recheck"
+        assert recheck["input"]["return_to_stage"] == recovery["parent_id"]
+        assert recheck["output"]["status"] == "evidence_unavailable"
+        assert search["kind"] == "recovery_search"
 
 
 def test_bounded_collection_trace_preserves_evidence_when_search_makes_no_progress(tmp_path: Path) -> None:
@@ -140,19 +146,30 @@ def test_bounded_collection_trace_links_recovered_fiscal_year_to_calculation(tmp
     assert {citation["source_id"] for citation in answer["citations"]} == {filing["source_id"]}
     operand_ids = {operand["role"]: operand["fact_id"] for operand in answer["operands"]}
     recovery, children = _recovery_stages(events)
-    assert [stage["kind"] for stage in children] == ["recovery_search", "recovery_calculate"]
-    search, calculation = children
+    if mode == "auto":
+        first_recheck, *remaining = children
+        assert first_recheck["kind"] == "recovery_recheck"
+        assert first_recheck["input"]["return_to_stage"] == recovery["parent_id"]
+        assert first_recheck["output"]["status"] == "evidence_unavailable"
+    else:
+        remaining = children
+    assert [stage["kind"] for stage in remaining] == ["recovery_search", "recovery_recheck", "recovery_calculate"]
+    search, recheck, calculation = remaining
     assert search["input"]["arguments"]["fiscal_year"] == 2022
     assert search["output"] == {"accepted": True, "result": {"fact_ids": [operand_ids["prior"]]}}
     assert search["evidence_refs"] == [operand_ids["prior"]]
+    assert recheck["input"]["return_to_stage"] == recovery["parent_id"]
+    assert recheck["output"]["status"] == "calculated"
     assert calculation["input"]["arguments"]["fact_ids"] == [operand_ids["prior"], operand_ids["current"]]
     assert calculation["output"]["result"]["percent"] == answer["percent"]
     assert operand_ids["prior"] in calculation["evidence_refs"]
     assert recovery["output"]["stop_reason"] == "sufficient_evidence"
     assert recovery["output"]["calls_used"] == 2
     assert search["duration_ms"] == calculation["duration_ms"] == 2
-    assert [stage["start_ms"] - recovery["start_ms"] for stage in children] == [2, 6]
-    assert recovery["duration_ms"] == 10
+    assert [stage["start_ms"] - recovery["start_ms"] for stage in children] == (
+        [2, 6, 10, 12] if mode == "auto" else [2, 6, 8]
+    )
+    assert recovery["duration_ms"] == (18 if mode == "auto" else 14)
     terminal = events[-1]
     assert terminal["type"] == "terminal"
     assert terminal["total_ms"] > recovery["start_ms"] + recovery["duration_ms"]

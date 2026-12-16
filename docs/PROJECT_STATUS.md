@@ -1,5 +1,24 @@
 # Project status
 
+## Annual disclosure review and Ask trace routes (#220)
+
+Ask sends an exact parser-produced annual observation to the existing
+disclosure review when applicable notes remain unresolved. The Forestar
+FY2025 run reached that review with its original revenue cell. The model
+supported recognition and the breakdown. Ask withheld the amount because
+the review received no consolidation evidence. The completed-review
+regression reused a verified result, reopened original citations, and
+reproduced saved lookups from before and after review.
+
+The trace shows alternative observation and disclosure routes. Traversed
+dashes keep moving after completion, and unused routes stay dim and static.
+A recorded recovery recheck shows a curved return edge to the earlier
+evidence check. Chromium verified the Forestar branches, the Microsoft
+return path on mobile, and reduced motion.
+[Spec](ASK_DISCLOSURE_REVIEW_AND_TRACE_SPEC.md) ·
+[Disclosure review](https://github.com/kcinimod/frag/issues/221) ·
+[Trace routes](https://github.com/kcinimod/frag/issues/222)
+
 ## Automatic growth recovery in Ask (#196)
 
 Ask tries bounded recovery when a growth question's first evidence check

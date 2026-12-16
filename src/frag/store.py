@@ -15,8 +15,10 @@ from frag.verification import EVIDENCE_VERSION, inspect_revenue
 
 if TYPE_CHECKING:
     from frag.filing_claims import Model
+    from frag.trace import QuestionTrace
 
 RESULT_VERSION = f"{PARSER_VERSION}:{PRIOR_LAYOUT_VERSION}:{EVIDENCE_VERSION}"
+ANNUAL_DISCLOSURE_REVIEW_VERSION = "parser-annual-disclosures-v1"
 
 
 def _extraction_cache_version() -> str:
@@ -67,10 +69,21 @@ class SourceMetadata:
 class SourceStore:
     """A local byte archive and SQLite catalogue."""
 
-    def __init__(self, root: Path, *, recognition_model: "Model | None" = None, recognition_model_id: str = "") -> None:
+    def __init__(
+        self, root: Path, *, recognition_model: "Model | None" = None, recognition_model_id: str = "",
+        annual_review_model: "Model | None" = None, annual_review_keys: frozenset[str] | None = frozenset(),
+    ) -> None:
         self.root = root.resolve()
+        self.annual_review_keys = annual_review_keys
+        self.annual_review_model = annual_review_model if annual_review_model is not None else recognition_model
         self.recognition_model = recognition_model
         self.recognition_model_id = recognition_model_id
+
+    def with_annual_reviews(self, keys: frozenset[str] | None = None) -> "SourceStore":
+        """Expose completed collection reviews, optionally limited to a saved snapshot."""
+        return SourceStore(self.root, recognition_model=self.recognition_model,
+                           recognition_model_id=self.recognition_model_id,
+                           annual_review_model=self.annual_review_model, annual_review_keys=keys)
 
     def ingest(
         self,
@@ -234,6 +247,11 @@ class SourceStore:
         if result is None:
             # Legacy stores and stores copied from earlier parser versions stay readable.
             result = inspect_revenue(original, record)
+        if record["provenance"]["kind"] != "synthetic" and any(
+            fact["status"] == "provisional" and "applicable_notes" in fact["unresolved_requirements"]
+            for fact in result["facts"]
+        ):
+            result = self._apply_annual_reviews(record["source_id"], result)
         if self.recognition_model is not None and result["parser_version"] in dated_revenue.ORIGINAL_EVIDENCE_PARSERS:
             result = self._check_recognition(original, result, self.recognition_model)
         if self.recognition_model is not None and not result["facts"]:
@@ -241,6 +259,148 @@ class SourceStore:
             if prepared is not None:
                 result = result | prepared
         return record | result, original
+
+    @staticmethod
+    def _annual_review_key(fact: dict[str, Any]) -> str:
+        from frag.annual_disclosure_scope import VERSION as SCOPE_VERSION
+        from frag.recognition_coverage import VERSION as COVERAGE_VERSION
+
+        identity = [ANNUAL_DISCLOSURE_REVIEW_VERSION, SCOPE_VERSION, COVERAGE_VERSION, _extraction_cache_version(), fact]
+        return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+
+    def _apply_annual_reviews(self, source_id: str, result: dict[str, Any]) -> dict[str, Any]:
+        database = self.root / "recognition-coverage.sqlite3"
+        if self.annual_review_keys == frozenset() or not database.is_file():
+            return result
+        with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as cache:
+            if cache.execute("SELECT 1 FROM sqlite_master WHERE name = 'annual_disclosure_reviews'").fetchone() is None:
+                return result
+            reviews = dict(cache.execute(
+                "SELECT review_key, result FROM annual_disclosure_reviews WHERE source_id = ?", (source_id,),
+            ))
+        facts, applied = [], []
+        disclosures = {}
+        for fact in result["facts"]:
+            key = self._annual_review_key(fact)
+            if key in reviews and (self.annual_review_keys is None or key in self.annual_review_keys):
+                saved = json.loads(reviews[key])
+                applied.append(key)
+                fact = saved["fact"]
+                disclosures[fact["fact_id"]] = saved["review"]["outcomes"][fact["fact_id"]]["candidates_considered"]
+            facts.append(fact)
+        if not applied:
+            return result
+        requirements = [requirement for requirement in result["unresolved_requirements"]
+                        if requirement != "applicable_notes" or any(
+                            requirement in fact["unresolved_requirements"] for fact in facts)]
+        return result | {"facts": facts, "unresolved_requirements": requirements, "disclosure_reviews": disclosures,
+                         "annual_disclosure_review_keys": sorted(applied),
+                         "annual_disclosure_review_fact_ids": sorted(disclosures)}
+
+    def _review_parser_disclosures(
+        self, source: dict[str, Any], fact: dict[str, Any], trace: "QuestionTrace | None", parent_id: str,
+    ) -> dict[str, Any]:
+        from frag.annual_note_claims import interpret_notes
+        from frag.revenue_selection import filing_inventory
+
+        if self.annual_review_model is None:
+            if trace is not None:
+                trace.skip("annual_disclosure_review", "The local disclosure reviewer is unavailable.", parent_id=parent_id)
+                trace.skip("annual_disclosure_reuse", "No complete review matches this observation.", parent_id=parent_id)
+            return source
+        stage = ""
+        if trace is not None:
+            trace.skip("annual_disclosure_reuse", "No complete review matches this observation.", parent_id=parent_id)
+            stage = trace.start("annual_disclosure_review", {"fact_id": fact["fact_id"]}, parent_id=parent_id,
+                                evidence_refs=[fact["fact_id"]])
+        _, original = self.inspect_with_original(source["source_id"])
+        evidence, review = interpret_notes(
+            filing_inventory(original), {"facts": [fact]}, self.annual_review_model,
+            fact["reporting_period"]["fiscal_year"], require_recognition_coverage=True, adjudicate_disclosure_scope=True,
+        )
+        checked, = evidence["facts"]
+        complete = (set(fact["unresolved_requirements"]) == {"applicable_notes"}
+                    and checked["status"] == "verified" and not checked["unresolved_requirements"])
+        if complete:
+            checked.pop("applicable_notes_gap", None)
+            database = self.root / "recognition-coverage.sqlite3"
+            with closing(sqlite3.connect(database)) as cache, cache:
+                cache.execute("CREATE TABLE IF NOT EXISTS annual_disclosure_reviews "
+                              "(source_id TEXT NOT NULL, review_key TEXT NOT NULL, result TEXT NOT NULL, "
+                              "PRIMARY KEY (source_id, review_key))")
+                cache.execute("INSERT OR IGNORE INTO annual_disclosure_reviews VALUES (?, ?, ?)",
+                              (source["source_id"], self._annual_review_key(fact),
+                               json.dumps({"fact": checked, "review": review}, sort_keys=True)))
+        if trace is not None:
+            receipt = review["outcomes"][fact["fact_id"]]
+            trace.finish(stage, {"status": "verified" if complete else "unresolved",
+                                 "unresolved_requirements": checked["unresolved_requirements"],
+                                 "gaps": receipt["gaps"], "candidates_considered": receipt["candidates_considered"],
+                                 "call_statuses": {name: call["status"] for name, call in review["calls"].items()}})
+        return self.inspect(source["source_id"]) if complete else source
+
+    def prepare_annual_evidence(
+        self, source: dict[str, Any], fiscal_year: int, *, trace: "QuestionTrace | None" = None,
+    ) -> dict[str, Any]:
+        from frag.citations import has_citable_amount
+
+        if source["provenance"]["kind"] == "synthetic":
+            return source
+        parent = trace.start("prepare_annual_evidence", {
+            "source_id": source["source_id"], "fiscal_year": fiscal_year,
+        }) if trace is not None else ""
+        exact = [] if source.get("model_assisted_recognition") else [
+            fact for fact in source["facts"] if fact["reporting_period"]["kind"] == "annual"
+            and fact["reporting_period"]["fiscal_year"] == fiscal_year
+            and fact["reporting_period"]["start"] and fact["reporting_period"]["end"]
+            and fact["metric"] == "reported_consolidated_revenue" and fact["scope"] == "consolidated"
+            and fact.get("value_kind", "actual") == "actual" and has_citable_amount(fact)
+            and all(fact["locators"].get(field) for field in ("metric_label", "year_header", "unit_header"))
+        ]
+        if len(exact) == 1:
+            fact, = exact
+            if trace is not None:
+                ref = [fact["fact_id"]]
+                stage = trace.start("annual_parser_observation", {"fiscal_year": fiscal_year}, parent_id=parent,
+                                    evidence_refs=ref)
+                trace.finish(stage, {field: fact[field] for field in ("status", "fact_id", "reporting_period",
+                             "raw_amount", "normalized_amount", "currency", "scale", "scope",
+                             "unresolved_requirements")} |
+                             {"value_locator": fact["locators"]["value"]})
+                trace.skip("annual_model_observation", "The original parser established the observation.",
+                           parent_id=parent)
+            if fact["status"] == "verified":
+                if trace is not None:
+                    trace.skip("annual_disclosure_review", "Preserved evidence already verifies the disclosures.",
+                               parent_id=parent)
+                    stage = trace.start("annual_disclosure_reuse", {"fact_id": fact["fact_id"]}, parent_id=parent,
+                                        evidence_refs=[fact["fact_id"]])
+                    trace.finish(stage, {
+                        "status": "verified",
+                        "reason": ("A complete review matches this observation."
+                                   if fact["fact_id"] in source.get("annual_disclosure_review_fact_ids", ())
+                                   else "Retained original evidence already verifies the disclosures."),
+                    })
+            elif (fact["status"] == "provisional" and "applicable_notes" in fact["unresolved_requirements"]
+                  and "recognition_coverage" not in fact):
+                source = self._review_parser_disclosures(source, fact, trace, parent)
+            elif trace is not None:
+                reason = "No separate disclosure review is required for this observation."
+                trace.skip("annual_disclosure_review", reason, parent_id=parent)
+                trace.skip("annual_disclosure_reuse", "There is no verified disclosure result to reuse.", parent_id=parent)
+        else:
+            if trace is not None:
+                trace.skip("annual_parser_observation", "No unique exact observation for the requested period.",
+                           parent_id=parent)
+            source = self.prepare_recognition_lookup(source, fiscal_year, naming_nomination_max_tokens=256,
+                                                     trace=trace, parent_id=parent)
+            if trace is not None:
+                reason = "Separate disclosure review requires an original parser observation."
+                trace.skip("annual_disclosure_review", reason, parent_id=parent)
+                trace.skip("annual_disclosure_reuse", reason, parent_id=parent)
+        if trace is not None:
+            trace.finish(parent, {"source_id": source["source_id"], "fiscal_year": fiscal_year})
+        return source
 
     def _recognition_identity(self, payload: Any) -> str:
         from frag.recognition_coverage import VERSION
@@ -296,17 +456,30 @@ class SourceStore:
 
     def prepare_recognition_lookup(
         self, source: dict[str, Any], fiscal_year: int, *, naming_nomination_max_tokens: int | None = None,
+        trace: "QuestionTrace | None" = None, parent_id: str = "",
     ) -> dict[str, Any]:
         """Recover a model-assisted observation on demand when the original parser found none."""
         if (self.recognition_model is None or source["provenance"]["kind"] == "synthetic"
                 or (source["facts"] and not source.get("model_assisted_recognition"))
                 or (fiscal_year not in source.get("recognition_retryable_years", ())
                     and any(fact["reporting_period"]["fiscal_year"] == fiscal_year for fact in source["facts"]))):
+            if trace is not None:
+                prepared = [fact for fact in source["facts"]
+                            if source.get("model_assisted_recognition")
+                            and fact["reporting_period"]["fiscal_year"] == fiscal_year]
+                if prepared:
+                    stage = trace.start("annual_model_observation", {"fiscal_year": fiscal_year}, parent_id=parent_id)
+                    trace.finish(stage, {"status": "preserved_observation"},
+                                 evidence_refs=[fact["fact_id"] for fact in prepared])
+                else:
+                    trace.skip("annual_model_observation", "The statement fallback did not run.", parent_id=parent_id)
             return source
         from frag.annual_periods import NAMING_MAX_TOKENS
         from frag.annual_statement_claims import interpret_statement
         from frag.revenue_selection import filing_inventory
 
+        stage = (trace.start("annual_model_observation", {"fiscal_year": fiscal_year}, parent_id=parent_id)
+                 if trace is not None else "")
         _, original = self.inspect_with_original(source["source_id"])
         selection = interpret_statement(
             filing_inventory(original), source, self.recognition_model, model_notes=True, note_year=fiscal_year,
@@ -318,6 +491,9 @@ class SourceStore:
                                           else naming_nomination_max_tokens),
         )
         facts = [fact for fact in selection["observations"] if fact["reporting_period"]["fiscal_year"] == fiscal_year]
+        if trace is not None:
+            trace.finish(stage, {"status": "observation_found" if facts else "evidence_unavailable"},
+                         evidence_refs=[fact["fact_id"] for fact in facts])
         if not facts:
             return source
         result = {key: selection[key] for key in ("diagnostics", "parser_version", "evidence_version",
@@ -355,7 +531,7 @@ class SourceStore:
         facts = []
         inventory = None
         for fact in result["facts"]:
-            if fact["status"] != "verified":
+            if fact["status"] != "verified" or fact["fact_id"] in result.get("annual_disclosure_review_fact_ids", ()):
                 facts.append(fact)
                 continue
             cache_key = self._recognition_identity(fact)

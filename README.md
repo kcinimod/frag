@@ -51,6 +51,10 @@ After updating FRAG, restart `frag serve` and reload the page so the browser
 and API use the same version.
 Offline review of saved sources uses only localhost.
 
+With a configured local model, Ask reviews unresolved disclosures for an
+exact annual revenue observation. It reuses completed reviews for the same
+evidence. If required disclosures remain unresolved, Ask shows an evidence gap.
+
 For the recognition coverage preview, add `--verify-recognition-coverage` to
 `frag serve` with a configured local model. Ask can reopen original note context
 for a missing policy and shows a specific gap when the policies do not cover the
@@ -59,8 +63,10 @@ consolidated amount. See the [preview and replay instructions](docs/RECOGNITION_
 Open **Ask** to see the trace diagram on the left and the conversation on the
 right. Enter an issuer and fiscal year, such as `NVIDIA FY2023 revenue`. The
 live trace records interpretation, filing reuse or acquisition, and evidence
-checks from the same request. **Retrieve evidence** includes the scope and index
-details. **View trace** recalls a prior turn in the current tab. Open **Sources**
+checks from the same request. Moving dashes identify the paths Ask took.
+Dim, static dashes stay visible for unused paths. A curved arrow shows a
+return to a prior evidence check. **Retrieve evidence** includes the scope and
+index details. **View trace** recalls a prior turn in the current tab. Open **Sources**
 to browse preserved filings, or use **Open source filing** from an answer or
 trace. On mobile, Ask
 opens to **Chat** and the **Trace** tab opens the diagram. Tap a verified answer

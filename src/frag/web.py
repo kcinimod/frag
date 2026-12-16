@@ -111,9 +111,11 @@ def create_app(
     intent_model: Planner | None = propose_question,
     trace_clock: Callable[[], float] = perf_counter,
     recognition_model: Model | None = None, recognition_model_id: str = "",
+    annual_review_model: Model | None = None,
 ) -> Flask:
-    if recognition_model is not None:
-        store = SourceStore(store.root, recognition_model=recognition_model, recognition_model_id=recognition_model_id)
+    if recognition_model is not None or annual_review_model is not None:
+        store = SourceStore(store.root, recognition_model=recognition_model, recognition_model_id=recognition_model_id,
+                            annual_review_model=annual_review_model)
     app = Flask(__name__, static_folder=str(assets.resolve()), static_url_path="")
     app.config.update(TRUSTED_HOSTS=["localhost", "127.0.0.1"], MAX_CONTENT_LENGTH=32 * 1024 * 1024)
 

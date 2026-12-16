@@ -190,13 +190,14 @@ main.trace-page { max-width: none; padding-inline: clamp(.8rem, 2vw, 2rem); }
 .trace-connector .trace-dashes {
   stroke: var(--trace-state, var(--trace-blue)); stroke-width: 2; stroke-dasharray: 7 6; fill: none;
 }
-.trace-connector[data-active=true] .trace-dashes {
-  stroke: var(--trace-accent); stroke-width: 3; animation: trace-progress .68s linear infinite;
+.trace-connector[data-taken=true] .trace-dashes {
+  stroke: var(--trace-state, var(--trace-accent)); stroke-width: 3; animation: trace-progress .68s linear infinite;
 }
-@keyframes trace-progress { to { stroke-dashoffset: -13; } }
+.trace-connector[data-taken=false] .trace-dashes { opacity: .35; }
+.trace-connector .trace-arrow { fill: var(--trace-state, var(--trace-accent)); }
+@keyframes trace-progress { to { stroke-dashoffset: var(--trace-dash-cycle, -13); } }
 .trace-connector[data-status=skipped] .trace-dashes { stroke-dasharray: 3 7; }
-.trace-connector[data-status=failed] .trace-dashes { stroke-width: 3; }
-.trace-connector[data-status=interrupted] .trace-dashes { stroke-dasharray: 7 3 3 7; }
+.trace-connector[data-status=interrupted] .trace-dashes { stroke-dasharray: 7 3 3 7; --trace-dash-cycle: -20; }
 .trace-inspector {
   position: fixed; z-index: 10; overflow: auto; overscroll-behavior: contain;
   border: 1px solid var(--trace-border); border-radius: .65rem; padding: 1rem;
@@ -231,5 +232,5 @@ main.trace-page { max-width: none; padding-inline: clamp(.8rem, 2vw, 2rem); }
   .trace-status { text-align: left; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .trace-connector[data-active=true] .trace-dashes { animation: none; }
+  .trace-connector[data-taken=true] .trace-dashes { animation: none; }
 }

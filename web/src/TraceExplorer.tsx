@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { CanvasStage } from './TraceCanvas';
-import { pendingClarification, traceHref, type TraceQuestion, type TraceRun, type TraceRuns, type TraceStage } from './traceRuns';
+import { isAnnualRoute, pendingClarification, traceHref, type TraceQuestion, type TraceRun, type TraceRuns, type TraceStage } from './traceRuns';
 
 const TraceCanvas = lazy(() => import('./TraceCanvas'));
 
@@ -9,6 +9,11 @@ const stageTitles: Record<string, string> = {
   resolve_request: 'Resolve request',
   acquire_filing: 'Find or acquire filing',
   retrieve_evidence: 'Retrieve evidence',
+  prepare_annual_evidence: 'Prepare annual evidence',
+  annual_parser_observation: 'Parser observation',
+  annual_model_observation: 'Model observation',
+  annual_disclosure_review: 'Review disclosures',
+  annual_disclosure_reuse: 'Reuse verified disclosures',
   check_evidence: 'Check evidence',
   propose_plan: 'Propose plan',
   validate_execute: 'Validate and execute',
@@ -18,6 +23,7 @@ const stageTitles: Record<string, string> = {
   recovery_get_parent: 'Fetch parent context',
   recovery_get_source: 'Fetch source context',
   recovery_calculate: 'Calculate growth',
+  recovery_recheck: 'Recheck evidence',
 };
 
 const stageStatuses = {
@@ -85,7 +91,7 @@ function flattenFlow(nodes: FlowStage[]): TraceStage[] {
   return nodes.flatMap(({ stage, children }) => [stage, ...flattenFlow(children)]);
 }
 
-function groupEvidenceRetrieval(run: TraceRun): TraceRun {
+function groupEvidenceRetrieval(run: TraceRun): TraceRun & { retrievalAlias?: { from: string; to: string } } {
   const scopeIndex = run.stages.findIndex(stage => stage.kind === 'load_scope' && !stage.parent_id);
   if (run.scope !== 'collection' || scopeIndex < 1) return run;
 
@@ -118,6 +124,7 @@ function groupEvidenceRetrieval(run: TraceRun): TraceRun {
   return {
     ...run,
     stages,
+    retrievalAlias: retrieval && { from: retrieval.id, to: grouped.id },
     currentStageId: retrieval && run.currentStageId === retrieval.id ? grouped.id : run.currentStageId,
   };
 }
@@ -152,7 +159,11 @@ function positionDetails(popup: HTMLElement, anchor: HTMLElement) {
   popup.style.top = `${clamp(popupTop, height - popup.offsetHeight - margin)}px`;
 }
 
-function TraceFlow({ run, visible, sourceLinks }: { run: TraceRun; visible: boolean; sourceLinks: ReactNode }) {
+function TraceFlow({ run, visible, sourceLinks }: {
+  run: ReturnType<typeof groupEvidenceRetrieval>;
+  visible: boolean;
+  sourceLinks: ReactNode;
+}) {
   const [inspected, setInspected] = useState<string>();
   const [panelOpen, setPanelOpen] = useState(false);
   const [hovered, setHovered] = useState<string>();
@@ -174,7 +185,7 @@ function TraceFlow({ run, visible, sourceLinks }: { run: TraceRun; visible: bool
   const reversed = [...run.stages].reverse();
   const lastExecuted = reversed.find(stage => stage.status !== 'skipped' && stage.kind !== 'return_outcome');
   const stopped = run.status === 'completed' && !answered
-    ? run.stages.find(stage => stage.status === 'skipped' && stage.kind !== 'return_outcome')
+    ? run.stages.find(stage => stage.status === 'skipped' && stage.kind !== 'return_outcome' && !isAnnualRoute(stage.kind))
     : undefined;
   const stopStage = stopped && (run.stages.find(stage => stage.id === stopped.parent_id) ??
     reversed.find(stage => stage.status === 'finished' && stage.kind !== 'return_outcome'));
@@ -226,10 +237,13 @@ function TraceFlow({ run, visible, sourceLinks }: { run: TraceRun; visible: bool
       const status = !isRunning && stage.status === 'running' ? 'interrupted' : stage.status;
       const duration = stage.duration_ms ?? (running && stage.start_ms !== undefined
         ? Math.max(0, estimatedServerTime - stage.start_ms) : undefined);
+      const returnTo = stage.input?.return_to_stage;
+      const retrievalAlias = run.retrievalAlias;
       return {
-        id: stage.id, title: titleFor(stage), status, statusLabel: stageStatuses[status],
+        id: stage.id, kind: stage.kind, title: titleFor(stage), status, statusLabel: stageStatuses[status],
         duration: duration === undefined ? undefined : timeLabel(duration), estimated: running,
         selected: selected?.id === stage.id, active: running && stage.id === activeId,
+        returnTo: typeof returnTo === 'string' ? (retrievalAlias?.from === returnTo ? retrievalAlias.to : returnTo) : undefined,
         highlighted: !!evidence && !!stage.evidence_refs?.includes(evidence),
         expanded: stagesByParent.has(stage.id) ? !collapsed.includes(stage.id) : undefined,
         children: describeStages(children),

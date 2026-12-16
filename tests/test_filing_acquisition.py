@@ -127,7 +127,9 @@ def test_collection_route_downloads_after_intent_validation_and_reuses_the_same_
     assert not store.root.exists()
 
     cold, stages = ask("NVIDIA FY2023 revenue")
-    assert [stage["kind"] for stage in stages[:3]] == ["resolve_request", "acquire_filing", "load_scope"]
+    assert [stage["kind"] for stage in stages[:4]] == [
+        "resolve_request", "acquire_filing", "prepare_annual_evidence", "load_scope",
+    ]
     assert stages[1]["output"]["status"] == "downloaded"
     assert cold["request"]["fiscal_year"] == 2023
     # The synthetic cover has no revenue statement. Acquisition alone must not release an amount.

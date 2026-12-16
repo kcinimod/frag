@@ -121,7 +121,10 @@ class CollectionIndex:
             identity = _source_identity(source)
             if identity["source_id"] != "sha256:" + identity["source_hash"]:
                 raise SourceError("Collection source identifier does not match its preserved hash.")
-            inputs.append(identity | {"evidence_hash": _fingerprint(source["facts"])})
+            inputs.append(identity | {"evidence_hash": _fingerprint(source["facts"])} | (
+                {"annual_disclosure_review_keys": source["annual_disclosure_review_keys"]}
+                if "annual_disclosure_review_keys" in source else {}
+            ))
             disclosure_metadata[identity["source_id"]] = {
                 "reviews": source.get("disclosure_reviews", {}),
                 "comparison": source.get("comparison_disclosure_candidates"),
@@ -306,7 +309,7 @@ def collection_excerpt(
     store: SourceStore, source_id: str, fact_id: str, fingerprint: str,
     citation_id: str | None = None, citation_hash: str | None = None,
 ) -> str:
-    source, original = store.inspect_with_original(source_id)
+    source, original = store.with_annual_reviews().inspect_with_original(source_id)
     identity = _source_identity(source)
     for fact in source["facts"]:
         entry = IndexedFact(fact, identity, set())
@@ -945,7 +948,7 @@ def _answer_growth(
 def _answer_bounded_growth(
     index: CollectionIndex, request: dict[str, Any], initial: list[IndexedFact], context_limit: int,
     actions: _GrowthActions, *, initial_context_limit: int | None, citations: _PinnedCitations | None,
-    retain_partial_context: bool, parent_id: str | None = None,
+    retain_partial_context: bool, parent_id: str | None = None, repeat_initial_check: bool = False,
 ) -> tuple[dict[str, Any], list[str], list[dict[str, Any]]]:
     trace = actions.trace
     if trace is not None:
@@ -958,9 +961,25 @@ def _answer_bounded_growth(
                 },
                 parent_id=parent_id, evidence_refs=[entry.fact["fact_id"] for entry in initial],
             )
-    answer, ids, context = _answer_growth(index, request, initial, context_limit, actions,
-                                         initial_context_limit=initial_context_limit, citations=citations,
-                                         retain_partial_context=retain_partial_context)
+    def check(
+        entries: list[IndexedFact], *, repeating: bool,
+    ) -> tuple[dict[str, Any], list[str], list[dict[str, Any]]]:
+        recheck = ""
+        if repeating and trace is not None and parent_id:
+            with trace.instrumentation():
+                recheck = trace.start(
+                    "recovery_recheck", {"return_to_stage": parent_id},
+                    parent_id=actions.trace_parent_id, evidence_refs=[entry.fact["fact_id"] for entry in entries],
+                )
+        answer, ids, context = _answer_growth(index, request, entries, context_limit, actions,
+                                             initial_context_limit=initial_context_limit, citations=citations,
+                                             retain_partial_context=retain_partial_context)
+        if trace is not None and recheck:
+            with trace.instrumentation():
+                trace.finish(recheck, {"status": answer["status"]}, evidence_refs=ids)
+        return answer, ids, context
+
+    answer, ids, context = check(initial, repeating=repeat_initial_check)
     missing = [issue["fiscal_year"] for issue in answer["issues"] if issue["code"] == "missing_fiscal_year"]
     selected: list[IndexedFact] = []
     if len(missing) == 1 and context_limit >= 2 and not actions.context_stalled:
@@ -983,9 +1002,7 @@ def _answer_bounded_growth(
             index.manifest["snapshot_id"], request["company_key"], request["prior_year"], request["current_year"],
         ))
     if selected:
-        answer, ids, context = _answer_growth(index, request, selected[:context_limit], context_limit, actions,
-                                             initial_context_limit=initial_context_limit, citations=citations,
-                                             retain_partial_context=retain_partial_context)
+        answer, ids, context = check(selected[:context_limit], repeating=True)
     if actions.limit:
         answer.update(stop_reason="budget_exhausted", budget_limit=actions.limit)
     elif answer["stop_reason"] != "sufficient_evidence":
@@ -1172,6 +1189,8 @@ def ask_collection(
     acquire_quarter: AcquireQuarter | None = None,
     clarification_context: Sequence[ClarificationTurn] = (),
 ) -> dict[str, Any]:
+    if isinstance(index, SourceStore):
+        index = index.with_annual_reviews()
     resolution_stage = (
         trace.start("resolve_request", {
             "question": question, "scope": "collection",
@@ -1237,11 +1256,10 @@ def _ask_collection(
             interpretation_outcome = {"status": exc.status, "message": str(exc)}
             acquisition = {"outcome": interpretation_outcome}
         else:
-            # Replaying a saved search uses the historical naming allowance.
-            selected_source = store.prepare_recognition_lookup(
-                selected_source, intent.request["fiscal_year"],
-                naming_nomination_max_tokens=256 if search_version is None else None,
-            )
+            year = intent.request["fiscal_year"]
+            # Replaying a saved search uses its pinned disclosures and the historical naming allowance.
+            selected_source = (store.prepare_annual_evidence(selected_source, year, trace=trace)
+                               if search_version is None else store.prepare_recognition_lookup(selected_source, year))
             acquisition = {"source_id": selected_source["source_id"]}
     if acquire is not None and intent is not None and intent.request and intent.request["operation"] == "growth":
         assert intent.issuer is not None
@@ -1372,6 +1390,7 @@ def _ask_collection(
             pinned_citations = _PinnedCitations(index.store, legacy_dated_comparison=index.legacy_dated_comparison)
             citations = None if search_version in (LEGACY_GROWTH_VERSION, LEGACY_BOUNDED_VERSION) else pinned_citations
             retain_partial_context = search_version in (None, GROWTH_SEARCH_VERSION, BOUNDED_SEARCH_VERSION)
+            repeat_initial_check = False
             if mode != "bounded":
                 answer, selected, context = _answer_growth(index, request, initial, context_limit,
                                                            initial_context_limit=initial_context_limit, citations=citations,
@@ -1379,6 +1398,7 @@ def _ask_collection(
                                                            trace=trace, parent_id=check_stage)
                 if mode == "auto" and answer["status"] == "evidence_unavailable":
                     mode = "bounded"
+                    repeat_initial_check = True
                     elapsed = _recovery_clock(trace)
             if mode == "bounded":
                 actions = _GrowthActions(index, request, eligible, budget, elapsed, pinned_citations, trace=trace)
@@ -1386,6 +1406,7 @@ def _ask_collection(
                     index, request, initial, context_limit, actions,
                     initial_context_limit=initial_context_limit, citations=citations,
                     retain_partial_context=retain_partial_context, parent_id=check_stage,
+                    repeat_initial_check=repeat_initial_check,
                 )
             result.update(answer)
             if growth_acquisition is not None and result["status"] == "evidence_unavailable":
@@ -1540,10 +1561,17 @@ def replay_collection(store: SourceStore, record: object) -> dict[str, Any]:
     if not isinstance(manifest, dict) or not isinstance(manifest.get("sources"), list):
         raise SourceError("The collection validation record must identify its source snapshot.")
     source_ids = set()
+    annual_review_keys: set[str] = set()
     for source in manifest["sources"]:
         if not isinstance(source, dict) or not isinstance(source.get("source_id"), str):
             raise SourceError("The collection validation record contains an invalid source identity.")
         source_ids.add(source["source_id"])
+        keys = source.get("annual_disclosure_review_keys", [])
+        if not isinstance(keys, list) or any(not isinstance(key, str) or not re.fullmatch(r"[a-f0-9]{64}", key)
+                                             for key in keys):
+            raise SourceError("The collection validation record contains an invalid disclosure review identity.")
+        annual_review_keys.update(keys)
+    store = store.with_annual_reviews(frozenset(annual_review_keys))
     index = CollectionIndex.build(store, source_ids)
     if manifest.get("index_version") == "collection-index-v1" and record["search_version"] == LEGACY_LOOKUP_VERSION:
         legacy_manifest = {

@@ -1,5 +1,15 @@
 # Decision log
 
+## Review exact parser observations before releasing annual revenue (#220)
+
+Ask reviews unresolved disclosures for an exact parser-produced annual
+observation. The review uses the original filing and preserves statement
+evidence. Store only a complete review for reuse against the same source
+and observation. Pin the applied review keys in saved collection lookups
+so later verification cannot change an older replay. Trace branch and
+return edges follow recorded execution.
+[Spec](ASK_DISCLOSURE_REVIEW_AND_TRACE_SPEC.md)
+
 ## Interpret the question before acquiring a filing (#186 and #187)
 
 Use the local model to interpret supported revenue questions. Validate the

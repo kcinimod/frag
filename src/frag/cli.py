@@ -163,13 +163,14 @@ def main(argv: Sequence[str] | None = None, *, intent_model: Planner | None = pr
             source, original = store.inspect_with_original(identity["source_id"])
             result = replay_revenue(source, saved, original=original)
         elif args.command == "index-collection":
-            result = CollectionIndex.build(store).manifest
+            result = CollectionIndex.build(store.with_annual_reviews()).manifest
         elif args.command == "ask-collection":
             collection_record: dict[str, Any] | None = {} if args.record else None
             if args.record and args.record.exists():
                 raise SourceError("Choose a new validation record path.")
             question = _read_question(args.question)
-            result = ask_collection(store, question, record=collection_record,
+            result = ask_collection(SourceStore(store.root, annual_review_model=review_recognition),
+                                    question, record=collection_record,
                                     context_limit=args.context_limit, initial_fact_limit=args.initial_fact_limit,
                                     initial_context_limit=args.initial_context_limit,
                                     mode=args.mode, budget=RecoveryBudget(args.max_calls, args.max_seconds),
@@ -214,7 +215,8 @@ def main(argv: Sequence[str] | None = None, *, intent_model: Planner | None = pr
                 raise SourceError("Port must be between 1 and 65535.")
             recognition_model = review_recognition if args.verify_recognition_coverage else None
             create_app(store, args.assets, intent_model=intent_model, recognition_model=recognition_model,
-                       recognition_model_id=question_model_alias()).run(host="127.0.0.1", port=args.port)
+                       recognition_model_id=question_model_alias(),
+                       annual_review_model=review_recognition).run(host="127.0.0.1", port=args.port)
             return 0
     except (SourceError, OSError, sqlite3.Error, json.JSONDecodeError) as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)

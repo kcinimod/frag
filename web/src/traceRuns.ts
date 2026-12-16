@@ -19,6 +19,15 @@ export type TraceStage = {
   evidence_refs?: string[];
 };
 
+export const annualRoutes = [
+  ['annual_parser_observation', 'annual_model_observation'],
+  ['annual_disclosure_review', 'annual_disclosure_reuse'],
+];
+
+export function isAnnualRoute(kind: string) {
+  return annualRoutes.some(routes => routes.includes(kind));
+}
+
 type TraceEvent = { version: 1; run_id: string; sequence: number } & (
   ({ type: 'run-start'; question_truncated?: boolean } & TraceQuestion) |
   { type: 'stage-start' | 'stage-finish' | 'stage-skip'; stage: TraceStage } |
@@ -70,7 +79,8 @@ function saveRuns(runs: TraceRun[]) {
         detailsOmitted: true,
         stages: run.stages.map(stage => ({
           ...stage,
-          input: stage.kind === 'resolve_request' ? stage.input : undefined,
+          input: stage.kind === 'resolve_request' ? stage.input :
+            typeof stage.input?.return_to_stage === 'string' ? { return_to_stage: stage.input.return_to_stage } : undefined,
           output: stage.kind === 'resolve_request' ? stage.output : undefined,
         })),
       })));
