@@ -4,6 +4,16 @@ Local, evidence-first SEC financial QA work in progress. The CLI and browser
 workspace preserve original source bytes and expose verified and provisional consolidated
 revenue for FY2022 and FY2023 from the selected Microsoft FY2023 10-K.
 
+## Ask workspace
+
+Ask shows the answer alongside the execution trace and links to the original
+filing evidence. The screenshot shows NVIDIA's Q2 FY2024 revenue and the agents
+that checked the original filing.
+
+![Ask workspace showing NVIDIA quarterly revenue alongside the discovery agent trace](docs/images/ask-workspace.png)
+
+[Open the Ask branch and local setup instructions](https://github.com/kcinimod/frag/tree/unified-ask#readme)
+
 From the repository root in Windows PowerShell, with uv installed:
 
 ```powershell
