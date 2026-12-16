@@ -1,5 +1,15 @@
 # Project status
 
+## Exact revenue breakdown reconciliation in Ask (#225)
+
+Ask verified Forestar's FY2025 consolidated revenue of USD 1,662,400,000.
+Qwen3-4B Q4_K_M confirmed the scope of Note 4 and the verifier tied the
+original tagged components to both the note total and the statement.
+The warm request reused the review without SEC calls, and offline replay
+reproduced both answers and original citations.
+[Spec](ASK_REVENUE_BREAKDOWN_RECONCILIATION_SPEC.md) ·
+[Implementation](https://github.com/kcinimod/frag/issues/226)
+
 ## Model-led consolidation discovery in Ask (#223)
 
 For exact provisional annual observations, the local model nominates original

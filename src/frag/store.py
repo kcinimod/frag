@@ -321,7 +321,7 @@ class SourceStore:
         evidence, review = interpret_notes(
             filing_inventory(original), {"facts": [fact]}, self.annual_review_model,
             fact["reporting_period"]["fiscal_year"], require_recognition_coverage=True, adjudicate_disclosure_scope=True,
-            nominate_consolidation=True,
+            nominate_consolidation=True, allow_undimensioned_breakdown=True,
         )
         checked, = evidence["facts"]
         complete = (set(fact["unresolved_requirements"]) == {"applicable_notes"}

@@ -3,12 +3,13 @@
 import gzip
 import json
 from pathlib import Path
+import re
 import sqlite3
 from typing import Any
 
 import pytest
 
-from frag.annual_note_claims import _nominate_consolidation, _targeted_discovery
+from frag.annual_note_claims import _nominate_consolidation, _targeted_discovery, interpret_notes
 from frag.collection import ask_collection, replay_collection
 from frag.filing_acquisition import acquire_annual_filing
 from frag.filing_claims import ClaimCalls
@@ -23,6 +24,7 @@ ORIGINAL_HASH = "42b1cb3f22631ce55631bc079f657cafa25fc6b7e81d37aaa84da4c6affbe4c
 CONSOLIDATION = "8:732537"
 CONSOLIDATION_HEADING = "8:732287"
 ORIGINAL_SCOPE = "accounts of Forestar Group Inc."
+EXACT_BREAKDOWN_STAGE = "notes-review-2025-exact-8:801050"
 
 
 def _intent(_: dict[str, Any]) -> str:
@@ -52,6 +54,147 @@ def _ask(client: Any) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
             stage = event["stage"]
             stages.setdefault(stage["kind"], {}).update(stage)
     return outcome, stages
+
+
+def _forestar_disclosure_model(stage: str, payload: dict[str, Any], *, complete: bool = True) -> str:
+    if stage == "notes-nominate-consolidation-2025":
+        return json.dumps({"claims": [CONSOLIDATION]})
+    request = json.loads(payload["messages"][1]["content"])
+    if stage == "notes-coverage-2025":
+        return json.dumps({"claims": [
+            {"stream": "consolidated_revenue", "scope_quote": "Q1", "policy_quote": "Q4"},
+        ]})
+    if stage == "notes-coverage-2025-confirm":
+        return json.dumps({"claims": [{"stream": "consolidated_revenue"}]})
+    claims = []
+    for key, candidate in request["candidates"].items():
+        status = "supported" if candidate["topic"] != "revenue_qualification" else "inapplicable"
+        if stage == EXACT_BREAKDOWN_STAGE:
+            assert key == "8:801050"
+            assert {ref for ref in candidate["sources"]} >= {
+                "8:794736", "8:797137", "8:799060", "8:801050",
+            }
+            status = "supported" if complete else "unresolved"
+        claims.append({"candidate": key, "status": status, "reason": "Authored scope decision."})
+    return json.dumps({"claims": claims})
+
+
+def test_forestar_ask_reconciles_original_undimensioned_components(
+    tmp_path: Path, forestar: tuple[SourceStore, dict[str, Any]],
+) -> None:
+    store, source = forestar
+    client = create_app(store, tmp_path, intent_model=_intent,
+                        annual_review_model=_forestar_disclosure_model).test_client()
+    answer, stages = _ask(client)
+    assert answer["status"] == "answered"
+    assert answer["fact"]["normalized_amount"] == "1662400000.0"
+    assert answer["fact"]["currency"] == "USD"
+    assert answer["fact"]["locators"]["value"]["table"] == 20
+    review = stages["annual_disclosure_review"]["output"]
+    assert review["status"] == "verified"
+    assert EXACT_BREAKDOWN_STAGE in review["call_statuses"]
+    note = {citation["id"]: citation for citation in answer["citations"]
+            if citation["locator"].get("table") == 25}
+    for ref, text in (("8-794736", "1,544.3"), ("8-797137", "\u2014"),
+                      ("8-799060", "118.1"), ("8-801050", "1,662.4")):
+        citation = note[f"disclosure-{ref}"]
+        response = client.get(citation["href"])
+        assert response.status_code == 200
+        assert text in response.get_data(as_text=True)
+    assert store.inspect(source["source_id"])["source_hash"] == ORIGINAL_HASH
+
+
+@pytest.mark.parametrize("control", ["wrong_period", "untagged_dash", "blank_amount", "duplicate_subtotal",
+                                    "trailing_row", "duplicate_concept", "aliased_concept", "rebound_transform",
+                                    "rebound_currency", "rebound_inline", "insufficient_precision",
+                                    "incomplete_scope"])
+def test_forestar_ask_withholds_without_exact_original_breakdown(
+    tmp_path: Path, forestar: tuple[SourceStore, dict[str, Any]], control: str,
+) -> None:
+    store, source = forestar
+    if control != "incomplete_scope":
+        # Synthetic variants of Note 4. Ingest through the original-file API to exercise the same Ask gate.
+        _, original = store.inspect_with_original(source["source_id"])
+        template = rb'(<ix:nonFraction\b[^>]*\bid="f-%d"[^>]*>)([^<]*)(</ix:nonFraction>)'
+        fact_id = 390 if control in {"untagged_dash", "blank_amount", "duplicate_subtotal", "rebound_transform"} else 393
+        match = re.search(template % fact_id, original)
+        assert match is not None
+        if control in {"duplicate_subtotal", "trailing_row"}:
+            row_start = original.rindex(b"<tr ", 0, match.start())
+            row_end = original.index(b"</tr>", match.end()) + len(b"</tr>")
+            row = original[row_start:row_end]
+            if control == "duplicate_subtotal":
+                duplicate = row.replace(b"Deferred development lot sales", b"Subtotal").replace(
+                    b"ContractWithCustomerLiabilityRevenueRecognized", b"RevenueFromDeferredLotSales",
+                )
+                assert duplicate != row
+                original = original[:row_end] + duplicate + original[row_end:]
+            else:
+                total = re.search(template % 396, original)
+                assert total is not None
+                total_end = original.index(b"</tr>", total.end()) + len(b"</tr>")
+                original = original[:total_end] + row + original[total_end:]
+        else:
+            edits = {
+                "wrong_period": (b'contextRef="c-1"', b'contextRef="c-8"'),
+                "duplicate_concept": (b"OtherRevenueExpenseFromRealEstateOperations",
+                                      b"RevenueFromContractWithCustomerIncludingAssessedTax"),
+                "aliased_concept": (b"us-gaap:OtherRevenueExpenseFromRealEstateOperations",
+                                    b"alias:RevenueFromContractWithCustomerIncludingAssessedTax"),
+                "rebound_transform": (b'format="ixt:fixed-zero"',
+                                      b'format="ixt:fixed-zero" xmlns:ixt="urn:synthetic:transform"'),
+                "rebound_currency": (b'unitRef="usd"', b'unitRef="usd" xmlns:iso4217="urn:synthetic:currency"'),
+                "rebound_inline": (b'unitRef="usd"', b'unitRef="usd" xmlns:ix="urn:synthetic:inline"'),
+                "insufficient_precision": (b'decimals="-5"', b'decimals="-6"'),
+            }
+            if control == "untagged_dash":
+                replacement = match[2]
+            elif control == "blank_amount":
+                replacement = b""
+            else:
+                before, after = edits[control]
+                assert before in match[1]
+                replacement = match[0].replace(before, after)
+            original = original[:match.start()] + replacement + original[match.end():]
+            if control == "aliased_concept":
+                namespace = b'xmlns:us-gaap="http://fasb.org/us-gaap/2025"'
+                assert namespace in original
+                original = original.replace(namespace, namespace + b' xmlns:alias="http://fasb.org/us-gaap/2025"', 1)
+        store = SourceStore(tmp_path / "synthetic-variant")
+        source = store.ingest_bytes(original, provenance="local_original", metadata=SourceMetadata(
+            company="Forestar Group Inc.", form="10-K",
+        ))
+        assert source["source_hash"] != ORIGINAL_HASH
+
+    def model(stage: str, payload: dict[str, Any]) -> str:
+        return _forestar_disclosure_model(stage, payload, complete=False)
+
+    reviewer = model if control == "incomplete_scope" else _forestar_disclosure_model
+    client = create_app(store, tmp_path, intent_model=_intent, annual_review_model=reviewer).test_client()
+    answer, stages = _ask(client)
+    assert answer["status"] == "evidence_unavailable"
+    assert "fact" not in answer
+    review = stages["annual_disclosure_review"]["output"]
+    assert review["status"] == "unresolved"
+    assert any("reconciliation to the consolidated total" in gap for gap in review["gaps"])
+    assert any(stage.startswith("notes-review-2025-exact-") for stage in review["call_statuses"]) == (
+        control == "incomplete_scope"
+    )
+    assert not (store.root / "recognition-coverage.sqlite3").exists()
+
+
+def test_undimensioned_reconciliation_is_scoped_to_exact_ask_disclosure_review(
+    forestar: tuple[SourceStore, dict[str, Any]],
+) -> None:
+    store, source = forestar
+    fact = next(fact for fact in source["facts"] if fact["reporting_period"]["fiscal_year"] == 2025)
+    _, original = store.inspect_with_original(source["source_id"])
+    result, review = interpret_notes(
+        filing_inventory(original), {"facts": [fact]}, _forestar_disclosure_model, 2025,
+        require_recognition_coverage=True, adjudicate_disclosure_scope=True, nominate_consolidation=True,
+    )
+    assert result["facts"][0]["unresolved_requirements"] == ["applicable_notes"]
+    assert EXACT_BREAKDOWN_STAGE not in review["calls"]
 
 
 def test_forestar_exact_provisional_reaches_native_review_during_model_outage(
@@ -128,7 +271,7 @@ def test_completed_review_reopens_original_citations_and_pins_both_replay_snapsh
         fact, = evidence["facts"]
         assert fact == base and fiscal_year == 2025 and inventory.original_sha256 == ORIGINAL_HASH
         assert options == {"require_recognition_coverage": True, "adjudicate_disclosure_scope": True,
-                           "nominate_consolidation": True}
+                           "nominate_consolidation": True, "allow_undimensioned_breakdown": True}
         reviews.append(fiscal_year)
         discovery = _targeted_discovery(inventory, fact["locators"]["value"]["table"])
         note = discovery.opening_notes[0][CONSOLIDATION]

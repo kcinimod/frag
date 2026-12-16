@@ -200,6 +200,8 @@ class StatementHTML(HTMLParser):
         self._continuation_tags: list[str] = []
         self._element_ids: Counter[str] = Counter()
         self._continuation_references: Counter[str] = Counter()
+        self._root_namespaces: dict[str, str | None] | None = None
+        self._namespace_declarations: dict[str, set[str | None]] = {}
         self._context: InlineContext | None = None
         self._context_field: EvidenceText | None = None
         self._context_member: EvidenceText | None = None
@@ -220,10 +222,26 @@ class StatementHTML(HTMLParser):
         self._ignored: str | None = None
         self._visibility = HTMLVisibility()
 
+    def root_qname(self, value: str | None) -> tuple[str, str] | None:
+        """Resolve names with an unambiguous root binding throughout the filing."""
+        prefix, _, local = (value or "").partition(":")
+        namespace = (self._root_namespaces or {}).get(prefix)
+        if (namespace is None or self._namespace_declarations.get(prefix) != {namespace}
+                or not re.fullmatch(r"[^\W\d][\w.-]*", local)):
+            return None
+        return namespace, local
+
     def handle_starttag(self, tag: str, attributes: list[tuple[str, str | None]]) -> None:
         if self._ignored:
             return
         attrs = dict(attributes)
+        if self._inventory:
+            declarations = [(key.removeprefix("xmlns:"), value)
+                            for key, value in attributes if key.startswith("xmlns:")]
+            if tag == "html" and self._root_namespaces is None:
+                self._root_namespaces = dict(declarations)
+            for prefix, namespace in declarations:
+                self._namespace_declarations.setdefault(prefix, set()).add(namespace)
         self._visibility.start(tag, attrs)
         self._start_cover_continuation(tag, attrs)
         if tag in {"script", "style"}:

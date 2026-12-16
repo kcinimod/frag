@@ -1,5 +1,16 @@
 # Decision log
 
+## Reconcile undimensioned annual revenue components exactly (#225)
+
+For exact provisional annual Ask observations, verify original components
+with undimensioned Inline XBRL tags when the dimension-based path cannot
+reconcile. Require the model to confirm that the disclosed rows are
+complete and non-overlapping. Check original tag identities, reporting
+context, currency and scale, and tie the component sum exactly to both the
+note and statement. Interpret a dash as zero only with a correctly bound
+explicit zero transform. Preserve separate recognition and release checks.
+[Spec](ASK_REVENUE_BREAKDOWN_RECONCILIATION_SPEC.md)
+
 ## Nominate original consolidation passages with the local model (#223)
 
 On the exact provisional annual Ask path, present up to twelve original
