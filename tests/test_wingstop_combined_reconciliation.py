@@ -9,6 +9,7 @@ from zipfile import ZipFile
 
 import pytest
 
+from frag.filing_claims import project_annual_lookup_replay
 from frag.annual_note_claims import NoteDiscoveryCache
 from test_model_periods import EVALUATION, PHASE, alter_original_heading, evaluation_case
 
@@ -75,7 +76,7 @@ def replay_combined(
         assert case["lookup"]["original_cell"] == baseline["lookup"]["original_cell"]
         assert all(case["citation_excerpts"][key] == value for key, value in baseline["citation_excerpts"].items())
         if year == 2024:
-            assert case == baseline
+            assert project_annual_lookup_replay(case, baseline) == baseline
     baseline_gaps, = (item["gaps"] for item in baseline["notes_interpretation"]["outcomes"].values())
     candidate_gaps, = (item["gaps"] for item in case["notes_interpretation"]["outcomes"].values())
     return {
@@ -112,7 +113,8 @@ def test_combined_wingstop_lookup_credits_statement_and_independent_partial_note
     assert all(after["required_disclosure_citations"].values())
     assert all(after["required_disclosure_citations"][topic] for topic, credit
                in before["required_disclosure_citations"].items() if credit)
-    assert result == json.loads(gzip.decompress(REPLAY_RECORDS.read_bytes()))[f"WING-{year}"]
+    saved_replay = json.loads(gzip.decompress(REPLAY_RECORDS.read_bytes()))[f"WING-{year}"]
+    assert result | {"case": project_annual_lookup_replay(case, saved_replay["case"])} == saved_replay
 
 
 @pytest.mark.parametrize("control", CONTROLS)
@@ -127,4 +129,5 @@ def test_combined_wingstop_lookup_requires_an_exact_breakdown_and_matching_parti
     assert "reconciliation to the consolidated total" in answer["message"]
     assert all(item["title"] != "Statement revenue reconciliation" for item in answer["citations"])
     assert any(item["id"] == "disclosure-8-1377596" for item in answer["citations"])
-    assert result == json.loads(gzip.decompress(REPLAY_RECORDS.read_bytes()))[control]
+    saved_replay = json.loads(gzip.decompress(REPLAY_RECORDS.read_bytes()))[control]
+    assert result | {"case": project_annual_lookup_replay(case, saved_replay["case"])} == saved_replay

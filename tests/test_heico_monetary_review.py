@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from frag.filing_claims import project_annual_lookup_replay
 from frag.annual_note_claims import NoteDiscoveryCache
 from frag.local_model import ModelUnavailable
 from test_model_periods import EVALUATION, alter_original_heading, evaluation_case
@@ -93,7 +94,8 @@ def test_heico_recovers_monetary_locators_from_the_retained_reply(
     monkeypatch: pytest.MonkeyPatch, year: int, focused_records: dict[str, Any],
 ) -> None:
     result, baseline = replay_heico(monkeypatch, year)
-    assert result == focused_records[f"HEI-{year}"]
+    saved_replay = focused_records[f"HEI-{year}"]
+    assert project_annual_lookup_replay(result, saved_replay) == saved_replay
     fact = result["lookup"]["fact"]
     assert fact is not None
     character, physical_cell, raw_amount, normalized = EXPECTED[year]

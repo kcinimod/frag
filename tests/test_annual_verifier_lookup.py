@@ -11,6 +11,8 @@ import sys
 from typing import Any
 from zipfile import ZipFile
 
+from frag.filing_claims import project_annual_lookup_replay
+
 ROOT = Path(__file__).resolve().parents[1]
 PHASE = ROOT / "artifacts/phase06"
 ARCHIVES = PHASE / "annual-lookup-evaluation"
@@ -36,7 +38,9 @@ def test_candidate_filing_lookup_replays_with_runner_inputs_only(tmp_path: Path)
     subprocess.run([sys.executable, "-B", str(Path(__file__).resolve()), str(tmp_path)], cwd=tmp_path, check=True)
     replayed = json.loads((tmp_path / "result.json").read_bytes())
     with ZipFile(retained) as records:
-        assert replayed == json.loads(gzip.decompress(records.read(member)))
+        saved = json.loads(gzip.decompress(records.read(member)))
+    projected = project_annual_lookup_replay(replayed["case"], saved["case"])
+    assert replayed | {"case": projected} == saved
 
 
 def replay_candidate(fixture: Path) -> None:

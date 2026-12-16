@@ -13,7 +13,7 @@ import sys
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from autodesk_notes_replay import standalone_lookups
+from autodesk_notes_replay import HISTORICAL_PLANNER_ALIAS, standalone_lookups
 from expanded_extraction_holdout import json_bytes, write_new
 from revenue_extraction_fresh_replay import block_sockets, hashed_bytes, locator_byte
 from reviewed_extraction_pilot import PHASE, RUNNER_SHA, Record, metadata, sources
@@ -156,12 +156,13 @@ def candidate_lookup(
 
     with patch.object(dated_revenue, "accounting_policy_notes", discover):
         selection = run_rules(inventory, source, include_statement_periods=True)
-    return standalone_lookups(original, source, selection, questions), passages, check
+    lookups = standalone_lookups(original, source, selection, questions, planner_alias=HISTORICAL_PLANNER_ALIAS)
+    return lookups, passages, check
 
 
 def ordinary_lookup(inventory: FilingInventory, original: bytes, source: Record, questions: list[Record]) -> Record:
     selection = run_rules(inventory, source, include_statement_periods=True)
-    return standalone_lookups(original, source, selection, questions)
+    return standalone_lookups(original, source, selection, questions, planner_alias=HISTORICAL_PLANNER_ALIAS)
 
 
 def span_contains(span: Record, point: dict[str, int]) -> bool:

@@ -9,6 +9,7 @@ from zipfile import ZipFile
 
 import pytest
 
+from frag.filing_claims import project_annual_lookup_replay
 from frag.annual_note_claims import NoteDiscoveryCache
 from frag.citations import citation_text
 from test_bdx_qualification_review import TAX_EXPENSE, disclosure_score
@@ -121,7 +122,9 @@ def test_fy2023_revenue_passes_after_separating_deductions_and_future_obligation
     assert score["outcome"] == "supported_answer"
     assert score["reopened_citations"] == score["citations"]
     assert all(score["required_disclosure_citations"].values())
-    assert result == json.loads(gzip.decompress(RECORDS.read_bytes()))["BDX-2023"]
+    saved_replay = json.loads(gzip.decompress(RECORDS.read_bytes()))["BDX-2023"]
+    projected = project_annual_lookup_replay(result["case"], saved_replay["case"])
+    assert result | {"case": projected} == saved_replay
 
 
 def test_fy2023_revenue_is_independent_of_recognition_reply_order(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -130,14 +133,18 @@ def test_fy2023_revenue_is_independent_of_recognition_reply_order(monkeypatch: p
     assert case["lookup"]["answer"]["status"] == "answered"
     assert case["lookup"]["fact"]["normalized_amount"] == "19372000000"
     assert "when the customer obtains control" in case["citation_excerpts"]["disclosure-8-1604126"]
-    assert result == json.loads(gzip.decompress(RECORDS.read_bytes()))["reordered_recognition"]
+    saved_replay = json.loads(gzip.decompress(RECORDS.read_bytes()))["reordered_recognition"]
+    projected = project_annual_lookup_replay(result["case"], saved_replay["case"])
+    assert result | {"case": projected} == saved_replay
 
 
 def test_fy2023_deductions_cannot_replace_a_supported_recognition_policy(monkeypatch: pytest.MonkeyPatch) -> None:
     result = deduction_timing_lookup(monkeypatch, 2023, recognition_review="unsupported")
     assert result["case"]["lookup"]["answer"]["status"] == "evidence_unavailable"
     assert "Provide original revenue recognition evidence for the annual consolidated observation." in result["gaps"]
-    assert result == json.loads(gzip.decompress(RECORDS.read_bytes()))["unsupported_recognition"]
+    saved_replay = json.loads(gzip.decompress(RECORDS.read_bytes()))["unsupported_recognition"]
+    projected = project_annual_lookup_replay(result["case"], saved_replay["case"])
+    assert result | {"case": projected} == saved_replay
 
 
 def test_fy2024_revenue_preserves_the_supported_answer(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -145,10 +152,12 @@ def test_fy2024_revenue_preserves_the_supported_answer(monkeypatch: pytest.Monke
     _, baseline = evaluation_case("BDX-2024", captures_path=CAPTURE)
     assert baseline["notes_interpretation"]["discovery"]["reused"]
     baseline["notes_interpretation"]["discovery"]["reused"] = False
-    assert result["case"] == baseline
+    assert project_annual_lookup_replay(result["case"], baseline) == baseline
     assert result["case"]["lookup"]["fact"]["normalized_amount"] == "20178000000"
     assert result["score"]["outcome"] == "supported_answer"
-    assert result == json.loads(gzip.decompress(RECORDS.read_bytes()))["BDX-2024"]
+    saved_replay = json.loads(gzip.decompress(RECORDS.read_bytes()))["BDX-2024"]
+    projected = project_annual_lookup_replay(result["case"], saved_replay["case"])
+    assert result | {"case": projected} == saved_replay
 
 
 @pytest.mark.parametrize(("control", "disputed_ref", "wording"), [
@@ -165,4 +174,6 @@ def test_fy2023_revenue_withholds_without_supported_timing(
     assert result["gaps"] == result["baseline"]["gaps"]
     assert wording in result["excerpts"][disputed_ref]
     assert f"disclosure-{disputed_ref.replace(':', '-')}" in case["citation_excerpts"]
-    assert result == json.loads(gzip.decompress(RECORDS.read_bytes()))[control]
+    saved_replay = json.loads(gzip.decompress(RECORDS.read_bytes()))[control]
+    projected = project_annual_lookup_replay(result["case"], saved_replay["case"])
+    assert result | {"case": projected} == saved_replay

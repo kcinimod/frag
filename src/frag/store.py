@@ -321,7 +321,7 @@ class SourceStore:
         evidence, review = interpret_notes(
             filing_inventory(original), {"facts": [fact]}, self.annual_review_model,
             fact["reporting_period"]["fiscal_year"], require_recognition_coverage=True, adjudicate_disclosure_scope=True,
-            nominate_consolidation=True, allow_undimensioned_breakdown=True,
+            nominate_consolidation=True, allow_undimensioned_breakdown=True, expand_consolidation=True,
         )
         checked, = evidence["facts"]
         complete = (set(fact["unresolved_requirements"]) == {"applicable_notes"}
@@ -343,7 +343,9 @@ class SourceStore:
                                  "gaps": receipt["gaps"], "candidates_considered": receipt["candidates_considered"],
                                  "call_statuses": {name: call["status"] for name, call in review["calls"].items()},
                                  **({"consolidation_nomination": receipt["consolidation_nomination"]}
-                                    if "consolidation_nomination" in receipt else {})})
+                                    if "consolidation_nomination" in receipt else {}),
+                                 **({"consolidation_passes": receipt["consolidation_passes"]}
+                                    if "consolidation_passes" in receipt else {})})
         return self.inspect(source["source_id"]) if complete else source
 
     def prepare_annual_evidence(

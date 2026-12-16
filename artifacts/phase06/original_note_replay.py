@@ -8,6 +8,7 @@ import re
 import sys
 
 from applicable_note_experiment import ALPHABET_ARCHIVE_SHA, BASELINE, CONTROLS_SHA, discover_policies, load_baseline
+from autodesk_notes_replay import HISTORICAL_PLANNER_ALIAS
 from expanded_extraction_holdout import json_bytes, write_new
 from expanded_note_discovery import INAPPLICABLE, candidate_sites, retrieve
 from frag.revenue_selection import FilingInventory, Selection, extract_selection, filing_inventory
@@ -61,7 +62,8 @@ def run(*, autodesk: bool = False) -> Record:
         selection = extract_selection(inventory, source, chosen, include_statement_periods=True)
         required = list(candidate_sites(inventory))
         records = discover(inventory, chosen)
-        candidate, assessments = evaluate(inventory, original, source, selection, questions, required, available=records)
+        candidate, assessments = evaluate(inventory, original, source, selection, questions, required,
+                                          planner_alias=HISTORICAL_PLANNER_ALIAS, available=records)
         filings[ticker] = {"original_sha256": inventory.original_sha256, "source_url": source["source_url"],
                            "search_row": trace["row"], "selection": selection["selected"], "discovered": records}
         replays[ticker] = original, questions, candidate, assessments
@@ -77,6 +79,7 @@ def run(*, autodesk: bool = False) -> Record:
                                                   discover=discover))
                 without_ancillary = [record for record in records if record["topic"] not in {"acquisition", "sales_model"}]
                 lookups, decisions = evaluate(inventory, original, source, selection, [latest], required,
+                                               planner_alias=HISTORICAL_PLANNER_ALIAS,
                                                available=without_ancillary)
                 controls["missed_ancillary_discovery"] = {
                     "lookup": lookups[latest["case_id"]], **decisions[latest["fiscal_year"]],
@@ -84,6 +87,7 @@ def run(*, autodesk: bool = False) -> Record:
                 without_hedge = [record for record in records if record["topic"] != "hedge"]
                 lookups, decisions = evaluate(inventory, original, source, selection, [latest],
                                                [site for site in required if site["topic"] != "hedge"],
+                                               planner_alias=HISTORICAL_PLANNER_ALIAS,
                                                available=without_hedge)
                 controls["missed_hedge_discovery"] = {
                     "lookup": lookups[latest["case_id"]], **decisions[latest["fiscal_year"]],

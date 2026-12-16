@@ -27,6 +27,7 @@ ACCESSION = "0000769397-25-000019"
 ORIGINAL_SHA = "8f8296f88b288b775baf5f8b312d44201ad339f401493eba726e9d5430e98de1"
 TRANSFER = Path(__file__).with_name("reviewed-extraction") / "transfer.json.gz"
 TRANSFER_SHA = "34db030d0ef1608157336bad7215a81870d1624102b3a9f2c73018095f0e7a8e"
+HISTORICAL_PLANNER_ALIAS = "frag-qwen25-15b-q4km"
 
 
 def filing_inputs() -> tuple[bytes, Record, list[Record]]:
@@ -110,7 +111,9 @@ def disclosure_inventory(inventory: FilingInventory) -> Record:
 def standalone_lookups(
     original: bytes, source: Record, selection: Record, questions: list[Record], *,
     render_citation: Callable[[bytes, str, Record], str | Record] = citation_text,
+    planner_alias: str | None = None,
 ) -> Record:
+    """Run local lookup controls with the recorded alias when replaying a historical capture."""
     evidence = {
         "facts": selection["observations"],
         **{key: selection[key] for key in (
@@ -122,8 +125,9 @@ def standalone_lookups(
         requests: list[Record] = []
 
         def planner(payload: Record) -> str:
-            requests.append(payload)
-            return lookup_plan(payload)
+            request = payload if planner_alias is None else payload | {"model": planner_alias}
+            requests.append(request)
+            return lookup_plan(request)
 
         answer = ask_revenue(source | evidence, question["question"], planner)
         facts = [item for item in evidence["facts"]
@@ -173,7 +177,7 @@ def main() -> None:
         "accession": ACCESSION, "original_sha256": ORIGINAL_SHA, "source_url": source["source_url"],
         "runner_sha256": RUNNER_SHA, "saved_transfer_sha256": TRANSFER_SHA,
         "selection": selection, "note_discovery": discovery,
-        "lookups": standalone_lookups(original, source, selection, questions),
+        "lookups": standalone_lookups(original, source, selection, questions, planner_alias=HISTORICAL_PLANNER_ALIAS),
         "disclosure_inventory": disclosure_inventory(inventory),
         "saved_repair": saved_repairs(original, source, questions),
     }

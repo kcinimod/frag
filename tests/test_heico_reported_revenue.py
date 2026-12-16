@@ -9,6 +9,7 @@ from zipfile import ZipFile
 
 import pytest
 
+from frag.filing_claims import project_annual_lookup_replay
 from frag.annual_note_claims import NoteDiscoveryCache
 from frag.citations import citation_text
 from test_avnet_revenue_breakdown import original_from_archive
@@ -146,7 +147,7 @@ def test_heico_lookup_distinguishes_reported_revenue_from_acquisition_disclosure
     assert score["reopened_citations"] == score["citations"] == len(excerpts)
     assert score["required_disclosure_citations"] == {"scope-1": True, "recognition-2": True, "acquisition-3": True}
     retained = json.loads(gzip.decompress(RECORDS.read_bytes()))[str(year)]
-    assert result == retained["case"]
+    assert project_annual_lookup_replay(result, retained["case"]) == retained["case"]
     assert score == retained["score"]
 
 
@@ -174,4 +175,5 @@ def test_heico_mixed_acquisition_passage_can_still_contradict_reported_net_sales
         PRO_FORMA_COMPETING_TOTAL: "synthetic_pro_forma_competing_total",
     }
     if passage in retained:
-        assert result == json.loads(gzip.decompress(RECORDS.read_bytes()))[retained[passage]]
+        saved_replay = json.loads(gzip.decompress(RECORDS.read_bytes()))[retained[passage]]
+        assert project_annual_lookup_replay(result, saved_replay) == saved_replay

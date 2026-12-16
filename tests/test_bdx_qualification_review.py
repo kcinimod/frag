@@ -10,6 +10,7 @@ from zipfile import ZipFile
 
 import pytest
 
+from frag.filing_claims import project_annual_lookup_replay
 from frag.annual_note_claims import NoteDiscoveryCache
 from frag.citations import citation_text
 from test_issuer_naming_review import append_synthetic_naming_passage
@@ -137,7 +138,7 @@ def test_bdx_revenue_lookup_excludes_an_independent_tax_expense(monkeypatch: pyt
         assert historical["lookup"]["answer"]["status"] == "evidence_unavailable"
         assert result["notes_interpretation"]["discovery"] == historical["notes_interpretation"]["discovery"]
     else:
-        assert result == historical
+        assert project_annual_lookup_replay(result, historical) == historical
     score = disclosure_score(original, result, year)
     assert score["exact_cell"] and score["exact_fiscal_year"]
     assert len(score["required_disclosure_citations"]) == 4
@@ -165,7 +166,8 @@ def test_bdx_revenue_lookup_excludes_an_independent_tax_expense(monkeypatch: pyt
 
 def test_bdx_revenue_lookup_keeps_a_consolidated_revenue_conflict(monkeypatch: pytest.MonkeyPatch) -> None:
     _, result, _ = lookup(monkeypatch, 2024, conflict=True)
-    assert result == json.loads(gzip.decompress(RECORDS.read_bytes()))["synthetic-conflict"]
+    saved_replay = json.loads(gzip.decompress(RECORDS.read_bytes()))["synthetic-conflict"]
+    assert project_annual_lookup_replay(result, saved_replay) == saved_replay
     answer = result["lookup"]["answer"]
     assert answer["status"] == "evidence_unavailable"
     assert "The reported consolidated revenue differs after the restatement." in answer["message"]
@@ -175,7 +177,8 @@ def test_bdx_revenue_lookup_keeps_a_consolidated_revenue_conflict(monkeypatch: p
 
 def test_bdx_revenue_lookup_with_a_reviewed_deduction_policy(monkeypatch: pytest.MonkeyPatch) -> None:
     original, result, _ = lookup(monkeypatch, 2023, review_deductions=True)
-    assert result == json.loads(gzip.decompress(RECORDS.read_bytes()))["authored-deduction-review"]
+    saved_replay = json.loads(gzip.decompress(RECORDS.read_bytes()))["authored-deduction-review"]
+    assert project_annual_lookup_replay(result, saved_replay) == saved_replay
     assert disclosure_score(original, result, 2023)["outcome"] == "supported_answer"
 
 
@@ -186,4 +189,5 @@ def test_bdx_tax_passage_with_applicable_conflict_still_withholds(monkeypatch: p
     assert "The tax passage also changes the reported consolidated amount." in answer["message"]
     assert any(isinstance(excerpt, str) and MIXED_TAX_CONFLICT in excerpt
                for excerpt in result["citation_excerpts"].values())
-    assert result == json.loads(gzip.decompress(RECORDS.read_bytes()))["mixed-tax-conflict"]
+    saved_replay = json.loads(gzip.decompress(RECORDS.read_bytes()))["mixed-tax-conflict"]
+    assert project_annual_lookup_replay(result, saved_replay) == saved_replay

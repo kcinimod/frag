@@ -110,7 +110,8 @@ def run(
                 if selection["observations"]:
                     lookups, decisions = evaluate(
                         inventory, original, source, selection, [question],
-                        list(candidate_sites(inventory)), available=disclosures, render_citation=render_citation,
+                        list(candidate_sites(inventory)), planner_alias=None, available=disclosures,
+                        render_citation=render_citation,
                     )
                     assessment = decisions.get(year, assessment)
                 else:

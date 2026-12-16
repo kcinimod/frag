@@ -9,6 +9,7 @@ from zipfile import ZipFile
 
 import pytest
 
+from frag.filing_claims import project_annual_lookup_replay
 from frag.annual_note_claims import NoteDiscoveryCache
 from test_issuer_naming_review import BASELINE
 from test_model_periods import EVALUATION, PHASE, alter_original_heading, evaluation_case
@@ -105,7 +106,8 @@ def test_wingstop_statement_reconciles_with_a_separate_partial_note(
     assert after["reopened_citations"] == after["citations"]
     assert all(after["required_disclosure_citations"][key] for key, credit
                in before["required_disclosure_citations"].items() if credit)
-    assert case == json.loads(gzip.decompress(REPLAY_RECORDS.read_bytes()))[f"WING-{year}"]
+    saved_replay = json.loads(gzip.decompress(REPLAY_RECORDS.read_bytes()))[f"WING-{year}"]
+    assert project_annual_lookup_replay(case, saved_replay) == saved_replay
 
 
 @pytest.mark.parametrize("control", CONTROL_EDITS)
@@ -121,7 +123,8 @@ def test_wingstop_lookup_withholds_when_statement_breakdown_does_not_reconcile(
     assert all("Statement revenue reconciliation" != citation["title"] for citation in lookup["answer"]["citations"])
     assert any("217,630" in excerpt and "1377596" in excerpt
                for excerpt in case["citation_excerpts"].values())
-    assert case == json.loads(gzip.decompress(REPLAY_RECORDS.read_bytes()))[control]
+    saved_replay = json.loads(gzip.decompress(REPLAY_RECORDS.read_bytes()))[control]
+    assert project_annual_lookup_replay(case, saved_replay) == saved_replay
 
 
 def test_wingstop_lookup_withholds_after_a_conflicting_note_review(monkeypatch: pytest.MonkeyPatch) -> None:

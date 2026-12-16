@@ -13,7 +13,7 @@ from zipfile import ZipFile
 from applicable_note_experiment import (
     ALPHABET_ARCHIVE_SHA, ALPHABET_ORIGINAL_SHA, BASELINE, CONTROLS_SHA, load_baseline, span_contains,
 )
-from autodesk_notes_replay import standalone_lookups
+from autodesk_notes_replay import HISTORICAL_PLANNER_ALIAS, standalone_lookups
 from expanded_extraction_holdout import json_bytes, write_new
 from frag.citations import citation_text
 from frag.income_html import original_span
@@ -97,11 +97,13 @@ def score(
 
 def evaluate(
     inventory: FilingInventory, original: bytes, source: Record, selection: Record,
-    questions: list[Record], records: list[Record], *, available: list[Record] | None = None,
+    questions: list[Record], records: list[Record], *, planner_alias: str | None,
+    available: list[Record] | None = None,
     render_citation: Callable[[bytes, str, Record], str | Record] = citation_text,
 ) -> tuple[Record, dict[int, Record]]:
     assessed, decisions = assess(inventory, selection, records if available is None else available, records)
-    return standalone_lookups(original, source, assessed, questions, render_citation=render_citation), decisions
+    return standalone_lookups(original, source, assessed, questions, render_citation=render_citation,
+                              planner_alias=planner_alias), decisions
 
 
 def supported_controls(discover: Discover | None = None) -> Record:
@@ -131,9 +133,11 @@ def supported_controls(discover: Discover | None = None) -> Record:
         questions = [{"case_id": ticker, "fiscal_year": year,
                       "question": f"What was reported consolidated revenue in FY{year}?"}]
         selection = run_rules(inventory, source, include_statement_periods=True)
-        ordinary = standalone_lookups(original, source, selection, questions)[ticker]
+        ordinary = standalone_lookups(original, source, selection, questions,
+                                      planner_alias=HISTORICAL_PLANNER_ALIAS)[ticker]
         records = discover(inventory, Selection(**selection["selected"])) if discover else []
-        evaluated, assessments = evaluate(inventory, original, source, selection, questions, records)
+        evaluated, assessments = evaluate(inventory, original, source, selection, questions, records,
+                                          planner_alias=HISTORICAL_PLANNER_ALIAS)
         lookup = evaluated[ticker]
         answer = lookup["answer"]
         original_answer = ordinary["answer"]
@@ -162,7 +166,8 @@ def inapplicable_control(
     block, = (block for block in inventory.document.blocks if block.locator() == point)
     locator = block_span(block)
     record = {"topic": topic, "locator": locator, "excerpt": original_span(inventory.lines, point, locator["end_exclusive"])}
-    evaluated, assessments = evaluate(inventory, original, source, selection, questions, [*records, record])
+    evaluated, assessments = evaluate(inventory, original, source, selection, questions, [*records, record],
+                                      planner_alias=HISTORICAL_PLANNER_ALIAS)
     decisions = {}
     for year, assessment in assessments.items():
         decision, = (item for item in assessment["decisions"] if item["locator"] == locator)
@@ -180,8 +185,10 @@ def negative_controls(
 ) -> Record:
     case, year = question["case_id"], question["fiscal_year"]
     missing, missing_checks = evaluate(inventory, original, source, selection, [question], records,
+                                      planner_alias=HISTORICAL_PLANNER_ALIAS,
                                       available=[record for record in records if record["topic"] != "recognition"])
     ancillary, ancillary_checks = evaluate(inventory, original, source, selection, [question], records,
+                                           planner_alias=HISTORICAL_PLANNER_ALIAS,
                                            available=[record for record in records if record["topic"] != "hedge"])
     # Put the conflict before the shortlist and preserve every original line and character coordinate after it.
     first = min((record["locator"]["start"]["line"], record["locator"]["start"]["character"] - 1)
@@ -207,7 +214,7 @@ def negative_controls(
         synthetic_selection = run_rules(synthetic_inventory, synthetic_source, include_statement_periods=True)
         conflict_records = records
     conflicting, conflict_checks = evaluate(synthetic_inventory, changed, synthetic_source, synthetic_selection,
-                                            [question], conflict_records)
+                                            [question], conflict_records, planner_alias=HISTORICAL_PLANNER_ALIAS)
     result = {}
     for name, lookup, report, original_sha, synthetic in (
         ("missing", missing[case], missing_checks[year], source["source_hash"], False),
@@ -246,11 +253,12 @@ def run(*, autodesk: bool = False) -> Record:
             raise ValueError(f"The {ticker} original differs from its pinned hash.")
         questions = [question for question in questions if question["case_id"] in prior["lookups"]]
         selection = run_rules(inventory, source, include_statement_periods=True)
-        ordinary = standalone_lookups(original, source, selection, questions)
+        ordinary = standalone_lookups(original, source, selection, questions, planner_alias=HISTORICAL_PLANNER_ALIAS)
         if json_bytes(ordinary) != json_bytes(prior["lookups"]):
             raise ValueError(f"The ordinary {ticker} lookups differ from the frozen replay.")
         records = shortlist(core_filing, expanded_filing)
-        candidate, assessments = evaluate(inventory, original, source, selection, questions, records)
+        candidate, assessments = evaluate(inventory, original, source, selection, questions, records,
+                                          planner_alias=HISTORICAL_PLANNER_ALIAS)
         filings[ticker] = {"original_sha256": digest, "source_url": source["source_url"]}
         for question in questions:
             case = question["case_id"]

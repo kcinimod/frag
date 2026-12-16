@@ -1,5 +1,6 @@
 """Replay qualification decisions at the normal annual revenue lookup boundary."""
 
+from copy import deepcopy
 import gzip
 from hashlib import sha256
 import importlib
@@ -10,6 +11,7 @@ from zipfile import ZipFile
 
 import pytest
 
+from frag.filing_claims import project_annual_lookup_replay
 from frag.annual_note_claims import NoteDiscoveryCache
 from test_issuer_naming_review import BASELINE
 from test_model_periods import EVALUATION, PHASE, alter_original_heading, evaluation_case
@@ -29,6 +31,50 @@ QUALIFICATIONS = {
     "DECK-2024": {"8:1421462": "share", "8:1453364": "SG&A"},
 }
 REPLAY_RECORDS = EVALUATION / "cava-deckers-qualification/cases.json.gz"
+
+
+@pytest.mark.parametrize("version", ["original-note-claims-v1", "original-note-claims-v2"])
+def test_legacy_review_projection_keeps_requests_decisions_answers_and_citations_exact(version: str) -> None:
+    saved: dict[str, Any] = {
+        "notes_interpretation": {
+            "version": version,
+            "calls": {"notes-review": {"request": {"model": "recorded-alias"}}},
+            "outcomes": {"fact": {"decisions": [{"status": "supported"}], "gaps": []}},
+        },
+        "lookup": {
+            "original_cell": {"locator": {"table": 1, "row": 2}},
+            "answer": {"status": "answered", "citations": [{"id": "revenue"}]},
+        },
+    }
+    current = deepcopy(saved)
+    review = current["notes_interpretation"]
+    review["review_schema_version"] = 2
+    review["outcomes"]["fact"]["candidates_considered"] = [{"id": "candidate-1"}]
+    assert project_annual_lookup_replay(current, saved) == saved
+    assert "review_schema_version" not in saved["notes_interpretation"]
+    assert "candidates_considered" not in saved["notes_interpretation"]["outcomes"]["fact"]
+
+    for path, changed in [
+        (("notes_interpretation", "calls", "notes-review", "request", "model"), "different-alias"),
+        (("notes_interpretation", "outcomes", "fact", "decisions", 0, "status"), "inapplicable"),
+        (("lookup", "original_cell", "locator", "row"), 3),
+        (("lookup", "answer", "status"), "evidence_unavailable"),
+        (("lookup", "answer", "citations", 0, "id"), "other-citation"),
+        (("notes_interpretation", "review_schema_version"), 3),
+    ]:
+        drifted = deepcopy(current)
+        parent: Any = drifted
+        for segment in path[:-1]:
+            parent = parent[segment]
+        parent[path[-1]] = changed
+        assert project_annual_lookup_replay(drifted, saved) != saved
+
+    tagged = deepcopy(current)
+    assert project_annual_lookup_replay(current, tagged) == tagged
+    tagged["notes_interpretation"]["outcomes"]["fact"]["candidates_considered"] = [{"id": "different"}]
+    assert project_annual_lookup_replay(current, tagged) != tagged
+    del tagged["notes_interpretation"]["review_schema_version"]
+    assert project_annual_lookup_replay(current, tagged) != tagged
 
 
 def conflicting_qualification(archive: bytes, conflict_kind: str) -> bytes:
@@ -143,7 +189,8 @@ def test_out_of_scope_disclosure_does_not_withhold_consolidated_revenue(
     assert after["outcome"] == "supported_answer"
     assert after["reopened_citations"] == after["citations"]
     assert before["required_disclosure_citations"] == after["required_disclosure_citations"]
-    assert case == json.loads(gzip.decompress(REPLAY_RECORDS.read_bytes()))[case_id]
+    saved_replay = json.loads(gzip.decompress(REPLAY_RECORDS.read_bytes()))[case_id]
+    assert project_annual_lookup_replay(case, saved_replay) == saved_replay
 
 
 @pytest.mark.parametrize("case_id", sorted(AMOUNTS.keys() - QUALIFICATIONS.keys()))
@@ -154,7 +201,7 @@ def test_previously_supported_lookup_replays_unchanged(monkeypatch: pytest.Monke
     # Each focused run opens a fresh cache. The cohort reuses discovery after
     # the first lookup for the same filing.
     saved["notes_interpretation"]["discovery"]["reused"] = False
-    assert case == saved
+    assert project_annual_lookup_replay(case, saved) == saved
 
 
 @pytest.mark.parametrize(("case_id", "conflict_kind", "wording"), [
@@ -174,4 +221,5 @@ def test_mixed_qualification_with_applicable_conflict_still_withholds(
     assert any(wording in excerpt for excerpt in case["citation_excerpts"].values())
     assert all(isinstance(excerpt, str) for excerpt in case["citation_excerpts"].values())
     assert "Allowance for doubtful accounts reduces revenue" not in lookup["answer"]["message"]
-    assert case == json.loads(gzip.decompress(REPLAY_RECORDS.read_bytes()))[conflict_kind]
+    saved_replay = json.loads(gzip.decompress(REPLAY_RECORDS.read_bytes()))[conflict_kind]
+    assert project_annual_lookup_replay(case, saved_replay) == saved_replay

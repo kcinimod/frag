@@ -9,6 +9,8 @@ from frag.local_model import InvalidModelResponse, ModelUnavailable, Recognition
 from frag.store import SourceError
 
 Model = Callable[[str, dict[str, Any]], str]
+NOTE_REVIEW_SCHEMA_VERSION = 2
+LEGACY_NOTE_REVIEW_VERSIONS = {"original-note-claims-v1", "original-note-claims-v2"}
 
 
 def position_reference(locator: dict[str, int]) -> str:
@@ -78,3 +80,28 @@ def replay_claim_call(saved: dict[str, Any], stage: str, request: dict[str, Any]
         if call.get("status") == error.__name__ and call.get("reply") is None:
             raise error(call["error"]) if isinstance(call.get("error"), str) else error()
     raise SourceError(f"The saved filing interpretation reply is missing at {stage}.")
+
+
+def project_annual_lookup_replay(case: dict[str, Any], saved: dict[str, Any]) -> dict[str, Any]:
+    """Compare a replay against a pre-schema-tag annual lookup capture."""
+    review = case.get("notes_interpretation")
+    previous = saved.get("notes_interpretation")
+    if (not isinstance(review, dict) or not isinstance(previous, dict)
+            or review.get("review_schema_version") != NOTE_REVIEW_SCHEMA_VERSION
+            or "review_schema_version" in previous
+            or previous.get("version") not in LEGACY_NOTE_REVIEW_VERSIONS
+            or review.get("version") != previous["version"]):
+        return case
+
+    outcomes = review["outcomes"]
+    if any(not isinstance(outcome.get("candidates_considered"), list) for outcome in outcomes.values()):
+        return case
+    previous_outcomes = previous["outcomes"]
+    projected_review = {key: value for key, value in review.items() if key != "review_schema_version"}
+    projected_review["outcomes"] = {
+        fact_id: {key: value for key, value in outcome.items() if key != "candidates_considered"}
+        if fact_id in previous_outcomes and "candidates_considered" not in previous_outcomes[fact_id]
+        else outcome
+        for fact_id, outcome in outcomes.items()
+    }
+    return case | {"notes_interpretation": projected_review}

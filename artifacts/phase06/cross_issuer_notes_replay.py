@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 from autodesk_notes_replay import (
-    TRANSFER_SHA, disclosure_inventory, saved_repairs, standalone_lookups, trace_selection,
+    HISTORICAL_PLANNER_ALIAS, TRANSFER_SHA, disclosure_inventory, saved_repairs, standalone_lookups, trace_selection,
 )
 from expanded_extraction_holdout import json_bytes, write_new
 from revenue_extraction_fresh_replay import block_sockets
@@ -39,7 +39,8 @@ def cross_issuer_trace() -> Record:
             "source_url": source["source_url"], "selection": selection,
             "note_discovery": discovery,
             "disclosure_inventory": disclosure_inventory(inventory),
-            "lookups": standalone_lookups(original, source, selection, annual_questions),
+            "lookups": standalone_lookups(original, source, selection, annual_questions,
+                                          planner_alias=HISTORICAL_PLANNER_ALIAS),
             "saved_repair": saved_repairs(original, source, questions),
         }
     if {filing["accession"] for filing in filings.values()} != ACCESSIONS:

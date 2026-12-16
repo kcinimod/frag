@@ -1,5 +1,15 @@
 # Project status
 
+## Consolidation discovery across note layouts and historical replay (#227)
+
+Annual Ask reviews now search numbered and lettered original notes and can
+run one later pass. Both the Note A and later Note 8 synthetic controls
+verified the original Forestar statement amount. The new reviewer also
+verified Buckle's genuine Note A policy in a disclosure-boundary diagnostic.
+The normal Buckle Ask lookup still stopped at statement extraction. The
+historical 12-case cohort replay again matched its saved bytes.
+[Spec and paired results](ASK_NOTE_DISCOVERY_AND_REPLAY_SPEC.md)
+
 ## Exact revenue breakdown reconciliation in Ask (#225)
 
 Ask verified Forestar's FY2025 consolidated revenue of USD 1,662,400,000.

@@ -10,14 +10,16 @@ from typing import Any
 import pytest
 
 from frag.annual_note_claims import _nominate_consolidation, _targeted_discovery, interpret_notes
+from frag.citations import disclosure_span_text
 from frag.collection import ask_collection, replay_collection
 from frag.filing_acquisition import acquire_annual_filing
-from frag.filing_claims import ClaimCalls
+from frag.filing_claims import ClaimCalls, position_reference
 from frag.local_model import ModelUnavailable
 from frag.lookup import ask_revenue, replay_revenue
 from frag.revenue_selection import FilingInventory, filing_inventory
-from frag.store import LEGACY_ANNUAL_DISCLOSURE_REVIEW_VERSION, SourceMetadata, SourceStore
+from frag.store import LEGACY_ANNUAL_DISCLOSURE_REVIEW_VERSION, SourceError, SourceMetadata, SourceStore
 from frag.web import create_app
+from test_opened_absent_periods import preserved_case
 
 QUESTION = "What revenue did Forestar Group Inc. report in FY2025?"
 ORIGINAL_HASH = "42b1cb3f22631ce55631bc079f657cafa25fc6b7e81d37aaa84da4c6affbe4c4"
@@ -271,7 +273,7 @@ def test_completed_review_reopens_original_citations_and_pins_both_replay_snapsh
         fact, = evidence["facts"]
         assert fact == base and fiscal_year == 2025 and inventory.original_sha256 == ORIGINAL_HASH
         assert options == {"require_recognition_coverage": True, "adjudicate_disclosure_scope": True,
-                           "nominate_consolidation": True, "allow_undimensioned_breakdown": True}
+                           "nominate_consolidation": True, "allow_undimensioned_breakdown": True, "expand_consolidation": True}
         reviews.append(fiscal_year)
         discovery = _targeted_discovery(inventory, fact["locators"]["value"]["table"])
         note = discovery.opening_notes[0][CONSOLIDATION]
@@ -348,6 +350,9 @@ def test_forestar_consolidation_nomination_via_normal_ask(
             assert separator and ORIGINAL_SCOPE in body.rsplit("<passage>", 1)[1]
             assert "<passage>Basis of Presentation\n" in content
             return json.dumps({"claims": references})
+        if stage == "notes-nominate-consolidation-2025-later":
+            assert ORIGINAL_SCOPE not in content
+            return json.dumps({"claims": []})
         request = json.loads(content)
         claims = []
         for key, candidate in request.get("candidates", {}).items():
@@ -373,6 +378,16 @@ def test_forestar_consolidation_nomination_via_normal_ask(
     assert review["consolidation_nomination"] == {
         "status": nomination_status, "references": references if nomination_status == "nominated" else [],
     }
+    opening, *later = review["consolidation_passes"]
+    assert opening["pass"] == "opening" and opening["status"] == nomination_status
+    assert opening["verified_references"] == ([CONSOLIDATION] if verify else [])
+    if verify:
+        assert opening["verification"] == "supported" and later == []
+    else:
+        fallback, = later
+        assert fallback == {"pass": "later", "stage": "notes-nominate-consolidation-2025-later",
+                            "status": "no_evidence", "references": [], "verification": "not_reviewed",
+                            "verified_references": [], "decisions": []}
     by_topic = {item["topic"] for item in review["candidates_considered"]}
     assert {"revenue_recognition", "revenue_breakdown"} <= by_topic <= reviewed
     assert ("consolidation" in reviewed) == (nomination_status == "nominated")
@@ -380,6 +395,134 @@ def test_forestar_consolidation_nomination_via_normal_ask(
     assert "applicable_notes" in review["unresolved_requirements"]
     assert answer["status"] == "evidence_unavailable"
     assert "fact" not in answer
+
+
+@pytest.mark.parametrize(("layout", "first_decision"), [
+    ("lettered", "supported"), ("late", "absent"), ("late", "inapplicable"),
+    ("late", "unresolved"), ("late", "conflicting"), ("late", "original_unavailable"),
+])
+def test_consolidation_passes_reopen_and_verify_original_spans(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, forestar: tuple[SourceStore, dict[str, Any]],
+    layout: str, first_decision: str,
+) -> None:
+    # Synthetic layouts derived from the preserved filing. The statement and breakdown remain intact.
+    store, source = forestar
+    _, original = store.inspect_with_original(source["source_id"])
+    marker = original.find(b"Summary of Significant Accounting Policies</ix:nonNumeric>")
+    assert marker != -1
+    ambiguous = b"The Company may consolidate some controlled entities, depending on the relevant circumstances."
+    if layout == "lettered":
+        start = original.rindex(b"Note 1", 0, marker)
+        original = original[:start] + original[start:].replace(b"Note 1", b"Note A", 1)
+    else:
+        start = original.index(b"The accompanying consolidated financial statements have been prepared", marker)
+        stop = original.index(b"</span>", start)
+        paragraph = original[start:stop]
+        initial = ambiguous if first_decision in {"unresolved", "conflicting"} else b""
+        original = original[:start] + initial.ljust(len(paragraph)) + original[stop:]
+        note = original.index(b"Earnings per Share</", original.index(b"Note 8", stop))
+        after_heading = original.index(b"</div>", note) + len(b"</div>")
+        original = original[:after_heading] + b"<div>" + paragraph + b"</div>" + original[after_heading:]
+    store = SourceStore(tmp_path / "synthetic-consolidation")
+    source = store.ingest_bytes(original, provenance="local_original", metadata=SourceMetadata(
+        company="Forestar Group Inc.", form="10-K",
+    ))
+    assert source["source_hash"] != ORIGINAL_HASH
+    calls: list[str] = []
+    nominated: list[str] = []
+
+    if first_decision == "original_unavailable":
+        def reopen(lines: list[str], locator: dict[str, Any]) -> str:
+            if position_reference(locator["start"]) == CONSOLIDATION_HEADING:
+                raise SourceError("Test opening span could not be reopened.")
+            return disclosure_span_text(lines, locator)
+
+        monkeypatch.setattr("frag.annual_note_claims.disclosure_span_text", reopen)
+
+    def model(stage: str, payload: dict[str, Any]) -> str:
+        calls.append(stage)
+        content = payload["messages"][1]["content"]
+        if stage.startswith("notes-nominate-consolidation-"):
+            passages = re.findall(r"<passage>(.*?)\nReference: ([0-9:]+)</passage>", content, re.S)
+            assert sum(len(text) for text, _ in passages) <= 6_000
+            if layout == "late" and not stage.endswith("-later"):
+                assert all(ORIGINAL_SCOPE not in text for text, _ in passages)
+                if first_decision == "absent":
+                    return json.dumps({"claims": []})
+                original_text = ("Basis of Presentation" if first_decision in {"inapplicable", "original_unavailable"}
+                                 else ambiguous.decode())
+                ref, = [ref for text, ref in passages if text.startswith(original_text)]
+                return json.dumps({"claims": [ref]})
+            expected_heading = "Note A" if layout == "lettered" else "Note 8"
+            assert any(text.startswith(expected_heading) for text, _ in passages)
+            ref, = [ref for text, ref in passages if ORIGINAL_SCOPE in text]
+            nominated.append(ref)
+            return json.dumps({"claims": [ref]})
+        result = json.loads(_forestar_disclosure_model(stage, payload))
+        if stage.startswith("notes-review-"):
+            candidates = json.loads(content)["candidates"]
+            for claim in result["claims"]:
+                candidate = candidates[claim["candidate"]]
+                if candidate["topic"] != "consolidation":
+                    continue
+                sources = candidate["sources"]
+                if layout == "late" and "-later-" not in stage:
+                    if first_decision == "inapplicable":
+                        assert sources[CONSOLIDATION_HEADING]["text"] == "Basis of Presentation"
+                    else:
+                        assert any(item["text"].startswith(ambiguous.decode()) for item in sources.values())
+                    claim["status"] = first_decision
+                else:
+                    ref, = nominated
+                    text = sources[ref]["text"]
+                    assert ORIGINAL_SCOPE in text
+                    suffix = ("the Company's net income equates to comprehensive income." if layout == "lettered"
+                              else "entities are recognized before income taxes.")
+                    assert text.endswith(suffix)
+        return json.dumps(result)
+
+    app = create_app(store, tmp_path, intent_model=_intent, annual_review_model=model)
+    client = app.test_client()
+    answer, stages = _ask(client)
+    review = stages["annual_disclosure_review"]["output"]
+    opening, *fallback = review["consolidation_passes"]
+    if layout == "lettered":
+        assert not fallback and opening["verified_references"] == nominated
+        assert not any("-later" in stage for stage in calls)
+    else:
+        assert opening["verification"] == ("not_reviewed" if first_decision == "absent" else "unverified")
+        assert [item["status"] for item in opening["decisions"]] == (
+            [] if first_decision in {"absent", "original_unavailable"} else [first_decision]
+        )
+        if first_decision == "original_unavailable":
+            assert opening["status"] == "original_unavailable" and opening["references"] == [CONSOLIDATION_HEADING]
+            assert "The opening consolidation references could not be reopened in the original filing." in review["gaps"]
+        later, = fallback
+        assert later["verified_references"] == nominated
+        nomination_stage = "notes-nominate-consolidation-2025-later"
+        review_stage = "notes-review-2025-consolidation-later-1"
+        assert calls.count(nomination_stage) == calls.count(review_stage) == 1
+        assert calls.index(nomination_stage) < calls.index(review_stage)
+    assert EXACT_BREAKDOWN_STAGE in review["call_statuses"]
+    if first_decision in {"unresolved", "conflicting", "original_unavailable"}:
+        assert answer["status"] == "evidence_unavailable"
+        assert "fact" not in answer
+        return
+    assert answer["status"] == "answered"
+    assert answer["fact"]["normalized_amount"] == "1662400000.0"
+    ref, = nominated
+    citation = next(item for item in answer["citations"] if item["id"] == f'disclosure-{ref.replace(":", "-")}')
+    response = client.get(citation["href"])
+    assert response.status_code == 200 and ORIGINAL_SCOPE in response.get_data(as_text=True)
+    heading = "Note A" if layout == "lettered" else "Note 8"
+    consolidation = [item for item in answer["citations"] if item["title"] == "Consolidation"]
+    governing, = [item for item in consolidation if item["id"] != citation["id"]]
+    opened_heading = client.get(governing["href"])
+    assert opened_heading.status_code == 200 and heading in opened_heading.get_data(as_text=True)
+    cold_call_count = len(calls)
+    warm, warm_stages = _ask(client)
+    assert warm == answer and len(calls) == cold_call_count
+    assert warm_stages["annual_disclosure_reuse"]["output"]["status"] == "verified"
 
 
 def test_nomination_accepts_a_numbered_note_heading_and_policy_in_one_original_span() -> None:
@@ -402,6 +545,32 @@ def test_nomination_accepts_a_numbered_note_heading_and_policy_in_one_original_s
     assert candidate.sources[ref].text == paragraph
     assert candidate.sources[ref].locator == note[ref].locator
     assert receipt == {"status": "nominated", "references": [ref]}
+
+
+def test_buckle_bare_lettered_note_enters_expanded_nomination_pool() -> None:
+    original, _, _, _ = preserved_case("BKE-2021")
+    inventory = filing_inventory(original)
+    discovery = _targeted_discovery(inventory, 14)
+    heading_ref, policy_ref = "8:668884", "8:673799"
+    heading = "A.SUMMARY OF SIGNIFICANT ACCOUNTING POLICIES"
+    policy = ("Principles of Consolidation - The consolidated financial statements include the accounts of "
+              "The Buckle, Inc. and its wholly-owned subsidiary. All intercompany accounts and transactions "
+              "have been eliminated in consolidation.")
+    assert discovery.opening_notes == ()
+
+    def nominate(stage: str, payload: dict[str, Any]) -> str:
+        assert stage == "notes-nominate-consolidation-2024"
+        content = payload["messages"][1]["content"]
+        assert f"<passage>{heading}\nReference: {heading_ref}</passage>" in content
+        assert f"<passage>{policy}\nReference: {policy_ref}</passage>" in content
+        return json.dumps({"claims": [policy_ref]})
+
+    candidates, receipt = _nominate_consolidation(
+        inventory, ClaimCalls(nominate), {"reporting_period": {"fiscal_year": 2024}}, discovery, expanded=True,
+    )
+    candidate, = candidates
+    assert {ref: source.text for ref, source in candidate.sources.items()} == {heading_ref: heading, policy_ref: policy}
+    assert receipt == {"status": "nominated", "references": [policy_ref]}
 
 
 def test_disclosure_review_cannot_clear_an_independent_statement_gap(

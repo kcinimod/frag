@@ -11,6 +11,7 @@ from zipfile import ZipFile
 
 import pytest
 
+from frag.filing_claims import project_annual_lookup_replay
 from frag.citations import citation_lines
 from frag.income_html import Cell, table_grid
 from frag.revenue_selection import FilingInventory, filing_inventory
@@ -133,7 +134,7 @@ def test_avnet_lookup_retains_the_frozen_disclosure_coverage(
         assert prior["notes_interpretation"]["discovery"]["reused"] is True
         assert result["notes_interpretation"]["discovery"]["reused"] is False
         prior["notes_interpretation"]["discovery"]["reused"] = False
-    assert result == prior
+    assert project_annual_lookup_replay(result, prior) == prior
     with ZipFile(EVALUATION / BASELINE) as captures:
         score = json.loads(gzip.decompress(captures.read("score.json.gz")))["cases"]["candidate"][case_id]
     assert score["citations"] == score["reopened_citations"] == len(result["citation_excerpts"])
@@ -189,7 +190,8 @@ def replay_rounded_control(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
 def test_lookup_rejects_a_well_formed_claim_for_the_rounded_original_total(monkeypatch: pytest.MonkeyPatch) -> None:
     result = replay_rounded_control(monkeypatch)
-    assert result == json.loads(gzip.decompress(CONTROL_RECORD.read_bytes()))
+    saved_replay = json.loads(gzip.decompress(CONTROL_RECORD.read_bytes()))
+    assert project_annual_lookup_replay(result, saved_replay) == saved_replay
     answer = result["lookup"]["answer"]
     assert answer["reason"] == "unverified"
     assert EXACT_TOTAL_GAP in answer["message"]

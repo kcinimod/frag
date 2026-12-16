@@ -1,5 +1,22 @@
 # Decision log
 
+## Search lettered and later notes in annual Ask review (#227)
+
+Use the first two original numbered or lettered notes for the opening
+nomination. If consolidation evidence is still unavailable, allow one
+bounded pass over the next six original notes. Record each pass and reopen
+its cited original heading and policy. Keep substantive conflicts, unresolved
+disclosures and original-source reopening errors as release blockers.
+
+## Preserve the meaning of historical replay records (#227)
+
+Version the disclosure receipt schema independently of the verifier
+algorithm. For older v1 and v2 records, compare the fields defined by their
+saved schema and retain exact checks of requests, decisions, evidence,
+answers and citations. Use the recorded planner alias in historical
+offline runners and the current alias for new lookups.
+[Spec](ASK_NOTE_DISCOVERY_AND_REPLAY_SPEC.md)
+
 ## Reconcile undimensioned annual revenue components exactly (#225)
 
 For exact provisional annual Ask observations, verify original components

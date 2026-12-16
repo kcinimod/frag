@@ -9,6 +9,7 @@ from zipfile import ZipFile
 
 import pytest
 
+from frag.filing_claims import project_annual_lookup_replay
 from frag.annual_note_claims import NoteDiscoveryCache
 from frag.income_html import table_grid
 from frag.revenue_selection import filing_inventory
@@ -245,14 +246,15 @@ def test_lookup_requires_a_complete_same_axis_breakdown_at_statement_precision(
                       if control != "empty" or position != GEOGRAPHIC_AMOUNTS[2]}
     assert all(f"disclosure-{position.replace(':', '-')}" in citations for position in opened_amounts)
     if control == "original":
-        assert result == prior
+        assert project_annual_lookup_replay(result, prior) == prior
     if control == "exact":
         assert answer["status"] == "answered"
     else:
         assert answer["reason"] == "unverified"
         assert "reconciliation to the consolidated total" in answer["message"]
     if control != "original":
-        assert result == json.loads(gzip.decompress(CONTROL_RECORD.read_bytes()))[control]
+        saved_replay = json.loads(gzip.decompress(CONTROL_RECORD.read_bytes()))[control]
+        assert project_annual_lookup_replay(result, saved_replay) == saved_replay
 
 
 @pytest.mark.parametrize("case_id", ["AVT-2022", "AVT-2023", "AVT-2024", "AVT-2025"])
@@ -264,7 +266,7 @@ def test_avnet_retains_combined_breakdown_gaps_and_grounded_absence(
         assert prior["notes_interpretation"]["discovery"]["reused"] is True
         assert result["notes_interpretation"]["discovery"]["reused"] is False
         prior["notes_interpretation"]["discovery"]["reused"] = False
-    assert result == prior
+    assert project_annual_lookup_replay(result, prior) == prior
     with ZipFile(EVALUATION / CAPTURES) as captures:
         score = json.loads(gzip.decompress(captures.read("score.json.gz")))["cases"]["candidate"][case_id]
     citations = result["citation_excerpts"]

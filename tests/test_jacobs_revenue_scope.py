@@ -10,6 +10,7 @@ from zipfile import ZipFile
 
 import pytest
 
+from frag.filing_claims import project_annual_lookup_replay
 from frag.annual_note_claims import NoteDiscoveryCache
 from frag.citations import citation_text
 from test_model_periods import EVALUATION, alter_original_heading, evaluation_case
@@ -162,7 +163,8 @@ def test_jacobs_lookup_reopens_consolidation_and_discontinued_scope(
     })
     assert "earnings from discontinued operations, net of tax (in thousands)" in discontinued_revenue
     assert f"{close}\nRevenues\n{printed_amount}" in discontinued_revenue
-    assert result == json.loads(gzip.decompress(RECORDS.read_bytes()))[f"J-{year}"]
+    saved_replay = json.loads(gzip.decompress(RECORDS.read_bytes()))[f"J-{year}"]
+    assert project_annual_lookup_replay(result, saved_replay) == saved_replay
 
 
 def test_jacobs_debt_paragraph_with_conflicting_revenue_still_withholds(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -171,4 +173,5 @@ def test_jacobs_debt_paragraph_with_conflicting_revenue_still_withholds(monkeypa
     assert answer["status"] == "evidence_unavailable"
     assert "contradicts the FY2025 consolidated revenue amount" in answer["message"]
     assert any(MIXED_DEBT_TEXT in excerpt for excerpt in result["citation_excerpts"].values())
-    assert result == json.loads(gzip.decompress(RECORDS.read_bytes()))["synthetic-mixed-debt-conflict"]
+    saved_replay = json.loads(gzip.decompress(RECORDS.read_bytes()))["synthetic-mixed-debt-conflict"]
+    assert project_annual_lookup_replay(result, saved_replay) == saved_replay
