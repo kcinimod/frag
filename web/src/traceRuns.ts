@@ -28,6 +28,11 @@ export function isAnnualRoute(kind: string) {
   return annualRoutes.some(routes => routes.includes(kind));
 }
 
+export function discoveryAgentRole(kind: string) {
+  const prefix = 'discovery_agent_';
+  return kind.startsWith(prefix) ? kind.slice(prefix.length) : undefined;
+}
+
 type TraceEvent = { version: 1; run_id: string; sequence: number } & (
   ({ type: 'run-start'; question_truncated?: boolean } & TraceQuestion) |
   { type: 'stage-start' | 'stage-finish' | 'stage-skip'; stage: TraceStage } |
@@ -81,7 +86,11 @@ function saveRuns(runs: TraceRun[]) {
           ...stage,
           input: stage.kind === 'resolve_request' ? stage.input :
             typeof stage.input?.return_to_stage === 'string' ? { return_to_stage: stage.input.return_to_stage } : undefined,
-          output: stage.kind === 'resolve_request' ? stage.output : undefined,
+          output: stage.kind === 'resolve_request' ? stage.output :
+            discoveryAgentRole(stage.kind) && stage.output ? {
+              status: stage.output.status,
+              reason: stage.output.reason,
+            } : undefined,
         })),
       })));
     }

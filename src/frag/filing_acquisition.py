@@ -225,6 +225,7 @@ def acquire_annual_filing(
     stage = trace.start("acquire_filing", {"issuer": issuer, "fiscal_year": fiscal_year}) if trace else ""
     try:
         source, reused = _acquire_annual_filing(store, issuer, fiscal_year, user_agent)
+        review_filing_selection(store, source, reused, {"issuer": issuer, "fiscal_year": fiscal_year}, trace, stage)
     except FilingAcquisitionError as error:
         if trace is not None:
             trace.finish(stage, {"status": error.status, "message": str(error)}, failed=True)
@@ -236,6 +237,36 @@ def acquire_annual_filing(
             **{field: source.get(field) for field in identity},
         })
     return source
+
+
+def review_filing_selection(
+    store: SourceStore, source: dict[str, Any], reused: bool, request: dict[str, Any],
+    trace: QuestionTrace | None, parent_id: str,
+) -> None:
+    """Have the filing agent identify the eligible original before downstream discovery."""
+    if not store.discovery_agents:
+        return
+    from frag.ask_agents import AgentResult, AgentStep, choose_reference, run_agents
+
+    source_id = source["source_id"]
+    fields = ("accession", "company", "filing_date", "form", "source_hash", "cik")
+    model = store.annual_review_model
+
+    def choose(_: dict[str, Any]) -> AgentResult:
+        if reused:
+            return AgentResult(source_id, "reused", (source_id,))
+        if model is None:
+            return AgentResult(None, "failed", details={"reason": "local_model_unavailable"})
+        return choose_reference(
+            model, "ask-discover-filing",
+            "Choose the preserved original SEC filing for the requested reporting issuer and period. "
+            "Issuer identity and fiscal coverage of the offered filing were checked against its original cover.",
+            request, {source_id: {field: source.get(field) for field in fields}},
+        )
+
+    selected = run_agents((AgentStep("filing", choose),), trace=trace, parent_id=parent_id)
+    if selected["filing"] != source_id:
+        raise FilingAcquisitionError("evidence_unavailable", "The filing agent could not select the verified original.")
 
 
 def _acquire_annual_filing(

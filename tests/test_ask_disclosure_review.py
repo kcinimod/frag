@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import sqlite3
+from time import perf_counter
 from typing import Any
 
 import pytest
@@ -18,6 +19,7 @@ from frag.local_model import ModelUnavailable
 from frag.lookup import ask_revenue, replay_revenue
 from frag.revenue_selection import FilingInventory, filing_inventory
 from frag.store import LEGACY_ANNUAL_DISCLOSURE_REVIEW_VERSION, SourceError, SourceMetadata, SourceStore
+from frag.trace import QuestionTrace
 from frag.web import create_app
 from test_opened_absent_periods import preserved_case
 
@@ -197,6 +199,57 @@ def test_undimensioned_reconciliation_is_scoped_to_exact_ask_disclosure_review(
     )
     assert result["facts"][0]["unresolved_requirements"] == ["applicable_notes"]
     assert EXACT_BREAKDOWN_STAGE not in review["calls"]
+
+
+@pytest.mark.parametrize(("breakdown_reply", "status"), [
+    (["8:801050"], "nominated"),
+    ([CONSOLIDATION], "invalid_references"),
+    ([], "no_evidence"),
+])
+def test_runtime_disclosure_agents_reopen_original_nominations(
+    forestar: tuple[SourceStore, dict[str, Any]], breakdown_reply: list[str], status: str,
+) -> None:
+    store, source = forestar
+    fact = next(fact for fact in source["facts"] if fact["reporting_period"]["fiscal_year"] == 2025)
+    _, original = store.inspect_with_original(source["source_id"])
+    events: list[dict[str, Any]] = []
+    trace = QuestionTrace(events.append, perf_counter, question=QUESTION, scope="collection", mode="completed")
+
+    def model(stage: str, payload: dict[str, Any]) -> str:
+        if stage.startswith("notes-discover-"):
+            passages = json.loads(payload["messages"][1]["content"])["passages"]
+            refs = {passage["reference"]: passage["text"] for passage in passages}
+            if stage == "notes-discover-revenue_recognition-2025":
+                assert any("recognized" in text.casefold() for text in refs.values())
+                claims = [next(ref for ref, text in refs.items() if "recognized" in text.casefold())]
+            elif stage == "notes-discover-revenue_breakdown-2025":
+                assert "8:801050" in refs
+                claims = breakdown_reply
+            else:
+                claims = []
+            return json.dumps({"claims": claims})
+        return _forestar_disclosure_model(stage, payload)
+
+    result, review = interpret_notes(
+        filing_inventory(original), {"facts": [fact]}, model, 2025, require_recognition_coverage=True,
+        adjudicate_disclosure_scope=True, allow_undimensioned_breakdown=True, discovery_agents=True, agent_trace=trace,
+    )
+    assert review["version"] == "original-note-claims-v7"
+    receipt = review["outcomes"][fact["fact_id"]]
+    breakdown = receipt["disclosure_agents"]["revenue_breakdown"]
+    stages = {stage["kind"]: stage["output"] for event in events if (stage := event.get("stage"))
+              and "output" in stage and stage["kind"].startswith("discovery_agent_")}
+    assert set(stages) == {f"discovery_agent_{role}" for role in (
+        "consolidation", "revenue_recognition", "revenue_breakdown", "revenue_qualification",
+    )}
+    assert breakdown["status"] == status
+    if status != "nominated":
+        assert result["facts"][0]["status"] == "provisional"
+        assert EXACT_BREAKDOWN_STAGE not in review["calls"]
+    else:
+        assert breakdown["references"] == ["8:801050"]
+        assert result["facts"][0]["status"] == "verified"
+        assert EXACT_BREAKDOWN_STAGE in review["calls"]
 
 
 def test_forestar_exact_provisional_reaches_native_review_during_model_outage(

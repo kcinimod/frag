@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { CanvasStage } from './TraceCanvas';
-import { isAnnualRoute, pendingClarification, traceHref, type TraceQuestion, type TraceRun, type TraceRuns, type TraceStage } from './traceRuns';
+import { discoveryAgentRole, isAnnualRoute, pendingClarification, traceHref, type TraceQuestion, type TraceRun, type TraceRuns, type TraceStage } from './traceRuns';
 
 const TraceCanvas = lazy(() => import('./TraceCanvas'));
 
@@ -29,8 +29,46 @@ const stageTitles: Record<string, string> = {
 const stageStatuses = {
   running: 'Running', finished: 'Finished', failed: 'Failed', skipped: 'Skipped', interrupted: 'Interrupted',
 };
+const agentTitles = new Map([
+  ['request', 'Request agent'],
+  ['filing', 'Filing agent'],
+  ['statement', 'Statement agent'],
+  ['period', 'Period agent'],
+  ['monetary', 'Monetary unit agent'],
+  ['consolidation', 'Consolidation agent'],
+  ['recognition', 'Revenue recognition agent'],
+  ['revenue_recognition', 'Revenue recognition agent'],
+  ['breakdown', 'Revenue breakdown agent'],
+  ['revenue_breakdown', 'Revenue breakdown agent'],
+  ['qualification', 'Revenue qualification agent'],
+  ['revenue_qualification', 'Revenue qualification agent'],
+  ['comparable', 'Comparability agent'],
+  ['cross_reference', 'Cross-reference agent'],
+]);
+const agentOutcomes = new Map([
+  ['selected', 'Selected'], ['reused', 'Reused'], ['no_evidence', 'No evidence'],
+  ['unresolved', 'Unresolved'], ['supported', 'Evidence found'],
+]);
 const runStatuses = { running: 'Running', completed: 'Completed', failed: 'Failed', interrupted: 'Interrupted' };
-const titleFor = (stage: TraceStage) => stageTitles[stage.kind] ?? fieldLabel(stage.kind);
+function titleFor(stage: TraceStage) {
+  const role = discoveryAgentRole(stage.kind);
+  return role ? agentTitles.get(role) ?? `${fieldLabel(role)} agent` : stageTitles[stage.kind] ?? fieldLabel(stage.kind);
+}
+
+function statusLabel(stage: TraceStage, status: keyof typeof stageStatuses) {
+  const outcome = stage.output?.status;
+  if (!discoveryAgentRole(stage.kind) || status !== 'finished' || typeof outcome !== 'string') return stageStatuses[status];
+  if (outcome === 'completed' && stage.evidence_refs?.length) return 'Evidence found';
+  return agentOutcomes.get(outcome) ?? fieldLabel(outcome);
+}
+
+function displayStatus(stage: TraceStage, running: boolean): keyof typeof stageStatuses {
+  const outcome = stage.output?.status;
+  if (stage.status === 'finished' && discoveryAgentRole(stage.kind) && (outcome === 'skipped' || outcome === 'failed')) {
+    return outcome;
+  }
+  return !running && stage.status === 'running' ? 'interrupted' : stage.status;
+}
 const modeLabel = (mode: TraceQuestion['mode']) => ({ filing: 'Selected filing',
   'one-pass': 'One pass', bounded: 'Bounded recovery', auto: 'Collection' })[mode];
 
@@ -185,11 +223,12 @@ function TraceFlow({ run, visible, sourceLinks }: {
   const reversed = [...run.stages].reverse();
   const lastExecuted = reversed.find(stage => stage.status !== 'skipped' && stage.kind !== 'return_outcome');
   const stopped = run.status === 'completed' && !answered
-    ? run.stages.find(stage => stage.status === 'skipped' && stage.kind !== 'return_outcome' && !isAnnualRoute(stage.kind))
+    ? run.stages.find(stage => stage.status === 'skipped' && stage.kind !== 'return_outcome' &&
+      !isAnnualRoute(stage.kind) && !discoveryAgentRole(stage.kind))
     : undefined;
   const stopStage = stopped && (run.stages.find(stage => stage.id === stopped.parent_id) ??
     reversed.find(stage => stage.status === 'finished' && stage.kind !== 'return_outcome'));
-  const finalStage = reversed.find(stage => stage.status === 'failed') ?? stopStage ??
+  const finalStage = reversed.find(stage => stage.status === 'failed' && (!answered || !discoveryAgentRole(stage.kind))) ?? stopStage ??
     reversed.find(stage => stage.kind === (answered ? 'return_outcome' : 'check_evidence') && stage.status === 'finished') ?? lastExecuted;
   const selected = run.stages.find(stage => stage.id === (hovered ?? inspected)) ??
     (run.status === 'running' ? current : finalStage);
@@ -234,13 +273,15 @@ function TraceFlow({ run, visible, sourceLinks }: {
   function describeStages(stages: FlowStage[]): CanvasStage[] {
     return stages.map(({ stage, children }) => {
       const running = isRunning && stage.status === 'running';
-      const status = !isRunning && stage.status === 'running' ? 'interrupted' : stage.status;
+      const status = displayStatus(stage, isRunning);
       const duration = stage.duration_ms ?? (running && stage.start_ms !== undefined
         ? Math.max(0, estimatedServerTime - stage.start_ms) : undefined);
       const returnTo = stage.input?.return_to_stage;
       const retrievalAlias = run.retrievalAlias;
       return {
-        id: stage.id, kind: stage.kind, title: titleFor(stage), status, statusLabel: stageStatuses[status],
+        id: stage.id, kind: stage.kind, title: titleFor(stage), status, statusLabel: statusLabel(stage, status),
+        agentOutcome: discoveryAgentRole(stage.kind) && status === 'finished' && typeof stage.output?.status === 'string'
+          ? stage.output.status : undefined,
         duration: duration === undefined ? undefined : timeLabel(duration), estimated: running,
         selected: selected?.id === stage.id, active: running && stage.id === activeId,
         returnTo: typeof returnTo === 'string' ? (retrievalAlias?.from === returnTo ? retrievalAlias.to : returnTo) : undefined,
@@ -394,7 +435,7 @@ function TraceFlow({ run, visible, sourceLinks }: {
                 <button type="button" className="trace-close" aria-label="Close stage details" ref={closeButton}
                   onClick={closePanel}>×</button>
               </div>
-              <p>{stageStatuses[!isRunning && selected.status === 'running' ? 'interrupted' : selected.status]}</p>
+              <p>{statusLabel(selected, displayStatus(selected, isRunning))}</p>
               <p className="muted">{selected.start_ms !== undefined && `Starts at ${timeLabel(selected.start_ms)}`}
                 {selected.duration_ms !== undefined && ` · ${timeLabel(selected.duration_ms)} measured`}</p>
               <div className="trace-step-buttons">

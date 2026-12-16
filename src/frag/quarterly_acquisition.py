@@ -4,7 +4,7 @@ import re
 from typing import Any
 
 from frag.dated_revenue import _cover
-from frag.filing_acquisition import FilingAcquisitionError
+from frag.filing_acquisition import FilingAcquisitionError, review_filing_selection
 from frag.income_html import StatementHTML
 from frag.quarterly_revenue import quarterly_cover_period_end_document
 from frag.sec import (
@@ -25,6 +25,10 @@ def acquire_quarterly_filing(
     }) if trace is not None else ""
     try:
         source, reused = _acquire(store, issuer.strip(), fiscal_year, fiscal_quarter, user_agent)
+        review_filing_selection(
+            store, source, reused, {"issuer": issuer, "fiscal_year": fiscal_year, "fiscal_quarter": fiscal_quarter},
+            trace, stage,
+        )
     except FilingAcquisitionError as error:
         if trace is not None:
             trace.finish(stage, {"status": error.status, "message": str(error)}, failed=True)

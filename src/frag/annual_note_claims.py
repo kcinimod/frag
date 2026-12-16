@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from fractions import Fraction
+from hashlib import sha256
 from html import escape
 import json
 import re
@@ -25,6 +26,7 @@ if TYPE_CHECKING:
     from frag.bounded_disclosure_review import BoundedDisclosureReview
     from frag.recognition_coverage import Coverage
     from frag.revenue_selection import FilingInventory
+    from frag.trace import QuestionTrace
 
 Record = dict[str, Any]
 REQUIRED_TOPICS = ("consolidation", "revenue_recognition", "revenue_breakdown")
@@ -41,6 +43,8 @@ CONSOLIDATION_OPENING_COUNT = 2
 CONSOLIDATION_LATER_COUNT = 6
 CONSOLIDATION_PASS_CHARACTERS = 6_000
 NOTE_NUMBER = re.compile(r"\bnotes?\s+(\d+)\b", re.I)
+LINKED_NOTE = re.compile(r"\bnotes?\s+(\d+|[a-z])\b", re.I)
+LETTERED_NOTE = re.compile(r"^(?:note\s+)?([a-z])\s*[.:\u2013\u2014-]\s*[a-z]", re.I)
 NOTE_HEADING = re.compile(r"^(?:note\s+)?(\d+)\s*[.:–—-]\s*[a-z]", re.I)
 REVENUE_LABEL = re.compile(r"\b(?:revenue|(?:net )?sales)\b", re.I)
 REVENUE_SECTION = re.compile(r"^(?:net )?(?:revenues?|sales)\s*:?$", re.I)
@@ -557,12 +561,14 @@ def _consolidation_verification(receipt: Record, decisions: list[Record]) -> Rec
 
 def _referenced_note_candidates(
     narrative: list[tuple[str, NoteSource]], references: dict[str, NoteSource],
+    *, lettered: bool = False,
 ) -> tuple[list[NoteCandidate], list[str]]:
-    headings = [(index, match[1]) for index, (_, source) in enumerate(narrative)
-                if (match := NOTE_HEADING.match(source.text))]
+    headings = [(index, match[1].casefold()) for index, (_, source) in enumerate(narrative)
+                if (match := NOTE_HEADING.match(source.text) or (lettered and LETTERED_NOTE.match(source.text)))]
+    link_pattern = LINKED_NOTE if lettered else NOTE_NUMBER
     candidates, gaps = [], []
     for key, reference in references.items():
-        for number in dict.fromkeys(NOTE_NUMBER.findall(reference.text)):
+        for number in dict.fromkeys(label.casefold() for label in link_pattern.findall(reference.text)):
             matched = False
             for sequence, (index, label) in enumerate(headings):
                 if label != number:
@@ -942,13 +948,14 @@ def _geographic_sales_start(sources: dict[str, NoteSource], header_row: int, tot
 
 def _rounded_breakdown(
     inventory: "FilingInventory", calls: ClaimCalls, fact: Record, discovery: NoteDiscovery, decisions: list[Record],
+    *, nominated: set[str] | None = None,
 ) -> Record | None:
     rejected_totals = {decision["total"] for decision in decisions
                        if decision["topic"] == "revenue_breakdown" and decision["status"] != "supported"}
     candidates = (candidate for cells in discovery.tables.values()
                   for candidate in _observation_tables(inventory, fact, cells, allow_rounding=True))
     for candidate in candidates:
-        if candidate.total in rejected_totals:
+        if candidate.total in rejected_totals or (nominated is not None and candidate.total not in nominated):
             continue
         if any(re.search(r"\b(?:pro forma|hypothetical|constant currency|non[- ]GAAP|forecast)\b", source.text, re.I)
                for source in candidate.sources.values()):
@@ -1143,6 +1150,8 @@ def _targeted_review(
     considered: dict[str, Record] | None = None, *, consolidation_candidates: list[NoteCandidate] | None = None,
     allow_undimensioned_breakdown: bool = False, consolidation_passes: list[Record] | None = None,
     original_consolidation: ConsolidationPassages | None = None,
+    agent_receipts: dict[str, Record] | None = None, agent_trace: "QuestionTrace | None" = None,
+    agent_parent_id: str | None = None, allow_rounded_breakdown: bool = False,
 ) -> tuple[list[Record], list[str], bool]:
     candidates = [*_policy_candidates(discovery.passages, discovery.policy_containers, discovery.note_boundaries,
                                       include_consolidation=consolidation_candidates is None),
@@ -1163,6 +1172,42 @@ def _targeted_review(
     acquisition_basis: dict[str, dict[str, int]] = {}
     later_started = 0
     year = fact["reporting_period"]["fiscal_year"]
+    if agent_receipts is not None and original_consolidation is not None:
+        from frag.annual_disclosure_agents import discover_disclosures
+
+        statement_refs = _statement_references(inventory, fact["locators"]["value"]["table"])
+        statement_links = {ref: source for ref, source in statement_refs.items()
+                           if LINKED_NOTE.search(source.text)}
+        rounded = [
+            candidate for cells in discovery.tables.values()
+            for candidate in _observation_tables(inventory, fact, cells, allow_rounding=True)
+            if _component_reconciliation(inventory, fact, candidate, allow_rounding=True) is not None
+        ] if allow_rounded_breakdown else []
+        selections, receipts = discover_disclosures(
+            inventory, calls, fact, original_consolidation, candidates, rounded, statement_links,
+            agent_trace, agent_parent_id,
+        )
+        agent_receipts.update(receipts)
+        candidates = [candidate for candidate in candidates if candidate.topic != "revenue_breakdown"
+                      or candidate in selections["revenue_breakdown"]]
+        for topic in ("revenue_recognition", "revenue_qualification"):
+            for candidate in selections[topic]:
+                if candidate not in candidates:
+                    candidates.append(candidate)
+                if topic == "revenue_qualification":
+                    links = {ref: source for ref, source in candidate.sources.items() if ref in statement_links}
+                    if links:
+                        linked_notes, linked_gaps = _referenced_note_candidates(
+                            original_consolidation.narrative, links, lettered=True,
+                        )
+                        candidates.extend(note for note in linked_notes if note not in candidates)
+                        gaps.extend(linked_gaps)
+        for topic, receipt in receipts.items():
+            if receipt["status"] == "nominated" or (
+                topic == "revenue_qualification" and receipt["status"] == "no_evidence"
+            ):
+                continue
+            gaps.append(f"Original {topic.replace('_', ' ')} discovery did not complete ({receipt['status']}).")
 
     def batches() -> Iterator[tuple[str, dict[str, NoteCandidate]]]:
         nonlocal later_started
@@ -1180,9 +1225,17 @@ def _targeted_review(
         if original_consolidation is None:
             later_candidates, receipt = _nominate_consolidation(inventory, calls, fact, discovery, later=True)
         else:
-            later_candidates, receipt = _nominate_original_consolidation(
-                inventory, calls, fact, original_consolidation, later=True,
-            )
+            def nominate_later() -> tuple[list[NoteCandidate], Record]:
+                return _nominate_original_consolidation(inventory, calls, fact, original_consolidation, later=True)
+
+            if agent_receipts is None:
+                later_candidates, receipt = nominate_later()
+            else:
+                from frag.annual_disclosure_agents import run_consolidation
+
+                later_candidates, receipt = run_consolidation(
+                    nominate_later, agent_trace, agent_parent_id, later=True,
+                )
             receipt["reason"] = (
                 "The opening pass nominated no usable reference." if first["status"] != "nominated"
                 else "The opening reference did not pass applicability review."
@@ -2114,11 +2167,13 @@ def interpret_notes(
     require_recognition_coverage: bool = False, adjudicate_disclosure_scope: bool = False,
     nominate_consolidation: bool = False, allow_undimensioned_breakdown: bool = False,
     expand_consolidation: bool = False, model_led_consolidation: bool = False,
+    discovery_agents: bool = False, agent_trace: "QuestionTrace | None" = None,
+    agent_parent_id: str | None = None,
 ) -> tuple[Record, Record]:
     """Discover and evaluate original notes, then apply the verified-fact gate."""
     facts = evidence["facts"]
     if (allow_rounded_breakdown or require_recognition_coverage or adjudicate_disclosure_scope
-            or nominate_consolidation or allow_undimensioned_breakdown) and discovery_cache is None:
+            or nominate_consolidation or allow_undimensioned_breakdown or discovery_agents) and discovery_cache is None:
         discovery_cache = NoteDiscoveryCache()
     scope_receipt = {}
     if adjudicate_disclosure_scope:
@@ -2129,6 +2184,10 @@ def interpret_notes(
     statement = facts[0]["locators"]["value"]["table"]
     discovery = None
     discovery_record = {}
+    if discovery_agents:
+        html = "\n".join(inventory.lines).encode("utf-8")
+        if inventory.original_sha256 not in {sha256(html).hexdigest(), sha256(b"\xef\xbb\xbf" + html).hexdigest()}:
+            raise SourceError("The original disclosure discovery inventory does not match the preserved source hash.")
     if discovery_cache is None:
         review_batches, scan_gaps = _wide_discovery(inventory, statement, calls, include_statement_references)
     else:
@@ -2164,6 +2223,8 @@ def interpret_notes(
         nomination = None
         consolidation_passes = None
         original_consolidation = None
+        use_agents = discovery_agents and set(fact["unresolved_requirements"]) == {"applicable_notes"}
+        agent_receipts: dict[str, Record] | None = {} if use_agents else None
         if bounded_disclosure_review and set(fact["unresolved_requirements"]) <= {"applicable_notes"}:
             from frag.bounded_disclosure_review import BoundedDisclosureReview
 
@@ -2172,13 +2233,22 @@ def interpret_notes(
             scope_review = (DisclosureScopeReview(inventory, calls, fact) if adjudicate_disclosure_scope
                             and set(fact["unresolved_requirements"]) <= {"applicable_notes"} else None)
             consolidation_candidates = None
-            if nominate_consolidation:
-                expanded = expand_consolidation and set(fact["unresolved_requirements"]) == {"applicable_notes"}
-                if expanded and model_led_consolidation:
+            if nominate_consolidation or use_agents:
+                expanded = use_agents or (expand_consolidation
+                                           and set(fact["unresolved_requirements"]) == {"applicable_notes"})
+                if expanded and (model_led_consolidation or use_agents):
                     original_consolidation = ConsolidationPassages.from_original(inventory, statement)
-                    consolidation_candidates, nomination = _nominate_original_consolidation(
-                        inventory, calls, fact, original_consolidation,
-                    )
+                    if use_agents:
+                        from frag.annual_disclosure_agents import run_consolidation
+
+                        consolidation_candidates, nomination = run_consolidation(
+                            lambda: _nominate_original_consolidation(inventory, calls, fact, original_consolidation),
+                            agent_trace, agent_parent_id,
+                        )
+                    else:
+                        consolidation_candidates, nomination = _nominate_original_consolidation(
+                            inventory, calls, fact, original_consolidation,
+                        )
                 else:
                     consolidation_candidates, nomination = _nominate_consolidation(
                         inventory, calls, fact, discovery, expanded=expanded,
@@ -2192,16 +2262,27 @@ def interpret_notes(
                 consolidation_candidates=consolidation_candidates,
                 consolidation_passes=consolidation_passes,
                 original_consolidation=original_consolidation,
+                agent_receipts=agent_receipts, agent_trace=agent_trace, agent_parent_id=agent_parent_id,
+                allow_rounded_breakdown=allow_rounded_breakdown,
                 allow_undimensioned_breakdown=allow_undimensioned_breakdown
                 and set(fact["unresolved_requirements"]) == {"applicable_notes"},
             )
             if allow_rounded_breakdown and not reconciled:
-                rounded = _rounded_breakdown(inventory, calls, fact, discovery, decisions)
+                nominated = set(agent_receipts["revenue_breakdown"]["references"]) if agent_receipts else None
+                rounded = _rounded_breakdown(inventory, calls, fact, discovery, decisions, nominated=nominated)
                 if rounded is not None:
                     decisions.append(rounded)
                     reconciled = True
             corroboration, calendar_gaps = _calendar_corroboration(fact, discovery.calendars)
             gaps.extend(calendar_gaps)
+            if agent_receipts:
+                recognition_refs = set(agent_receipts["revenue_recognition"]["references"])
+                if recognition_refs and not any(
+                    decision["topic"] == "revenue_recognition" and decision["status"] == "supported"
+                    and recognition_refs.intersection(decision["sources"])
+                    for decision in decisions
+                ):
+                    gaps.append("The nominated original revenue recognition evidence did not pass applicability review.")
         else:
             decisions, gaps = [], []
             for number, batch in enumerate(review_batches, 1):
@@ -2268,6 +2349,7 @@ def interpret_notes(
                                      **({"consolidation_nomination": nomination} if nomination is not None else {}),
                                      **({"consolidation_passes": consolidation_passes}
                                         if consolidation_passes is not None else {}),
+                                     **({"disclosure_agents": agent_receipts} if agent_receipts is not None else {}),
                                      **({"recognition_coverage": updated["recognition_coverage"]}
                                         if require_recognition_coverage else {})}
     if discovery_cache is not None:
@@ -2278,7 +2360,8 @@ def interpret_notes(
             requirement for fact in observations for requirement in fact["unresolved_requirements"]
         )),
     }, {
-        "version": ("original-note-claims-v6" if model_led_consolidation and expand_consolidation and nominate_consolidation else
+        "version": ("original-note-claims-v7" if discovery_agents else
+                    "original-note-claims-v6" if model_led_consolidation and expand_consolidation and nominate_consolidation else
                     "original-note-claims-v5" if expand_consolidation and nominate_consolidation else
                     "original-note-claims-v4" if nominate_consolidation else
                     "original-note-claims-v3" if require_recognition_coverage else

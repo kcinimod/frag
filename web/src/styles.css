@@ -176,6 +176,9 @@ main.trace-page { max-width: none; padding-inline: clamp(.8rem, 2vw, 2rem); }
 :is(.trace-node, .trace-connector)[data-status=skipped] { --trace-state: var(--trace-muted); }
 .trace-node[data-status=skipped] .trace-stage { border-style: dashed; }
 .trace-node[data-status=running] .trace-stage { border-inline-start: .2rem solid var(--trace-accent); }
+.trace-node[data-agent] .trace-stage { border-block-start: .16rem solid var(--trace-state, #bbaeff); }
+.trace-node[data-agent-outcome=reused] { --trace-state: #a3dec7; }
+.trace-node:is([data-agent-outcome=no_evidence], [data-agent-outcome=unresolved]) { --trace-state: var(--trace-stopped); }
 .trace-page .trace-stage[aria-pressed=true], .trace-page .trace-evidence button[aria-pressed=true] {
   background: #203d53; border-color: var(--trace-accent);
 }

@@ -73,6 +73,36 @@ def _assert_nvda_growth(result: dict[str, Any], original: bytes) -> None:
     assert all(citation["source_hash"] == sha256(original).hexdigest() for citation in result["citations"])
 
 
+@pytest.mark.parametrize("nominate_pair", [True, False])
+def test_growth_agent_checks_a_comparable_pair_and_replays_offline(
+    nominate_pair: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    original = original_bytes(NEW_DOCUMENT)
+    _serve(monkeypatch, _routes(original))
+    monkeypatch.setenv("SEC_USER_AGENT", AGENT)
+    calls = []
+
+    def review(stage: str, payload: dict[str, Any]) -> str:
+        candidates = json.loads(payload["messages"][-1]["content"])["candidates"]
+        calls.append(stage)
+        return json.dumps({"claims": [next(iter(candidates))] if nominate_pair or stage != "ask-discover-comparable"
+                           else []})
+
+    store = SourceStore(tmp_path, annual_review_model=review, discovery_agents=True)
+    record: dict[str, Any] = {}
+    answer = ask_collection(store, _question(2024), record=record, intent_model=_model(2024),
+                            acquire=partial(acquire_annual_filing, user_agent=AGENT))
+    assert calls == ["ask-discover-filing", "ask-discover-comparable"]
+    if nominate_pair:
+        _assert_nvda_growth(answer, original)
+    else:
+        assert answer["status"] == "evidence_unavailable"
+        assert "percent" not in answer
+    _block_sec(monkeypatch)
+    assert replay_collection(SourceStore(tmp_path), record) == answer
+    assert len(calls) == 2
+
+
 def test_ask_trace_acquires_newer_original_once_and_reuses_both_years_offline(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:

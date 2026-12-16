@@ -7,14 +7,13 @@ name = "frag"
 version = "0.1.0"
 description = "Local preservation and inspection of SEC source evidence"
 requires-python = ">=3.12"
-dependencies = ["flask>=3.1,<4"]
+dependencies = ["flask>=3.1,<4", "langgraph>=1,<2"]
 
 [project.scripts]
 frag = "frag.cli:main"
 
 [project.optional-dependencies]
 disclosure-review = [
-    "langgraph>=1,<2",
     "langsmith>=0.3,<1",
 ]
 

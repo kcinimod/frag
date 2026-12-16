@@ -63,7 +63,10 @@ consolidated amount. See the [preview and replay instructions](docs/RECOGNITION_
 Open **Ask** to see the trace diagram on the left and the conversation on the
 right. Enter an issuer and fiscal year, such as `NVIDIA FY2023 revenue`. The
 live trace records interpretation, filing reuse or acquisition, and evidence
-checks from the same request. Moving dashes identify the paths Ask took.
+checks from the same request. Select a named LangGraph discovery agent to see
+its outcome and available original references. Completed annual reviews show
+which evidence was reused and which jobs were skipped.
+Moving dashes identify the paths Ask took.
 Dim, static dashes stay visible for unused paths. A curved arrow shows a
 return to a prior evidence check. **Retrieve evidence** includes the scope and
 index details. **View trace** recalls a prior turn in the current tab. Open **Sources**

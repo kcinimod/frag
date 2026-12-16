@@ -4,7 +4,7 @@ import {
   type Edge, type EdgeProps, type Node, type NodeProps,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { annualRoutes, isAnnualRoute, type TraceStage } from './traceRuns';
+import { annualRoutes, discoveryAgentRole, isAnnualRoute, type TraceStage } from './traceRuns';
 
 type StageStatus = TraceStage['status'] | 'interrupted';
 
@@ -14,6 +14,7 @@ export type CanvasStage = {
   title: string;
   status: StageStatus;
   statusLabel: string;
+  agentOutcome?: string;
   duration?: string;
   estimated: boolean;
   selected: boolean;
@@ -44,7 +45,8 @@ const cardHeight = 100;
 const stageGap = 130;
 
 function StageCard({ data }: NodeProps<StageNode>) {
-  return <div className="trace-node" data-status={data.status}>
+  return <div className="trace-node" data-status={data.status}
+    data-agent={discoveryAgentRole(data.kind)} data-agent-outcome={data.agentOutcome}>
     <Handle type="target" id="left" position={Position.Left} isConnectable={false} />
     <Handle type="target" id="right" position={Position.Right} isConnectable={false} />
     <Handle type="target" id="top" position={Position.Top} isConnectable={false} />
@@ -181,19 +183,27 @@ function layoutGraph(stages: CanvasStage[], width: number, controls: LayoutContr
       const lanes = routes.map(kind => stage.children.find(child => child.kind === kind));
       if (!lanes.some(Boolean)) continue;
       const taken = lanes.find(child => child && child.status !== 'skipped');
+      let bottom = top + cardHeight;
+      const laneEnds = lanes.flatMap((child, lane) => {
+        if (!child) return [];
+        const card = addCard(child, left + lane * (cardWidth + gap), top);
+        connect(previous, card, 'bottom', 'top', { route: 'branch' });
+        right = Math.max(right, card.x + cardWidth);
+        if (!child.children.length) return [{ source: card, tail: card }];
+        const branch = place(child.children, top + cardHeight + 36, card, card.x);
+        bottom = Math.max(bottom, branch.bottom - 36);
+        return [{ source: branch.lastTaken ?? card, tail: branch.tail ?? card }];
+      });
       // Each pair converges before the next decision so a skipped lane never feeds a taken one.
-      const join: Card = { id: `join:${parent.id}:${index}`, x: left + laneWidth / 2, y: top + cardHeight + 32,
+      const join: Card = { id: `join:${parent.id}:${index}`, x: left + laneWidth / 2, y: bottom + 32,
         status: taken?.status ?? previous.status, join: true };
       nodes.push({ id: join.id, type: 'join', position: { x: join.x, y: join.y }, data: {},
         style: pointSize, measured: pointSize });
-      lanes.forEach((child, lane) => {
-        if (!child) return;
-        const card = addCard(child, left + lane * (cardWidth + gap), top);
-        connect(previous, card, 'bottom', 'top', { route: 'branch' });
-        connect(card, join, 'bottom', 'top', { route: 'branch' });
-        right = Math.max(right, card.x + cardWidth);
-      });
-      if (lanes.every(child => child?.status === 'skipped')) {
+      for (const { source, tail } of laneEnds) {
+        connect(tail, join, 'bottom', 'top', { route: 'branch' });
+        if (source.id !== tail.id && source.status !== 'skipped') bypasses.push({ source, target: join });
+      }
+      if (!taken) {
         connect(previous, join, 'bottom', 'top', { route: 'branch' });
       }
       previous = join;
@@ -202,7 +212,11 @@ function layoutGraph(stages: CanvasStage[], width: number, controls: LayoutContr
     return { previous, bottom: top, right };
   }
 
-  function place(siblings: CanvasStage[], top: number, parent?: Card): { bottom: number; right: number } {
+  function place(siblings: CanvasStage[], top: number, parent?: Card, laneX?: number): {
+    bottom: number; right: number; lastTaken?: Card; tail?: Card;
+  } {
+    const rowGap = laneX === undefined ? stageGap : 36;
+    const rowColumns = laneX === undefined ? columns : 1;
     let y = top;
     let right = inset;
     let previous: Card | undefined;
@@ -212,12 +226,12 @@ function layoutGraph(stages: CanvasStage[], width: number, controls: LayoutContr
     const hasAnnualRoutes = (stage: CanvasStage) => stage.kind === 'prepare_annual_evidence' &&
       stage.children.some(child => isAnnualRoute(child.kind));
     for (let start = 0; start < siblings.length;) {
-      let row = siblings.slice(start, start + columns);
+      let row = siblings.slice(start, start + rowColumns);
       const annualIndex = row.findIndex(hasAnnualRoutes);
       if (annualIndex >= 0) row = row.slice(0, annualIndex + 1);
       start += row.length;
       const rowCards = row.map((stage, index) => {
-        const x = columnX(rightward ? index : columns - 1 - index);
+        const x = laneX ?? columnX(rightward ? index : rowColumns - 1 - index);
         right = Math.max(right, x + cardWidth);
         return addCard(stage, x, y);
       });
@@ -228,7 +242,7 @@ function layoutGraph(stages: CanvasStage[], width: number, controls: LayoutContr
         if (previous) {
           if (previous.join) {
             connect(previous, card, 'bottom', 'top', { route: 'branch' });
-          } else if (index === 0 && card.x === previous.x && card.y - previous.y === cardHeight + stageGap) {
+          } else if (index === 0 && card.x === previous.x && card.y - previous.y === cardHeight + rowGap) {
             connect(previous, card, 'bottom', 'top');
           } else if (index === 0) {
             const side = rightward ? 'left' : 'right';
@@ -249,18 +263,19 @@ function layoutGraph(stages: CanvasStage[], width: number, controls: LayoutContr
         previous = card;
       }
 
-      y += cardHeight + stageGap;
+      y += cardHeight + rowGap;
       for (let index = 0; index < row.length; index++) {
         const stage = row[index];
         const card = rowCards[index];
         const children = hasAnnualRoutes(stage) ? stage.children.filter(child => !isAnnualRoute(child.kind)) : stage.children;
         if (!children.length) continue;
         const branchTop = y;
-        const branch = place(children, branchTop, card);
+        const branch = place(children, branchTop, card, laneX);
         y = branch.bottom;
         right = Math.max(right, branch.right);
-        const groupSize = { width: branch.right - inset + 16, height: y - branchTop - stageGap + 20 };
-        nodes.unshift({ id: `group:${card.id}`, type: 'group', position: { x: inset - 8, y: branchTop - 10 },
+        const groupLeft = laneX ?? inset;
+        const groupSize = { width: branch.right - groupLeft + 16, height: y - branchTop - rowGap + 20 };
+        nodes.unshift({ id: `group:${card.id}`, type: 'group', position: { x: groupLeft - 8, y: branchTop - 10 },
           style: groupSize, measured: groupSize,
           className: 'trace-recovery-group', data: {}, zIndex: -1 });
       }
@@ -273,7 +288,7 @@ function layoutGraph(stages: CanvasStage[], width: number, controls: LayoutContr
       }
       rightward = !rightward;
     }
-    return { bottom: y, right };
+    return { bottom: y, right, lastTaken, tail: previous };
   }
 
   const { right } = place(stages, inset + 32);

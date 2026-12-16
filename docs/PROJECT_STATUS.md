@@ -1,5 +1,15 @@
 # Project status
 
+## LangGraph discovery agents in Ask (#232)
+
+The Ask serving path runs named discovery agents for request resolution,
+filing selection, statement, fiscal period, currency and scale, annual
+disclosures, quarterly qualifications, and growth comparisons. The trace
+shows each job's outcome and original references. Pinned live checks
+passed for Nike, Forestar, Urban Outfitters, and NVIDIA. Warm reuse,
+offline replay, and the Chromium trace were also checked.
+[Spec and verification](ASK_DISCOVERY_AGENTS_SPEC.md)
+
 ## Model-led discovery of unnumbered consolidation policies (#230)
 
 Annual Ask reviews now offer bounded original filing passages for model

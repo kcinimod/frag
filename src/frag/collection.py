@@ -7,10 +7,11 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from functools import partial
 from time import perf_counter_ns
-from typing import Any, Literal
+from typing import Any, Literal, cast
 from urllib.parse import quote
 
 from frag import store as source_store
+from frag.ask_agents import AgentResult, AgentStep, choose_reference, run_agents, skip_agents
 from frag.citations import citation_lines, citation_text, has_citable_amount, revenue_cell_citation
 from frag.dated_revenue import ORIGINAL_EVIDENCE_PARSERS, legacy_comparison
 from frag.dated_revenue import PARSER_VERSION as DATED_PARSER_VERSION
@@ -1068,7 +1069,10 @@ def _ask_quarter(
     result: dict[str, Any] = {"request": request, "fiscal_year": year, "fiscal_quarter": quarter}
     acquisition: dict[str, Any]
     # Quarterly originals are verified independently of the annual recognition preview.
-    original_store = SourceStore(store.root)
+    original_store = SourceStore(
+        store.root, annual_review_model=store.annual_review_model,
+        discovery_agents=store.discovery_agents and not replay,
+    )
     try:
         selected = acquire(original_store, intent.issuer, year, quarter)
     except FilingAcquisitionError as exc:
@@ -1093,6 +1097,14 @@ def _ask_quarter(
             original, source_hash=source_hash, issuer=original_issuer, fiscal_year=year,
             fiscal_quarter=quarter, cik=cik,
         )
+        gap = selected.get("discovery_gap") if replay else None
+        if original_store.discovery_agents and original_store.annual_review_model is not None:
+            gap = _quarter_discovery(original_store, verdict, request, trace, retrieval_stage)
+        if gap == "quarter_original_selection":
+            acquisition["discovery_gap"] = gap
+            verdict = {**verdict, "status": "evidence_unavailable", "reason": gap, "citations": [],
+                       "message": "Quarterly discovery could not ground the reported revenue in original evidence."}
+            verdict.pop("fact", None)
         result.update(verdict, source=_source_identity(source))
         if "issuer" in verdict:
             result["request"] = {**request, "company": verdict["issuer"], "cik": verdict["cik"]}
@@ -1125,6 +1137,51 @@ def _ask_quarter(
         record.update(record_version=RECORD_VERSION, search_version=QUARTERLY_SEARCH_VERSION, question=question,
                       question_interpretation=intent.receipt, filing_acquisition=acquisition, outcome=result)
     return result
+
+
+def _quarter_discovery(
+    store: SourceStore, verdict: dict[str, Any], request: dict[str, Any],
+    trace: QuestionTrace | None, parent_id: str,
+) -> str | None:
+    roles = ("statement", "period", "monetary", "revenue_qualification")
+    if verdict["status"] != "answered":
+        skip_agents(roles, "Quarterly verification found no eligible original cell.", trace=trace, parent_id=parent_id)
+        return None
+    model = store.annual_review_model
+    assert model is not None
+    cell, *notes = verdict["citations"]
+    fact = verdict["fact"]
+    locators = cell["context_locators"]
+    catalogues = {
+        "statement": {fact["fact_id"]: {"title": cell["title"], "locator": cell["locator"],
+                                       "raw_amount": fact["raw_amount"]}},
+        "period": {fact["fact_id"]: {"period": fact["reporting_period"], "locators": {
+            key: value for key, value in locators.items()
+            if key.startswith("period_header_") or key == "inline_context"
+        }}},
+        "monetary": {fact["fact_id"]: {"currency": fact["currency"], "scale": fact["scale"], "locators": {
+            key: value for key, value in locators.items()
+            if key in ("currency_measure", "currency_symbol", "unit_header")
+        }}},
+        "revenue_qualification": {note["id"]: {"title": note["title"], "locator": note["locator"]}
+                                  for note in notes},
+    }
+    instructions = {
+        "statement": "Identify the original statement revenue cell for the requested quarter.",
+        "period": "Identify the original evidence for the requested distinct fiscal quarter.",
+        "monetary": "Identify the original evidence for the currency and scale on this revenue cell.",
+        "revenue_qualification": "Identify a provided applicable original disclosure for this quarter.",
+    }
+
+    def step(role: str) -> AgentStep:
+        return AgentStep(role, lambda _: choose_reference(
+            model, f"ask-discover-quarter-{role}", instructions[role], request, catalogues[role],
+        ))
+
+    values = run_agents([step(role) for role in roles], trace=trace, parent_id=parent_id)
+    if any(catalogues[role] and values[role] is None for role in roles):
+        return "quarter_original_selection"
+    return None
 
 
 def _growth_acquisition(
@@ -1191,6 +1248,7 @@ def ask_collection(
 ) -> dict[str, Any]:
     if isinstance(index, SourceStore):
         index = index.with_annual_reviews()
+    discovery_agents = (index if isinstance(index, SourceStore) else index.store).discovery_agents
     resolution_stage = (
         trace.start("resolve_request", {
             "question": question, "scope": "collection",
@@ -1198,10 +1256,25 @@ def ask_collection(
         })
         if trace is not None and intent_model is not None else ""
     )
-    intent = interpret_question(
-        question, intent_model, filing_scope=False, clarification_context=clarification_context,
-        issuer_aliases=_collection_issuer_aliases(index),
-    ) if intent_model is not None else None
+    def resolve() -> QuestionIntent | None:
+        return interpret_question(
+            question, intent_model, filing_scope=False, clarification_context=clarification_context,
+            issuer_aliases=_collection_issuer_aliases(index),
+        ) if intent_model is not None else None
+
+    intent: QuestionIntent | None
+    if discovery_agents and intent_model is not None:
+        def discover_request(_: dict[str, Any]) -> AgentResult:
+            resolved = resolve()
+            assert resolved is not None
+            details = {"issuer": resolved.issuer, "request": resolved.request}
+            return AgentResult(resolved, "selected" if resolved.request else "unresolved", details=details)
+
+        intent = cast(QuestionIntent, run_agents(
+            (AgentStep("request", discover_request),), trace=trace, parent_id=resolution_stage,
+        )["request"])
+    else:
+        intent = resolve()
     if trace is not None and intent is not None:
         payload = intent.receipt.get("request") or {}
         trace.finish(resolution_stage, {
@@ -1226,6 +1299,7 @@ def _ask_collection(
     intent: QuestionIntent | None = None, acquire: AcquireFiling | None = None,
     acquire_quarter: AcquireQuarter | None = None,
     growth_initial_source_ids: set[str] | None = None,
+    growth_discovery_gap: str | None = None,
 ) -> dict[str, Any]:
     if type(context_limit) is not int or context_limit < 1:
         raise SourceError("The collection context limit must be a positive integer.")
@@ -1261,6 +1335,9 @@ def _ask_collection(
             selected_source = (store.prepare_annual_evidence(selected_source, year, trace=trace)
                                if search_version is None else store.prepare_recognition_lookup(selected_source, year))
             acquisition = {"source_id": selected_source["source_id"]}
+            if gap := selected_source.get("ask_discovery_gap"):
+                acquisition["discovery_gap"] = gap
+                interpretation_outcome = {"status": "evidence_unavailable", "message": gap}
     if acquire is not None and intent is not None and intent.request and intent.request["operation"] == "growth":
         assert intent.issuer is not None
         if growth_initial_source_ids is not None:
@@ -1408,8 +1485,16 @@ def _ask_collection(
                     retain_partial_context=retain_partial_context, parent_id=check_stage,
                     repeat_initial_check=repeat_initial_check,
                 )
-            result.update(answer)
-            if growth_acquisition is not None and result["status"] == "evidence_unavailable":
+            if store.discovery_agents and store.annual_review_model is not None and search_version is None:
+                growth_discovery_gap = _compare_discovery(
+                    store, request, answer, trace, check_stage,
+                )
+            if growth_discovery_gap == "growth_comparable_selection":
+                result.update(status="evidence_unavailable",
+                              message="Comparable-period discovery could not ground both calculation operands.")
+            else:
+                result.update(answer)
+            if growth_acquisition is not None and result["status"] == "evidence_unavailable" and "issues" in result:
                 _growth_filing_gaps(result, growth_acquisition, covered_growth_years, eligible)
         elif not eligible:
             result.update(status="evidence_unavailable", message=(
@@ -1478,7 +1563,40 @@ def _ask_collection(
             record["filing_acquisition"] = acquisition
         if growth_acquisition is not None:
             record["growth_filing_acquisition"] = growth_acquisition
+        if growth_discovery_gap == "growth_comparable_selection":
+            record["growth_discovery_gap"] = growth_discovery_gap
     return result
+
+
+def _compare_discovery(
+    store: SourceStore, request: dict[str, Any], answer: dict[str, Any],
+    trace: QuestionTrace | None, parent_id: str | None,
+) -> str | None:
+    operands = answer.get("operands", [])
+    if answer["status"] not in ("calculated", "undefined_zero_baseline") or len(operands) != 2:
+        skip_agents(("comparable",), "No compatible pair reopened in original filings.",
+                    trace=trace, parent_id=parent_id)
+        return None
+    model = store.annual_review_model
+    assert model is not None
+    pair = "pair-1"
+    references = tuple(operand["fact_id"] for operand in operands)
+    candidates = {pair: {"operands": [{
+        "fact_id": operand["fact_id"], "period": operand["reporting_period"],
+        "basis": operand["basis"], "currency": operand["currency"],
+        "locator": operand["locators"]["value"],
+    } for operand in operands]}}
+    def nominate(_: dict[str, Any]) -> AgentResult:
+        selection = choose_reference(
+            model, "ask-discover-comparable",
+            "Identify the offered pair whose prior and current fiscal years match the requested comparison. "
+            "Use the short pair ID in claims. Both operands must use the same currency and reporting basis.",
+            request, candidates,
+        )
+        return replace(selection, references=references) if selection.value == pair else selection
+
+    selected = run_agents([AgentStep("comparable", nominate)], trace=trace, parent_id=parent_id)
+    return None if selected["comparable"] == pair else "growth_comparable_selection"
 
 
 def _replay_quarter(store: SourceStore, record: dict[str, Any]) -> dict[str, Any]:
@@ -1602,7 +1720,8 @@ def replay_collection(store: SourceStore, record: object) -> dict[str, Any]:
                     source_id = saved_acquisition.get("source_id")
                     if isinstance(source_id, str) and source_id in source_ids:
                         if source := validate_acquired_filing(store, source_id, issuer, fiscal_year):
-                            return source
+                            gap = saved_acquisition.get("discovery_gap")
+                            return source | {"ask_discovery_gap": gap} if isinstance(gap, str) and gap else source
                         raise SourceError("The saved filing does not match the replayed issuer and fiscal year.")
                     outcome = saved_acquisition.get("outcome")
                     if isinstance(outcome, dict) and isinstance(outcome.get("message"), str):
@@ -1642,12 +1761,14 @@ def replay_collection(store: SourceStore, record: object) -> dict[str, Any]:
         budget = RecoveryBudget(budget_data["max_calls"], budget_data["max_seconds"])
         result = _ask_collection(index, record["question"], reproduced, limit, initial_fact_limit, "bounded", budget,
                                  elapsed, initial_context_limit=initial_context_limit, search_version=version,
-                                 intent=intent, acquire=acquire, growth_initial_source_ids=growth_initial_source_ids)
+                                 intent=intent, acquire=acquire, growth_initial_source_ids=growth_initial_source_ids,
+                                 growth_discovery_gap=record.get("growth_discovery_gap"))
     else:
         result = _ask_collection(index, record["question"], reproduced, limit, initial_fact_limit, "one-pass",
                                  RecoveryBudget(), lambda: 0, initial_context_limit=initial_context_limit,
                                  search_version=version, intent=intent, acquire=acquire,
-                                 growth_initial_source_ids=growth_initial_source_ids)
+                                 growth_initial_source_ids=growth_initial_source_ids,
+                                 growth_discovery_gap=record.get("growth_discovery_gap"))
     if _fingerprint(reproduced) != _fingerprint(record):
         raise SourceError("The saved collection validation record does not match the replayed run.")
     return result

@@ -1,5 +1,14 @@
 # Decision log
 
+## Run bounded discovery agents in the Ask serving workflow
+
+Use LangGraph to run each discovery job with the configured local model
+and a bounded evidence catalogue. Preserve original-filing eligibility,
+locator reopening, disclosure applicability, and arithmetic as separate
+verification checks. Record nominations and reuse in the Ask trace and
+retain the original evidence and historical replay contracts.
+[Spec](ASK_DISCOVERY_AGENTS_SPEC.md)
+
 ## Let the model find consolidation policies in original filing passages
 
 Use original narrative position, table layout and optional tagged policy

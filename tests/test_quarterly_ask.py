@@ -38,8 +38,9 @@ def _ask(client: FlaskClient, question: str, **data: Any) -> tuple[dict[str, Any
     return events[-1]["outcome"], stages
 
 
+@pytest.mark.parametrize("runtime_agents", [False, True])
 def test_original_nvidia_quarter_from_remote_and_saved_sources(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    runtime_agents: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
 ) -> None:
     routes = {
         sec.TICKER_INDEX_URL: json.dumps({"0": {"ticker": "NVDA", "title": "NVIDIA CORP", "cik_str": 1045810}}).encode(),
@@ -59,10 +60,16 @@ def test_original_nvidia_quarter_from_remote_and_saved_sources(
     def model(_: dict[str, Any]) -> str:
         return structured_reply("NVIDIA", [2024], period=quarter())
 
+    def review(stage: str, payload: dict[str, Any]) -> str:
+        candidates = json.loads(payload["messages"][-1]["content"])["candidates"]
+        return json.dumps({"claims": [next(iter(candidates))]})
+
     monkeypatch.setenv("SEC_USER_AGENT", AGENT)
     monkeypatch.setattr(sec, "_fetch_response", fetch)
     store_root = tmp_path / "store"
-    client = create_app(SourceStore(store_root), tmp_path, intent_model=model).test_client()
+    client = create_app(SourceStore(store_root), tmp_path, intent_model=model,
+                        annual_review_model=review if runtime_agents else None,
+                        discovery_agents=runtime_agents).test_client()
     question = "NVIDIA Q2 FY2024 revenue"
     answer, stages = _ask(client, question)
     assert fetched == [sec.TICKER_INDEX_URL, SUBMISSIONS, URL]
@@ -88,6 +95,9 @@ def test_original_nvidia_quarter_from_remote_and_saved_sources(
     ]
     assert observation["period_header_locators"]
     assert stages["check_evidence"]["status"] == "answered"
+    if runtime_agents:
+        for role in ("request", "filing", "statement", "period", "monetary", "revenue_qualification"):
+            assert stages[f"discovery_agent_{role}"]["status"] == "selected"
     assert len(answer["citations"]) > 1
     for citation in answer["citations"]:
         excerpt = client.get(citation["href"])

@@ -227,11 +227,11 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "flask" },
+    { name = "langgraph" },
 ]
 
 [package.optional-dependencies]
 disclosure-review = [
-    { name = "langgraph" },
     { name = "langsmith" },
 ]
 
@@ -249,7 +249,7 @@ finqa-scoring = [
 [package.metadata]
 requires-dist = [
     { name = "flask", specifier = ">=3.1,<4" },
-    { name = "langgraph", marker = "extra == 'disclosure-review'", specifier = ">=1,<2" },
+    { name = "langgraph", specifier = ">=1,<2" },
     { name = "langsmith", marker = "extra == 'disclosure-review'", specifier = ">=0.3,<1" },
 ]
 provides-extras = ["disclosure-review"]

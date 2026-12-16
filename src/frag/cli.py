@@ -216,7 +216,9 @@ def main(argv: Sequence[str] | None = None, *, intent_model: Planner | None = pr
             recognition_model = review_recognition if args.verify_recognition_coverage else None
             create_app(store, args.assets, intent_model=intent_model, recognition_model=recognition_model,
                        recognition_model_id=question_model_alias(),
-                       annual_review_model=review_recognition).run(host="127.0.0.1", port=args.port)
+                       annual_review_model=review_recognition, discovery_agents=True).run(
+                           host="127.0.0.1", port=args.port,
+                       )
             return 0
     except (SourceError, OSError, sqlite3.Error, json.JSONDecodeError) as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
