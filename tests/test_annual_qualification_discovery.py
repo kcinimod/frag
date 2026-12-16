@@ -74,6 +74,8 @@ def test_synthetic_annual_sales_effect_and_presentation_reach_review(
     _, original = store.inspect_with_original(source["source_id"])
     sale = "The results up to the 2025 sale were not reclassified to discontinued operations."
     adjustment = "The pricing adjustment increased consolidated net sales by $2 million in 2025."
+    close = "On March 2, 2025, the Company completed the acquisition of Example Operations."
+    inclusion = "The results of Example Operations are included in the real estate segment from the date of acquisition."
     lines = original.decode().split("\n")
     position = 732286
     assert lines[7][position] == "<"
@@ -82,7 +84,7 @@ def test_synthetic_annual_sales_effect_and_presentation_reach_review(
     presentation_position = lines[7].rfind("<div", 0, 500000)
     assert presentation_position > 0
     lines[7] = (lines[7][:presentation_position] + markup + lines[7][presentation_position:position] +
-                f"<div>{adjustment}</div>" + lines[7][position:])
+                f"<div>{adjustment}</div><div>{close}</div><div>{inclusion}</div>" + lines[7][position:])
     inventory = filing_inventory("\n".join(lines).encode())
     facts = run_rules(inventory, source)["observations"]
     fact = next(item for item in facts if item["reporting_period"]["fiscal_year"] == 2025)
@@ -95,12 +97,17 @@ def test_synthetic_annual_sales_effect_and_presentation_reach_review(
         claims = []
         for key, candidate in request["candidates"].items():
             for ref, passage in candidate["sources"].items():
-                if passage["text"] in (sale, adjustment):
+                if passage["text"] in (sale, adjustment, close, inclusion):
                     reviewed[passage["text"]] = (stage, ref)
+            if "-acquisition-scope-" in stage:
+                continue
             claims.append({"candidate": key, "status": "inapplicable", "reason": "Synthetic review reply."})
         return json.dumps({"claims": claims})
 
-    result, _ = interpret_notes(inventory, {"facts": [fact]}, model, 2025, discovery_agents=True)
+    result, review = interpret_notes(inventory, {"facts": [fact]}, model, 2025, discovery_agents=True)
     assert "presentation" in reviewed[sale][0]
     assert "presentation" not in reviewed[adjustment][0]
+    assert reviewed[close][0] == reviewed[inclusion][0] == "notes-review-2025-acquisition-scope-1"
+    outcome = review["outcomes"][fact["fact_id"]]
+    assert "The model left nominated original disclosures without an applicability decision." in outcome["gaps"]
     assert result["facts"][0]["status"] == "provisional"

@@ -9,6 +9,7 @@ from frag.annual_note_claims import (
     LETTERED_NOTE, NOTE_HEADING, ConsolidationPassages, NoteCandidate, NoteSource, Record,
     _request, _review_observation,
 )
+from frag.annual_periods import _dates
 from frag.ask_agents import AgentResult, AgentStep, run_agents
 from frag.citations import _context_text, disclosure_span_text
 from frag.filing_claims import ClaimCalls, position_reference
@@ -27,6 +28,10 @@ ANNUAL_REVENUE = re.compile(r"\b(?:revenues?|sales)\b", re.I)
 REPORTED_REVENUE = re.compile(r"\b(?:consolidated|total|net) (?:sales|revenues?)\b", re.I)
 STATED_AMOUNT = re.compile(r"[$€£]\s*\d|\b\d+(?:\.\d+)?\s*%")
 SENTENCE_END = re.compile(r"(?<!\b[A-Z]\.)(?<=[.!?])\s+(?=[A-Z])")
+ACQUISITION_DATE = re.compile(r"\b(?:acquisition dates?|dates? of (?:the |respective )?acquisitions?)\b", re.I)
+INCLUDED_OPERATIONS = re.compile(r"\b(?:results|operations|segments?)\b", re.I)
+INCLUSION = re.compile(r"\binclud\w*\b", re.I)
+ACQUISITION_WORDING = re.compile(r"\b(?:acquir\w*|acquisitions?|business combinations?)\b", re.I)
 PROMPTS = {
     RECOGNITION: (
         "Find passages that actually say when consideration from customers is recorded for the issuer's "
@@ -201,6 +206,26 @@ def quantitative_qualification_candidates(passages: ConsolidationPassages, year:
         if any(str(year) in sentence and REPORTED_REVENUE.search(sentence) and STATED_AMOUNT.search(sentence)
                for sentence in SENTENCE_END.split(source.text))
     ]
+
+
+def acquisition_scope_candidates(passages: ConsolidationPassages) -> list[NoteCandidate]:
+    """Present original scope wording and its nearest dated event or governing heading for review."""
+    candidates = []
+    for index, (ref, source) in enumerate(passages.narrative):
+        if not any(ACQUISITION_DATE.search(sentence) and INCLUDED_OPERATIONS.search(sentence)
+                   and INCLUSION.search(sentence) for sentence in SENTENCE_END.split(source.text)):
+            continue
+        context: dict[str, NoteSource] = {}
+        for key, earlier in reversed(passages.narrative[max(0, index - 5):index]):
+            if ACQUISITION_WORDING.search(earlier.text) and (
+                len(earlier.text) < 90 or _dates(earlier.text)
+            ):
+                context[key] = earlier
+                break
+            if NOTE_HEADING.match(earlier.text) or LETTERED_NOTE.match(earlier.text):
+                break
+        candidates.append(NoteCandidate(QUALIFICATION, context | {ref: source}))
+    return candidates
 
 
 def discover_disclosures(
