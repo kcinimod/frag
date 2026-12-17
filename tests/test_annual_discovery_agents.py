@@ -17,6 +17,41 @@ YEAR_REF = "8:557107"
 SCALE_REF = "8:558214"
 
 
+@pytest.mark.parametrize("layout", ["shares", "dollars", "wrong_year", "declined"])
+def test_percentage_only_revenue_breakdown_can_explain_a_withholding(layout: str) -> None:
+    from frag.annual_disclosure_agents import percentage_breakdown
+    from frag.citations import disclosure_span_text
+    from frag.filing_claims import ClaimCalls
+
+    period = "December 31, 2023" if layout == "wrong_year" else "December 31, 2024"
+    units = "$" if layout == "dollars" else "%"
+    original = (
+        "<html><body><table><tr><td>Primary statement</td></tr></table>"
+        "<p>The following table presents the percentage of net sales by product category.</p>"
+        f'<table><tr><td></td><td colspan="2">{period}</td></tr>'
+        f"<tr><td>Equipment</td><td>70.0</td><td>{units}</td></tr>"
+        "<tr><td>Supplies</td><td>30.0</td><td></td></tr>"
+        f"<tr><td>Total</td><td>100.0</td><td>{units}</td></tr></table></body></html>"
+    ).encode()
+    inventory = filing_inventory(original)
+
+    def review(stage: str, payload: dict[str, Any]) -> str:
+        assert stage == "notes-percentage-breakdown-2024"
+        candidate, = json.loads(payload["messages"][1]["content"])["candidates"]
+        return json.dumps({"claims": [] if layout == "declined" else [candidate]})
+
+    citation = percentage_breakdown(inventory, ClaimCalls(review), {
+        "reporting_period": {"fiscal_year": 2024, "end": "2024-12-31"},
+        "locators": {"value": {"table": 1}},
+    })
+    if layout == "shares":
+        assert citation is not None
+        excerpt = disclosure_span_text(inventory.lines, citation["locator"])
+        assert all(value in excerpt for value in ("percentage of net sales", "Equipment", "70.0", "100.0"))
+    else:
+        assert citation is None
+
+
 @pytest.fixture
 def forestar() -> tuple[FilingInventory, dict[str, Any]]:
     original = gzip.decompress((Path(__file__).parent / "fixtures/for-20250930.htm.gz").read_bytes())

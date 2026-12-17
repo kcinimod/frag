@@ -84,3 +84,29 @@ once. The 1,910 returned citation links reopened. The remaining review
 includes applicable recognition for Nucor, Vertex, and Conagra, continuing
 operations and other revenue for Dollar Tree, the residual streams for CDW
 and KLA, and some earlier archived disclosure spans.
+
+## Remaining gaps follow-up
+
+The next pass verified original recognition coverage for four more
+revenue lookups.
+
+| Filing | Verified revenue (USD) | Original evidence |
+| --- | ---: | --- |
+| Vertex FY2024 | 11,020,100,000 | Product-wide control-transfer policy, delivery for small molecules, infusion for gene therapies, and the capped CF reimbursement terms. |
+| Nucor FY2024 | 30,734,000,000 | Sheet shipment and Raw Materials delivery under customer contracts. |
+| Conagra FY2025 | 11,612,800,000 | Original disaggregation and recognition when control transfers upon delivery. |
+| KLA FY2025 | 12,156,162,000 | The exact Product and Service rows reconcile the detailed categories to the statement. The original transfer-of-control policy applies to Product. |
+
+ADP's original WorkForce Software inclusion and the gross presentation
+policies for BD and HP now open from the released answers. Other flagged
+archive ranges included comparative columns, ancillary accounting and
+historic transaction details. The review checked the specific operative
+passages for the requested period.
+
+Dollar Tree's original continuing-operations scope and exact reconciliation
+now verify. The filing passages reviewed leave timing for its USD 12.7
+million of Other revenue unresolved. CDW now verifies the named hardware
+categories. The footnote for its remaining `Other(2)` row gives delivery
+charges as an example. Buckle now links directly to the original
+merchandise percentage table and identifies the monetary reconciliation
+gap. The missing-disclosure Forestar control still withholds.

@@ -1,6 +1,7 @@
 """Ask regression against the original Forestar FY2025 10-K from issue #219."""
 
 import gzip
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -20,7 +21,8 @@ from frag.lookup import ask_revenue, replay_revenue
 from frag.revenue_selection import FilingInventory, filing_inventory
 from frag.store import (
     ANNUAL_DISCLOSURE_REVIEW_VERSION, CURRENT_DISCOVERY_REVIEW_VERSION, LEGACY_ANNUAL_DISCLOSURE_REVIEW_VERSION,
-    PREVIOUS_DISCOVERY_REVIEW_VERSION, SourceError, SourceMetadata, SourceStore,
+    EARLY_DISCOVERY_REVIEW_VERSION, PREVIOUS_DISCOVERY_REVIEW_VERSION, SourceError, SourceMetadata, SourceStore,
+    _extraction_cache_version,
 )
 from frag.trace import QuestionTrace
 from frag.web import create_app
@@ -433,7 +435,9 @@ def test_completed_review_reopens_original_citations_and_pins_both_replay_snapsh
     assert replay_collection(store, legacy_record) == legacy
 
 
-@pytest.mark.parametrize("previous_version", [ANNUAL_DISCLOSURE_REVIEW_VERSION, PREVIOUS_DISCOVERY_REVIEW_VERSION])
+@pytest.mark.parametrize("previous_version", [
+    ANNUAL_DISCLOSURE_REVIEW_VERSION, EARLY_DISCOVERY_REVIEW_VERSION, PREVIOUS_DISCOVERY_REVIEW_VERSION,
+])
 def test_current_disclosure_review_rechecks_stale_results_and_reopens_saved_citations(
     tmp_path: Path, forestar: tuple[SourceStore, dict[str, Any]], previous_version: str,
 ) -> None:
@@ -465,7 +469,9 @@ def test_current_disclosure_review_rechecks_stale_results_and_reopens_saved_cita
     def acquire(current: SourceStore, issuer: str, year: int) -> dict[str, Any]:
         return acquire_annual_filing(current, issuer, year, None)
 
-    old_key = store._annual_review_key(fact, previous_version)
+    previous_identity = [previous_version, "annual-disclosure-scope-v1", "revenue-recognition-coverage-v2",
+                         _extraction_cache_version(), fact]
+    old_key = hashlib.sha256(json.dumps(previous_identity, sort_keys=True).encode()).hexdigest()
     save_review(old_key, "Original saved policy", previous_version)
     saved_run: dict[str, Any] = {}
     old = ask_collection(store, QUESTION, intent_model=_intent, acquire=acquire, record=saved_run)

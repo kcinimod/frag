@@ -20,8 +20,11 @@ if TYPE_CHECKING:
 RESULT_VERSION = f"{PARSER_VERSION}:{PRIOR_LAYOUT_VERSION}:{EVIDENCE_VERSION}"
 ANNUAL_DISCLOSURE_REVIEW_VERSION = "parser-annual-disclosures-v2"
 LEGACY_ANNUAL_DISCLOSURE_REVIEW_VERSION = "parser-annual-disclosures-v1"
-PREVIOUS_DISCOVERY_REVIEW_VERSION = "parser-annual-disclosures-v3"
-CURRENT_DISCOVERY_REVIEW_VERSION = "parser-annual-disclosures-v4"
+EARLY_DISCOVERY_REVIEW_VERSION = "parser-annual-disclosures-v3"
+PREVIOUS_DISCOVERY_REVIEW_VERSION = "parser-annual-disclosures-v4"
+CURRENT_DISCOVERY_REVIEW_VERSION = "parser-annual-disclosures-v5"
+LEGACY_SCOPE_REVIEW_VERSION = "annual-disclosure-scope-v1"
+LEGACY_RECOGNITION_COVERAGE_VERSION = "revenue-recognition-coverage-v2"
 
 
 class _DiscoveryOptions(TypedDict, total=False):
@@ -297,7 +300,9 @@ class SourceStore:
         from frag.annual_disclosure_scope import VERSION as SCOPE_VERSION
         from frag.recognition_coverage import VERSION as COVERAGE_VERSION
 
-        identity = [version, SCOPE_VERSION, COVERAGE_VERSION, _extraction_cache_version(), fact]
+        scope, coverage = ((SCOPE_VERSION, COVERAGE_VERSION) if version == CURRENT_DISCOVERY_REVIEW_VERSION
+                           else (LEGACY_SCOPE_REVIEW_VERSION, LEGACY_RECOGNITION_COVERAGE_VERSION))
+        identity = [version, scope, coverage, _extraction_cache_version(), fact]
         return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
 
     def _saved_annual_reviews(self, source_id: str) -> dict[str, str]:
@@ -324,8 +329,8 @@ class SourceStore:
         current_only = self.discovery_agents and self.annual_review_keys is None
         versions = (
             (CURRENT_DISCOVERY_REVIEW_VERSION,) if current_only else (
-                CURRENT_DISCOVERY_REVIEW_VERSION, PREVIOUS_DISCOVERY_REVIEW_VERSION, ANNUAL_DISCLOSURE_REVIEW_VERSION,
-                LEGACY_ANNUAL_DISCLOSURE_REVIEW_VERSION,
+                CURRENT_DISCOVERY_REVIEW_VERSION, PREVIOUS_DISCOVERY_REVIEW_VERSION, EARLY_DISCOVERY_REVIEW_VERSION,
+                ANNUAL_DISCLOSURE_REVIEW_VERSION, LEGACY_ANNUAL_DISCLOSURE_REVIEW_VERSION,
             )
         )
         facts, applied = [], []
@@ -618,22 +623,24 @@ class SourceStore:
             trace.finish(parent, {"source_id": source["source_id"], "fiscal_year": fiscal_year})
         return source
 
-    def _recognition_identity(self, payload: Any) -> str:
+    def _recognition_identity(self, payload: Any, *, legacy: bool = False) -> str:
         from frag.recognition_coverage import VERSION
 
+        coverage = LEGACY_RECOGNITION_COVERAGE_VERSION if legacy else VERSION
         return hashlib.sha256(json.dumps(
-            [VERSION, _extraction_cache_version(), self.recognition_model_id, payload], sort_keys=True,
+            [coverage, _extraction_cache_version(), self.recognition_model_id, payload], sort_keys=True,
         ).encode()).hexdigest()
 
-    def _recognition_lookup_keys(self, source_id: str) -> tuple[str, str, str, str]:
+    def _recognition_lookup_keys(self, source_id: str, *, legacy: bool = False) -> tuple[str, str, str, str]:
         from frag.annual_disclosure_scope import VERSION
         from frag.local_model import RecognitionReviewer
 
-        previous = self._recognition_identity(source_id)
+        scope = LEGACY_SCOPE_REVIEW_VERSION if legacy else VERSION
+        previous = self._recognition_identity(source_id, legacy=legacy)
         token_budget = isinstance(self.recognition_model, RecognitionReviewer)
-        token_checked = self._recognition_identity(["token-budget", source_id]) if token_budget else previous
-        scoped = self._recognition_identity([VERSION, False, source_id])
-        current = self._recognition_identity([VERSION, True, source_id]) if token_budget else scoped
+        token_checked = self._recognition_identity(["token-budget", source_id], legacy=legacy) if token_budget else previous
+        scoped = self._recognition_identity([scope, False, source_id], legacy=legacy)
+        current = self._recognition_identity([scope, True, source_id], legacy=legacy) if token_budget else scoped
         return previous, token_checked, scoped, current
 
     def _prepared_recognition(self, source_id: str) -> dict[str, Any] | None:
@@ -644,10 +651,12 @@ class SourceStore:
             if cache.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'recognition_lookups'").fetchone() is None:
                 return None
             previous, token_checked, scoped, current = self._recognition_lookup_keys(source_id)
+            previous_versions = self._recognition_lookup_keys(source_id, legacy=True)
             rows = cache.execute("SELECT source_key, fiscal_year, quality, result FROM recognition_lookups "
-                                 "WHERE source_key IN (?, ?, ?, ?) ORDER BY fiscal_year, quality = 2 DESC, "
+                                 "WHERE source_key IN (?, ?, ?, ?, ?, ?, ?, ?) ORDER BY fiscal_year, quality = 2 DESC, "
                                  "source_key = ? DESC, source_key = ? DESC, source_key = ? DESC",
-                                 (previous, token_checked, scoped, current, current, scoped, token_checked)).fetchall()
+                                 (previous, token_checked, scoped, current, *previous_versions,
+                                  current, scoped, token_checked)).fetchall()
         if not rows:
             return None
         results: list[dict[str, Any]] = []

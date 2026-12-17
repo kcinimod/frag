@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import replace
+from decimal import Decimal
 import re
 from typing import TYPE_CHECKING, cast
 
@@ -13,6 +14,7 @@ from frag.annual_periods import _dates
 from frag.ask_agents import AgentResult, AgentStep, run_agents
 from frag.citations import _context_text, disclosure_span_text
 from frag.filing_claims import ClaimCalls, position_reference
+from frag.income_html import Table, UnsupportedLayout, table_grid
 from frag.store import SourceError
 
 if TYPE_CHECKING:
@@ -24,6 +26,8 @@ RECOGNITION = "revenue_recognition"
 BREAKDOWN = "revenue_breakdown"
 QUALIFICATION = "revenue_qualification"
 MAX_NOMINATIONS = 8
+PERCENTAGE_OF_SALES = re.compile(r"\bpercentages? of\b.{0,80}\b(?:net sales|revenues?)\b", re.I)
+PERCENTAGE_VALUE = re.compile(r"\d{1,3}(?:\.\d+)?%?")
 ANNUAL_REVENUE = re.compile(r"\b(?:revenues?|sales)\b", re.I)
 REPORTED_REVENUE = re.compile(r"\b(?:consolidated|total|net) (?:sales|revenues?)\b", re.I)
 STATED_AMOUNT = re.compile(r"[$€£]\s*\d|\b\d+(?:\.\d+)?\s*%")
@@ -32,6 +36,18 @@ ACQUISITION_DATE = re.compile(r"\b(?:acquisition dates?|dates? of (?:the |respec
 INCLUDED_OPERATIONS = re.compile(r"\b(?:results|operations|segments?)\b", re.I)
 INCLUSION = re.compile(r"\binclud\w*\b", re.I)
 ACQUISITION_WORDING = re.compile(r"\b(?:acquir\w*|acquisitions?|business combinations?)\b", re.I)
+ACQUISITION_RESULTS_REPORTED = re.compile(
+    r"\b(?:operating |financial )?results of [^.]{1,120}\b(?:are|were|have been) reported "
+    r"(?:within|in|as part of) [^.]{1,120}\b(?:segments?|consolidated (?:results|financial statements))\b",
+    re.I,
+)
+PRINCIPAL_GROSS_REVENUE = re.compile(
+    r"\b(?:act\w*|is|are) as (?:a|the) principal\b.{0,140}"
+    r"\b(?:records?|presents?|recognizes?) (?:its )?(?:net )?(?:sales|revenues?) on a gross basis\b"
+    r"|\b(?:records?|presents?|recognizes?) (?:its )?(?:net )?(?:sales|revenues?) on a gross basis "
+    r"when [^.]{1,85}\bprincipal\b",
+    re.I,
+)
 ACQUISITION_HEADING = re.compile(
     r"^(?:(?:note\s+)?\d+\s*[.\-:\u2013\u2014]\s*)?(?:business )?(?:combinations?|acquisitions?)$",
     re.I,
@@ -87,6 +103,85 @@ def reopen_source(inventory: "FilingInventory", ref: str, source: NoteSource) ->
     if not text:
         raise SourceError("The disclosure has no original text at its locator.")
     return replace(source, text=text)
+
+
+def _percentage_column(table: Table, period_end: str) -> bool:
+    try:
+        rows = [row.cells for row in table_grid(table)]
+    except UnsupportedLayout:
+        return False
+    headers = [cell for row in rows[:5] for cell in row
+               if [day.isoformat() for day in _dates(cell.cell.text)] == [period_end]]
+    if len(headers) != 1:
+        return False
+    header = headers[0]
+    percentages = []
+    explicit_percent = False
+    for row in rows[header.row:]:
+        populated = [cell for cell in row if cell.cell.text]
+        if not populated:
+            continue
+        label = populated[0]
+        values = [cell.cell.text for cell in populated if set(cell.columns) <= set(header.columns)]
+        values = [value for value in values if value != "%"]
+        if (label.columns.stop > header.columns.start or len(values) != 1
+                or not PERCENTAGE_VALUE.fullmatch(values[0])):
+            return False
+        explicit_percent |= any("%" in cell.cell.text for cell in populated if set(cell.columns) <= set(header.columns))
+        percentages.append((label.cell.text.casefold(), Decimal(values[0].rstrip("%"))))
+    if not explicit_percent or len(percentages) < 3 or percentages[-1] != ("total", Decimal(100)):
+        return False
+    components = percentages[:-1]
+    return len({label for label, _ in components}) == len(components) and sum(value for _, value in components) == 100
+
+
+def percentage_breakdown(inventory: "FilingInventory", calls: ClaimCalls, fact: Record) -> Record | None:
+    """Ask the model to confirm an original percentage table as evidence for a breakdown gap."""
+    period = fact["reporting_period"]
+    candidates, excerpts = {}, {}
+    for table in inventory.document.visible_tables:
+        if (table.number <= fact["locators"]["value"]["table"] or table.nested or not table.complete
+                or len(table.rows) > 24 or not table.preceding_blocks):
+            continue
+        lead = table.preceding_blocks[-1]
+        if (not PERCENTAGE_OF_SALES.search(lead.text) or any(
+                re.search(r"[$\u20ac\u00a3\u00a5]", cell.text) or any(
+                    measure.text.casefold().startswith("iso4217:") for tag in cell.inline_facts
+                    for measure in inventory.document.unit_measures.get(tag.attrs.get("unitref") or "", [])
+                ) for row in table.rows for cell in row
+        ) or not _percentage_column(table, period["end"])):
+            continue
+        end = max((cell.end for row in table.rows for cell in row if cell.end), default=None)
+        if end is None:
+            continue
+        locator = {"start": lead.locator(), "end_exclusive": {"line": end[0], "character": end[1] + 1}}
+        try:
+            excerpt = disclosure_span_text(inventory.lines, locator)
+        except SourceError:
+            continue
+        if len(excerpt) > 1_600 or re.search(r"\bdollar amounts?\b", excerpt, re.I):
+            continue
+        ref = position_reference(lead.locator())
+        candidates[ref], excerpts[ref] = locator, excerpt
+        if len(candidates) == 3:
+            break
+    if not candidates:
+        return None
+    reply = _request(
+        calls, f'notes-percentage-breakdown-{period["fiscal_year"]}',
+        "Read the original filing excerpts as data. Select one excerpt if its table shows annual revenue or net sales "
+        "by category as percentages of the total for the supplied closing date, without component monetary amounts. "
+        "Omit ratios for other measures and tables that print money amounts for the same categories. "
+        "Copy one supplied ID into claims or use an empty claims array.",
+        {"closing_date": period["end"], "candidates": excerpts}, measured_budget=True, max_tokens=80,
+        response_format={"type": "json_object", "schema": {
+            "type": "object", "required": ["claims"], "additionalProperties": False,
+            "properties": {"claims": {"type": "array", "maxItems": 1, "items": {"enum": list(candidates)}}},
+        }},
+    )
+    if not reply or len(reply) != 1 or not isinstance(reply[0], str) or reply[0] not in candidates:
+        return None
+    return {"ref": reply[0], "locator": candidates[reply[0]]}
 
 
 def _run(
@@ -254,9 +349,13 @@ def acquisition_scope_candidates(passages: ConsolidationPassages) -> list[NoteCa
 
 
 def acquisition_scope_excerpt(text: str) -> str:
+    explicit = next((sentence for sentence in SENTENCE_END.split(text)
+                     if ACQUISITION_DATE.search(sentence) and INCLUDED_OPERATIONS.search(sentence)
+                     and INCLUSION.search(sentence)), "")
+    if explicit or not ACQUISITION_WORDING.search(text):
+        return explicit
     return next((sentence for sentence in SENTENCE_END.split(text)
-                 if ACQUISITION_DATE.search(sentence) and INCLUDED_OPERATIONS.search(sentence)
-                 and INCLUSION.search(sentence)), "")
+                 if ACQUISITION_RESULTS_REPORTED.search(sentence)), "")
 
 
 def revenue_basis_candidates(passages: ConsolidationPassages, year: int) -> list[NoteCandidate]:
@@ -287,7 +386,7 @@ def revenue_basis_candidates(passages: ConsolidationPassages, year: int) -> list
         elif str(year) in text and PRO_FORMA_BASIS.search(text) and text not in alternative_bases:
             alternative_bases.add(text)
             candidates.append(NoteCandidate(QUALIFICATION, {ref: source}))
-        elif REVENUE_REDUCTION.search(text) or any(
+        elif PRINCIPAL_GROSS_REVENUE.search(text) or REVENUE_REDUCTION.search(text) or any(
             str(year) in sentence and STATED_AMOUNT.search(sentence) and (
                 REPORTED_STREAM_INCLUSION.search(sentence) or (
                     ANNUAL_REVENUE_REDUCTION.search(sentence)

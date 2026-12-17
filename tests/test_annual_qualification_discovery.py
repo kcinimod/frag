@@ -210,6 +210,9 @@ def test_synthetic_annual_sales_effect_and_presentation_reach_review(
     adjustment = "The pricing adjustment increased consolidated net sales by $2 million in 2025."
     close = "On March 2, 2025, the Company completed the acquisition of Example Operations."
     inclusion = "The results of Example Operations are included in the real estate segment from the date of acquisition."
+    reported = ("In October 2024, the Company acquired Example Software. "
+                "The results of Example Software are reported within the Business Services segment. "
+                "Pro forma information is not presented because the effect is immaterial.")
     lines = original.decode().split("\n")
     position = 732286
     assert lines[7][position] == "<"
@@ -218,7 +221,8 @@ def test_synthetic_annual_sales_effect_and_presentation_reach_review(
     presentation_position = lines[7].rfind("<div", 0, 500000)
     assert presentation_position > 0
     lines[7] = (lines[7][:presentation_position] + markup + lines[7][presentation_position:position] +
-                f"<div>{adjustment}</div><div>{close}</div><div>{inclusion}</div>" + lines[7][position:])
+                f"<div>{adjustment}</div><div>{close}</div><div>{inclusion}</div><div>{reported}</div>"
+                + lines[7][position:])
     inventory = filing_inventory("\n".join(lines).encode())
     facts = run_rules(inventory, source)["observations"]
     fact = next(item for item in facts if item["reporting_period"]["fiscal_year"] == 2025)
@@ -231,7 +235,7 @@ def test_synthetic_annual_sales_effect_and_presentation_reach_review(
         claims = []
         for key, candidate in request["candidates"].items():
             for ref, passage in candidate["sources"].items():
-                if passage["text"] in (sale, adjustment, close, inclusion):
+                if passage["text"] in (sale, adjustment, close, inclusion, reported):
                     reviewed[passage["text"]] = (stage, ref)
             if "-acquisition-scope-" in stage:
                 continue
@@ -242,6 +246,7 @@ def test_synthetic_annual_sales_effect_and_presentation_reach_review(
     assert "presentation" in reviewed[sale][0]
     assert "presentation" not in reviewed[adjustment][0]
     assert reviewed[close][0] == reviewed[inclusion][0] == "notes-review-2025-acquisition-scope-1"
+    assert "-acquisition-scope-" in reviewed[reported][0]
     outcome = review["outcomes"][fact["fact_id"]]
     assert "The model left nominated original disclosures without an applicability decision." in outcome["gaps"]
     assert result["facts"][0]["status"] == "provisional"
@@ -261,6 +266,8 @@ def test_synthetic_revenue_basis_disclosures_reopen_before_applicability_review(
         "for a projected 2026 assessment.",
         "In 2025, the Company recognized $2 million of revenue related to its rewards program, "
         "which was included in Sales on the consolidated income statement.",
+        "The Company acts as the principal in these arrangements and records revenues on a gross basis.",
+        "The Company records revenue on a gross basis when acting as principal and on a net basis when acting as agent.",
         "During the year ended September 30, 2024 we recorded $7 million in regulatory revenue reduction "
         "for a projected 2025 assessment.",
         "In 2024, the Company recognized $1 million of revenue related to its rewards program, "
@@ -287,7 +294,7 @@ def test_synthetic_revenue_basis_disclosures_reopen_before_applicability_review(
             basis = "-revenue-basis-" in stage
             if basis:
                 reviewed.update(source_text)
-            applies = basis and bool(source_text.intersection(phrases[:5]))
+            applies = basis and bool(source_text.intersection(phrases[:7]))
             claims.append({"candidate": key, "status": reply_status if applies else "inapplicable",
                            "reason": "Original revenue basis requires a decision."})
         return json.dumps({"claims": claims})
@@ -297,8 +304,8 @@ def test_synthetic_revenue_basis_disclosures_reopen_before_applicability_review(
     decisions = [decision for decision in outcome["decisions"] if decision["status"] == reply_status]
     cited = {disclosure_span_text(inventory.lines, locator)
              for decision in decisions for locator in decision["locators"]}
-    assert set(phrases[:5]) <= reviewed and not set(phrases[5:]).intersection(reviewed)
-    assert set(phrases[:5]) <= cited and not set(phrases[5:]).intersection(cited)
+    assert set(phrases[:7]) <= reviewed and not set(phrases[7:]).intersection(reviewed)
+    assert set(phrases[:7]) <= cited and not set(phrases[7:]).intersection(cited)
     if reply_status == "unresolved":
         assert "Original revenue basis requires a decision." in outcome["gaps"]
         assert result["facts"][0]["status"] == "provisional"

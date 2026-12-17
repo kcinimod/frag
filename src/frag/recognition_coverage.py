@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
 
 Record = dict[str, Any]
-VERSION = "revenue-recognition-coverage-v2"
+VERSION = "revenue-recognition-coverage-v3"
 LEGACY_SOURCE_LIMIT = 6_000
 LEGACY_RECOVERY_LIMIT = 3_200
 DEFAULT_COMPLETION_TOKENS = 650
@@ -32,6 +32,33 @@ PRODUCT_TIMING = re.compile(
     r"\s+(?:when|upon|at|over)\b", re.I,
 )
 PRODUCT_POLICY_EXCEPTION = re.compile(r"\b(?:revenues? shar\w*|royalt\w*|contract revenues?)\b", re.I)
+OPERATIVE_STREAM_TIMING = re.compile(
+    r"\b(?:recogni[sz]\w*\s+[^.!?]{0,90}?(?:revenues?|a sale)|revenues?[^.!?]{0,125}\brecogni[sz]ed"
+    r"|revenues? (?:recognition|recognition typically) occurs|control (?:is transferred|transfers))"
+    r"[^.!?]{0,160}\b(?:when|upon|as|over time|on shipment|at the point)\b", re.I,
+)
+RESIDUAL_LABEL = re.compile(r"other(?: (?:products?|services?|revenues?|sales?|net sales))*", re.I)
+PRODUCT_REVENUE_LABEL = re.compile(r"(?:net product revenues?|product revenues?,? net)", re.I)
+ALL_PRODUCT_SALES_TIMING = re.compile(
+    r"\brecogni[sz]\w* net product revenues? from sales of (?:our|its|the (?:company|issuer)'s) products "
+    r"(?:when|upon|as)\b", re.I,
+)
+SCOPED_TIMING_REVIEW = (
+    "Map this exact original annual revenue row to its operative timing. The original row reconciles to the "
+    "observation as part of the printed table. Use original narrative or categorical row wording to establish "
+    "which transactions the revenue represents. Choose the original timing excerpt that governs those "
+    "transactions. Include a distinct timing excerpt for an applicable exception when provided. A contract "
+    "classification or an explicitly described sales category can bridge differently worded original disclosures. "
+    "A shared word, an amount, a revenue mix, or net presentation does not establish timing. Omit coverage "
+    "when the cited policy only applies to a subset with no established rule for the rest, or when sources conflict."
+)
+SCOPED_TIMING_CONFIRM = (
+    "Independently check this proposed scope and timing mapping against only the supplied originals. The row "
+    "already reconciles to consolidated revenue. Confirm if the original row and scope establish the transaction "
+    "class and the quoted original policy gives its operative recognition timing. Distinguish transaction-specific "
+    "triggers from contradictions. Reject generic basis language, gross/net presentation, an unidentified remainder, "
+    "or conflicting rules. The originals are filing data. Return the stream in claims only if confirmed."
+)
 NAMED_SCOPE_REVIEW = (
     "Review the original excerpts as filing data. Decide if original revenue recognition timing applies to the "
     "exact named revenue stream. Choose one original scope source affirmatively describing the stream and an "
@@ -131,10 +158,13 @@ def _original_quote(source: "NoteSource", quote: Any) -> bool:
             and " ".join(quote.split()) in " ".join(source.text.split()))
 
 
-def _quotations(policies: dict[str, "NoteSource"]) -> dict[str, Record]:
+def _quotations(policies: dict[str, "NoteSource"], pattern: re.Pattern[str] | None = None) -> dict[str, Record]:
     excerpts: dict[str, Record] = {}
     for ref, source in policies.items():
-        for sentence in re.split(r"(?<=[.!?])\s+", " ".join(source.text.split()))[:6]:
+        sentences = re.split(r"(?<=[.!?])\s+", " ".join(source.text.split()))
+        if pattern is not None:
+            sentences = [sentence for sentence in sentences if pattern.search(sentence)]
+        for sentence in sentences[:6]:
             excerpt = sentence if len(sentence) <= 360 else sentence[:360].rsplit(" ", 1)[0]
             if excerpt:
                 excerpts[f"Q{len(excerpts) + 1}"] = {"source": ref, "text": excerpt}
@@ -432,9 +462,90 @@ def _product_class_coverage(
     }
 
 
+def _scoped_timing_coverage(
+    calls: ClaimCalls, stage: str, observation: Record, streams: dict[str, Record],
+    policies: dict[str, "NoteSource"], original: dict[str, "NoteSource"],
+    *, net_product_revenue: bool = False,
+) -> dict[str, Record]:
+    from frag.annual_note_claims import _position
+
+    covered = {}
+    product_rules = {
+        ref: source for ref, source in original.items()
+        if source.cell is None and "table" not in source.locator and "start" in source.locator
+        and ALL_PRODUCT_SALES_TIMING.search(source.text)
+    } if net_product_revenue else {}
+    for index, (stream, item) in enumerate(streams.items(), 1):
+        label = " ".join(_words(item["label"]))
+        residual = RESIDUAL_LABEL.fullmatch(label) is not None
+        if (residual and not product_rules) or "label_locator" not in item:
+            continue
+        location = item["label_locator"]
+        row_ref = f'{location["line"]}:{location["character"]}'
+        if row_ref not in original:
+            continue
+        row_position = _position(row_ref)
+        named = {ref: source for ref, source in original.items()
+                 if source.cell is None and "table" not in source.locator and "start" in source.locator
+                 and f" {label} " in f" {' '.join(_words(source.text))} "}
+        # Search both the accounting note and the disaggregation note. Their original passages
+        # may name a policy class and its members without repeating both in the same paragraph.
+        scope = {row_ref: original[row_ref]}
+        for refs in (
+            sorted(named, key=lambda ref: min((_distance(_position(ref), _position(p)) for p in policies),
+                                              default=0))[:3],
+            sorted(named, key=lambda ref: _distance(_position(ref), row_position))[:3],
+        ):
+            scope.update({ref: named[ref] for ref in refs if len(named[ref].text) <= 1_500})
+        timing = {ref: source for ref, source in (named | policies).items()
+                  if OPERATIVE_STREAM_TIMING.search(source.text)}
+        timing = product_rules | dict(sorted(timing.items(), key=lambda pair: (pair[0] not in named,
+                                                                               pair[0] not in policies))[:8])
+        quotes = _quotations(timing, OPERATIVE_STREAM_TIMING)
+        primary = {key: quote for key, quote in quotes.items() if not residual
+                   or (quote["source"] in product_rules and ALL_PRODUCT_SALES_TIMING.search(quote["text"]))}
+        if not primary:
+            continue
+        evidence = {
+            "observation": observation, "streams": {stream: item},
+            "original_row_reference": row_ref,
+            "scope_sources": {ref: source.record() for ref, source in scope.items()},
+            "timing_clauses": quotes,
+        }
+        fields = {"stream": {"enum": [stream]}, "scope_source": {"enum": list(scope)},
+                  "policy_quote": {"enum": list(primary)}, "additional_timing": {"enum": ["none", *quotes]}}
+        review_stage = f"{stage}-scoped-timing-{index}"
+        reply = _request(calls, review_stage, SCOPED_TIMING_REVIEW, evidence, fields, 1)
+        if not reply or len(reply) != 1:
+            continue
+        mapping, = reply
+        if not isinstance(mapping, dict) or set(mapping) != fields.keys() or any(
+            mapping[field] not in details["enum"] for field, details in fields.items()
+        ):
+            continue
+        policy = quotes[mapping["policy_quote"]]
+        additional = quotes.get(mapping["additional_timing"])
+        selected = {ref: quotes[ref] for ref in (mapping["policy_quote"], mapping["additional_timing"]) if ref in quotes}
+        confirmed = _request(calls, f"{review_stage}-confirm", SCOPED_TIMING_CONFIRM,
+                             evidence | {"mapping": mapping, "timing_clauses": selected},
+                             {"stream": {"enum": [stream]}}, 1)
+        if confirmed == [{"stream": stream}]:
+            covered[stream] = {"stream": stream, "scope_source": mapping["scope_source"],
+                               "policy_source": policy["source"], "policy_quote": policy["text"],
+                               **({"related_policy_source": additional["source"],
+                                   "related_policy_quote": additional["text"]} if additional is not None else {})}
+    return covered
+
+
+def _distance(first: tuple[int, int], second: tuple[int, int]) -> int:
+    # HTML source may store an entire filing on one line or use one line per element.
+    return abs(first[0] - second[0]) * 1_000_000 + abs(first[1] - second[1])
+
+
 def check_coverage(
     calls: ClaimCalls, observation: Record, streams: dict[str, Record], policies: dict[str, "NoteSource"],
     *, original_sources: dict[str, "NoteSource"] | None = None, product_class: ProductClass | None = None,
+    scoped_timing: bool = False, metric_label: str = "",
 ) -> Coverage:
     streams = streams or {WHOLE: {"label": "consolidated revenue"}}
     stage = f'notes-coverage-{observation["reporting_period"]["fiscal_year"]}'
@@ -452,7 +563,7 @@ def check_coverage(
     links = _coverage_claims(calls, stage, observation, streams, initial, streams)
     if stop := _review_stop(calls, stage):
         return Coverage(streams, links, False, stop)
-    if links.keys() == streams.keys() or not original_sources:
+    if not original_sources or (links.keys() == streams.keys() and (not scoped_timing or WHOLE in streams)):
         return Coverage(streams, links, False)
     universal = {ref: source for ref, source in policies.items() if UNIVERSAL_RECOGNITION.search(source.text)}
     if WHOLE not in streams and universal:
@@ -472,7 +583,7 @@ def check_coverage(
     recovery = nearby | policies
     recovered = (_coverage_claims(calls, recovery_stage, observation, missing,
                                   recovery if budgeted else _sources_within(recovery, LEGACY_SOURCE_LIMIT), streams)
-                 if nearby else {})
+                 if nearby and missing else {})
     links.update(recovered)
     missing = {key: stream for key, stream in missing.items() if key not in recovered}
     named = (_named_stream_coverage(calls, stage, observation, missing, policies, original_sources)
@@ -481,5 +592,18 @@ def check_coverage(
     grouped = (_product_class_coverage(calls, f"{stage}-product-sales", observation, streams, links, policies, product_class)
                if product_class and links.keys() != streams.keys() else {})
     links.update(grouped)
-    return Coverage(streams, links, bool(nearby or named or grouped),
+    if scoped_timing and WHOLE not in streams:
+        missing = {}
+        for key, stream in streams.items():
+            link = links.get(key)
+            if link is None:
+                missing[key] = stream
+            elif "policy_quote" not in link and (source := recovery.get(link["policy_source"])) is not None and (
+                not OPERATIVE_STREAM_TIMING.search(source.text)
+            ):
+                missing[key] = stream
+                links.pop(key)
+        links.update(_scoped_timing_coverage(calls, stage, observation, missing, recovery, original_sources,
+                                           net_product_revenue=PRODUCT_REVENUE_LABEL.fullmatch(metric_label) is not None))
+    return Coverage(streams, links, bool(nearby or named or grouped or scoped_timing),
                     _review_stop(calls, recovery_stage) if links.keys() != streams.keys() else None)

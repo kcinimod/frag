@@ -200,6 +200,34 @@ def _synthetic_breakdown(
     </body></html>""".encode())
 
 
+@pytest.mark.parametrize("service_amount", [10, 9])
+def test_statement_product_class_requires_an_exact_independently_reported_service_row(service_amount: int) -> None:
+    from frag.annual_note_claims import _statement_product_class
+
+    axis = "srt:ProductOrServiceAxis"
+    inventory = _synthetic_breakdown("", {
+        "product": ((axis, "us-gaap:ProductMember"),), "service": ((axis, "us-gaap:ServiceMember"),),
+    }, statement=f"""
+      <tr><td></td><td>December 31, 2025</td></tr>
+      <tr><td>Product</td>{_money_cell(20, 'product')}</tr>
+      <tr><td>Service</td>{_money_cell(10, 'service')}</tr>
+      <tr><td>Total revenue</td>{_money_cell(30, 'consolidated')}</tr>
+    """)
+    streams = {
+        "example:EquipmentMember": {"label": "Equipment", "normalized_amount": "15000"},
+        "example:OtherMember": {"label": "Other", "normalized_amount": "5000"},
+        "us-gaap:ServiceMember": {"label": "Services", "normalized_amount": str(1000 * service_amount)},
+    }
+    fact = _fact(inventory, 1, 2025, "2025-12-31", "30") | {"metric_label": "Total revenue"}
+    result = _statement_product_class(inventory, fact, streams)
+    if service_amount == 10:
+        assert result is not None
+        assert result.members == ("example:EquipmentMember", "example:OtherMember")
+        assert {source.text for source in result.sources.values()} == {"Product", "20"}
+    else:
+        assert result is None
+
+
 @pytest.mark.parametrize(("caption", "other_member", "verified"), [
     ("(thousands)", "example:SouthMember", True),
     ("(millions)", "example:SouthMember", False),
@@ -325,6 +353,11 @@ def test_statement_contract_and_noncontract_revenue_require_independent_note_mir
         assert len([source for source in candidate.sources.values() if source.text == "28"]) == 2
         assert len([source for source in candidate.sources.values() if source.text == "2"]) == 2
         assert all(source.text != "Cost of sales" for source in candidate.sources.values())
+        assert {concept: (stream["label"], stream["normalized_amount"])
+                for concept, stream in candidate.streams.items()} == {
+            f"us-gaap:{contract.casefold()}": ("Net sales", "28000"),
+            f"us-gaap:{noncontract.casefold()}": ("Other revenue", "2000"),
+        }
 
 
 @pytest.mark.parametrize("control", ["original_shape", "narrow_lead_in", "arbitrary_scope", "duplicate_member",

@@ -8,6 +8,8 @@ from typing import Any
 import pytest
 
 from frag.annual_note_claims import interpret_notes
+from frag.annual_note_claims import NoteSource
+from frag.annual_disclosure_scope import _note_context
 from frag.citations import citation_text
 from frag.filing_claims import position_reference
 from frag.income_html import table_grid
@@ -77,7 +79,7 @@ def test_gate_requires_matched_original_statement_and_scope_sources(mode: str) -
     result, receipt = interpret_notes(inventory, {"facts": [fact]}, review, 2025, adjudicate_disclosure_scope=True)
     year = result["facts"][0]
     assert len(scope_calls) == 1
-    assert receipt["scope_version"] == "annual-disclosure-scope-v1"
+    assert receipt["scope_version"] == "annual-disclosure-scope-v2"
     outcome = receipt["outcomes"][year["fact_id"]]
     decision, = outcome["decisions"]
     if mode == "qualified":
@@ -92,6 +94,29 @@ def test_gate_requires_matched_original_statement_and_scope_sources(mode: str) -
         assert any("appears to disagree" in gap for gap in outcome["gaps"])
     assert year["status"] == "provisional"
     assert any("revenue recognition" in gap for gap in outcome["gaps"])
+
+
+def test_discontinued_scope_links_to_the_named_business_across_sections() -> None:
+    classification = "We determined that the River business met the held for sale and discontinued operations accounting criteria."
+    actual = ("The results of River are presented as discontinued operations in the accompanying "
+              "Consolidated Statements of Operations for all periods presented.")
+    original = {
+        ref: NoteSource(text, {"start": {"line": int(ref.split(":")[0]), "character": 1}})
+        for ref, text in {
+            "4:1": "Note 1. Reporting policies",
+            "5:1": actual,
+            "6:1": actual.replace("River", "Harbor"),
+            "7:1": actual.replace("all periods presented", "fiscal 2022"),
+            "8:1": "Note 2. Controls",
+            "9:1": classification,
+        }.items()
+    }
+    context, scope_refs = _note_context(
+        original, {"9:1": original["9:1"]}, {"locators": {"value": {"line": 3, "character": 1}}},
+        "Consolidated Statements of Operations",
+    )
+    assert scope_refs == ["5:1"]
+    assert context["5:1"].text == actual
 
 
 def test_scope_preview_retries_eligible_prior_observations_and_keeps_verified_facts(tmp_path: Path) -> None:

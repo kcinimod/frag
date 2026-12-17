@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from frag.annual_note_claims import NoteDiscoveryCache, _check_recognition_coverage, _sources, _targeted_discovery, interpret_notes
+from frag.annual_note_claims import NoteDiscoveryCache, NoteSource, _check_recognition_coverage, _sources, _targeted_discovery, interpret_notes
 from frag.filing_claims import ClaimCalls
 from frag.local_model import ModelUnavailable, PromptBudget, RecognitionReviewer
 from frag.lookup import ask_revenue
@@ -51,6 +51,8 @@ def cava_reviewer(complete, recovery_stages):
     def reviewer(stage, payload):
         """Deterministic test double with source-scoped claims against the original excerpts."""
         evidence = json.loads(payload["messages"][1]["content"])
+        if "-scoped-timing-" in stage:
+            return json.dumps({"claims": []})
         if stage.endswith("-confirm"):
             return json.dumps({"claims": [{"stream": key} for key in evidence["mappings"]]})
         if stage.startswith("notes-coverage-"):
@@ -124,6 +126,82 @@ def test_whole_company_policy_requires_verified_quotes_and_independent_confirmat
     assert check_coverage(ClaimCalls(reviewer), observation, {}, policies).missing == []
     incomplete = {"8:20": NoteSource("Packaged products are recognized on shipment.", policies["8:20"].locator)}
     assert check_coverage(ClaimCalls(reviewer), observation, {}, incomplete).missing == ["consolidated revenue"]
+
+
+def test_scoped_timing_uses_original_class_and_preserves_unknown_residual():
+    from frag.recognition_coverage import _scoped_timing_coverage
+
+    def original(line, text):
+        return NoteSource(text, {"start": {"line": line, "character": 1}})
+
+    timing = "Revenue recognition typically occurs upon delivery of our manufactured products."
+    sources = {
+        "1:1": original(1, "Our manufactured products include the Sheet line."),
+        "2:1": original(2, "First. Second. Third. Fourth. Fifth. Sixth. " + timing),
+        "3:1": original(3, "Our revenues are recorded net of discounts."),
+        "4:1": original(4, "Sheet"),
+        "5:1": original(5, "Other product revenues"),
+    }
+    streams = {
+        "sheet": {"label": "Sheet", "label_locator": {"line": 4, "character": 1}},
+        "other": {"label": "Other product revenues", "label_locator": {"line": 5, "character": 1}},
+    }
+    observation = {"reporting_period": {"fiscal_year": 2024}}
+    calls = []
+
+    def reviewer(stage, payload):
+        evidence = json.loads(payload["messages"][1]["content"])
+        calls.append(stage)
+        assert set(evidence["streams"]) == {"sheet"}
+        assert evidence["scope_sources"]["1:1"]["text"] == sources["1:1"].text
+        assert evidence["timing_clauses"] == {"Q1": {"source": "2:1", "text": timing}}
+        claim = {"stream": "sheet"}
+        if not stage.endswith("-confirm"):
+            claim.update(scope_source="1:1", policy_quote="Q1", additional_timing="none")
+        return json.dumps({"claims": [claim]})
+
+    links = _scoped_timing_coverage(ClaimCalls(reviewer), "test", observation, streams,
+                                    {"2:1": sources["2:1"], "3:1": sources["3:1"]}, sources)
+    assert links == {"sheet": {"stream": "sheet", "scope_source": "1:1", "policy_source": "2:1",
+                                "policy_quote": timing}}
+    assert calls == ["test-scoped-timing-1", "test-scoped-timing-1-confirm"]
+
+
+def test_scoped_timing_residual_requires_product_statement_and_product_wide_original():
+    from frag.recognition_coverage import _scoped_timing_coverage
+
+    def original(line, text):
+        return NoteSource(text, {"start": {"line": line, "character": 1}})
+
+    timing = ("We recognize net product revenues from sales of our products when customers obtain control, "
+              "upon delivery for equipment and upon installation for systems.")
+    originals = {
+        "1:1": original(1, "Other product revenues included systems sales."),
+        "2:1": original(2, timing),
+        "3:1": original(3, "We recognize renewal revenue when service starts."),
+        "4:1": original(4, "Other product revenues"),
+    }
+    streams = {"other": {"label": "Other product revenues", "label_locator": {"line": 4, "character": 1}}}
+    observation = {"reporting_period": {"fiscal_year": 2024}}
+    policies = {"3:1": originals["3:1"]}
+
+    def reviewer(stage, payload):
+        evidence = json.loads(payload["messages"][1]["content"])
+        assert evidence["timing_clauses"]["Q1"] == {"source": "2:1", "text": timing}
+        claim = {"stream": "other"}
+        if not stage.endswith("-confirm"):
+            assert set(payload["response_format"]["schema"]["properties"]["claims"]["items"]["properties"]
+                       ["policy_quote"]["enum"]) == {"Q1"}
+            claim.update(scope_source="4:1", policy_quote="Q1", additional_timing="none")
+        return json.dumps({"claims": [claim]})
+
+    assert not _scoped_timing_coverage(ClaimCalls(reviewer), "test", observation, streams, policies, originals)
+    partial = {ref: source for ref, source in originals.items() if ref != "2:1"}
+    assert not _scoped_timing_coverage(ClaimCalls(reviewer), "test", observation, streams, policies, partial,
+                                       net_product_revenue=True)
+    links = _scoped_timing_coverage(ClaimCalls(reviewer), "test", observation, streams, policies, originals,
+                                    net_product_revenue=True)
+    assert links["other"]["policy_source"] == "2:1"
 
 
 def test_explicit_end_use_market_partition_uses_confirmed_consolidated_policy(cava_bytes):
