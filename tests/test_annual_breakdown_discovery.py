@@ -8,8 +8,10 @@ from typing import Any
 import pytest
 
 from frag.annual_note_claims import (
-    ConsolidationPassages, _geography_product_totals_reconcile, _observation_tables, _partition_row_breakdown,
+    ConsolidationPassages, _component_reconciliation, _geography_product_totals_reconcile, _observation_tables,
+    _partition_row_breakdown,
     _retail_partition_reconciles, _rounded_breakdown, _segment_subtotal_reconciles,
+    _segment_elimination_reconciles,
     _statement_contract_partition, _statement_reconciliation,
     _targeted_discovery, _targeted_review,
 )
@@ -174,20 +176,32 @@ def _money_cell(amount: int, context: str, *, concept: str = "Revenues") -> str:
 
 def _synthetic_breakdown(
     note_table: str, dimensions: dict[str, tuple[tuple[str, str], ...]], *, intro: str = "", statement: str = "",
+    context_overrides: dict[str, tuple[str, str]] | None = None,
+    invalid_namespace: str | None = None,
 ) -> FilingInventory:
     contexts = []
     for context, members in {"consolidated": (), **dimensions}.items():
         members_html = "".join(f'<xbrldi:explicitMember dimension="{axis}">{member}</xbrldi:explicitMember>'
                                for axis, member in members)
         segment = f"<xbrli:segment>{members_html}</xbrli:segment>" if members else ""
+        issuer, start = (context_overrides or {}).get(context, ("1", "2025-01-01"))
         contexts.append(f"""<xbrli:context id="{context}">
-          <xbrli:entity><xbrli:identifier scheme="http://www.sec.gov/CIK">1</xbrli:identifier>{segment}</xbrli:entity>
-          <xbrli:period><xbrli:startDate>2025-01-01</xbrli:startDate><xbrli:endDate>2025-12-31</xbrli:endDate></xbrli:period>
+          <xbrli:entity><xbrli:identifier scheme="http://www.sec.gov/CIK">{issuer}</xbrli:identifier>{segment}</xbrli:entity>
+          <xbrli:period><xbrli:startDate>{start}</xbrli:startDate><xbrli:endDate>2025-12-31</xbrli:endDate></xbrli:period>
         </xbrli:context>""")
     statement = statement or f"""<tr><td></td><td>December 31, 2025</td></tr>
       <tr><td>Total revenue</td>{_money_cell(30, 'consolidated')}</tr>"""
+    namespaces = {
+        "ix": "http://www.xbrl.org/2013/inlineXBRL",
+        "xbrli": "http://www.xbrl.org/2003/instance",
+        "xbrldi": "http://xbrl.org/2006/xbrldi",
+    }
+    if invalid_namespace:
+        namespaces[invalid_namespace] = "https://example.test/invalid"
+    bindings = " ".join(f'xmlns:{prefix}="{uri}"' for prefix, uri in namespaces.items())
     return filing_inventory(f"""<!doctype html><html xmlns:us-gaap="http://fasb.org/us-gaap/2025"
-      xmlns:srt="http://fasb.org/srt/2025"
+      xmlns:srt="http://fasb.org/srt/2025" {bindings}
+      xmlns:example="https://example.test/2025" xmlns:alias="https://example.test/2025"
       xmlns:iso4217="http://www.xbrl.org/2003/iso4217"><body>
       <p>Synthetic test document</p>
       {''.join(contexts)}
@@ -281,6 +295,74 @@ def test_segment_reconciliation_counts_validated_subtotal_once(
     cells = _targeted_discovery(inventory, 1).tables[2]
     candidate, = _observation_tables(inventory, fact, cells)
     assert _segment_subtotal_reconciles(inventory, fact, candidate) is verified
+
+
+@pytest.mark.parametrize("change", [
+    None, "untagged", "no sign", "positive display", "wrong display", "wrong member", "extra axis",
+    "same member", "aliased member", "missing member", "wrong dates", "wrong issuer",
+    "wrong currency", "wrong scale", "wrong precision", "wrong concept", "wrong subtotal", "wrong total",
+    "blank segment", "overlapping columns", "ix", "xbrli", "xbrldi",
+])
+def test_signed_elimination_requires_exact_original_segment_reconciliation(change: str | None) -> None:
+    consolidation = "srt:ConsolidationItemsAxis"
+    business_segment = "us-gaap:StatementBusinessSegmentsAxis"
+    operating = ((consolidation, "us-gaap:OperatingSegmentsMember"),)
+    adjustment_member = (
+        "us-gaap:MaterialReconcilingItemsMember" if change == "wrong member"
+        else "us-gaap:IntersegmentEliminationMember"
+    )
+    adjustment_context: tuple[tuple[str, str], ...] = ((consolidation, adjustment_member),)
+    if change == "extra axis":
+        adjustment_context += ((business_segment, "example:FirstMember"),)
+    second_member = {
+        "same member": "example:FirstMember", "aliased member": "alias:FirstMember", "missing member": "",
+    }.get(change or "", "example:SecondMember")
+    sign = "" if change == "no sign" else ' sign="-"'
+    tagged = (
+        f'<ix:nonfraction name="us-gaap:Revenues" contextref="elimination" unitref="usd" '
+        f'scale="3" decimals="-3"{sign}>2</ix:nonfraction>'
+    )
+    display = tagged if change == "positive display" else f"({tagged}{'3' if change == 'wrong display' else ''})"
+    if change == "untagged":
+        display = "(2)"
+    extra_segment = "<tr><td>Third segment</td><td></td></tr>" if change == "blank segment" else ""
+    adjustment_cell = '<td colspan="2">' if change == "overlapping columns" else "<td>"
+    for field, old, new in (
+        ("wrong scale", 'scale="3"', 'scale="6"'),
+        ("wrong precision", 'decimals="-3"', 'decimals="-6"'),
+        ("wrong currency", 'unitref="usd"', 'unitref="eur"'),
+        ("wrong concept", 'us-gaap:Revenues', 'us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax'),
+    ):
+        if field == change:
+            display = display.replace(old, new)
+    inventory = _synthetic_breakdown(f"""
+      <tr><td>($ in thousands)</td><td>2025</td></tr>
+      <tr><td>First segment</td>{_money_cell(20, 'first')}</tr>
+      <tr><td>Second segment</td>{_money_cell(12, 'second')}</tr>
+      {extra_segment}
+      <tr><td>Total segment revenue</td>{_money_cell(33 if change == 'wrong subtotal' else 32, 'operating')}</tr>
+      <tr><td>Intersegment eliminations</td>{adjustment_cell}{display}</td></tr>
+      <tr><td>Total revenue</td>{_money_cell(29 if change == 'wrong total' else 30, 'consolidated')}</tr>
+    """, {"operating": operating, "first": operating + ((business_segment, "example:FirstMember"),),
+          "second": operating + (((business_segment, second_member),) if second_member else ()),
+          "elimination": adjustment_context}, context_overrides={
+              "elimination": ("2" if change == "wrong issuer" else "1",
+                              "2024-01-01" if change == "wrong dates" else "2025-01-01"),
+          }, invalid_namespace=change if change in {"ix", "xbrli", "xbrldi"} else None)
+    fact = _fact(inventory, 1, 2025, "2025-12-31", "30")
+    cells = _targeted_discovery(inventory, 1).tables[2]
+    candidates = list(_observation_tables(inventory, fact, cells))
+    if change == "wrong total":
+        assert not candidates
+        return
+    candidate, = candidates
+    assert _segment_elimination_reconciles(inventory, fact, candidate) is (change is None)
+    assert _component_reconciliation(inventory, fact, candidate) is None
+    if change is None:
+        assert candidate.total is not None
+        decision = _nominate_and_review(inventory, fact, candidate.total)
+        assert {ref for ref, source in candidate.sources.items()
+                if source.text in {"20", "12", "32", "(2)", "30"}} <= set(decision["sources"])
 
 
 @pytest.mark.parametrize(("heading", "product_margin_context", "earlier_amount", "verified"), [
