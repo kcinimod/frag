@@ -361,6 +361,9 @@ def collection_excerpt(
 
     if text := reopen(None):
         return text
+    for keys in store.annual_review_generations(source_id):
+        if text := reopen(keys):
+            return text
     for key in store.annual_review_history(source_id):
         if text := reopen(frozenset({key})):
             return text

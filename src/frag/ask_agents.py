@@ -27,6 +27,8 @@ class AgentResult:
 class AgentStep:
     role: str
     run: Callable[[dict[str, Any]], AgentResult]
+    trace_role: str | None = None
+    trace_input: dict[str, Any] = field(default_factory=dict)
 
 
 class _AgentState(TypedDict):
@@ -37,7 +39,9 @@ def _node(
     step: AgentStep, trace: QuestionTrace | None, parent_id: str | None,
 ) -> Callable[[_AgentState], _AgentState]:
     def execute(state: _AgentState) -> _AgentState:
-        span = trace.start(f"discovery_agent_{step.role}", {"agent": step.role}, parent_id=parent_id) if trace else ""
+        role = step.trace_role or step.role
+        span = trace.start(f"discovery_agent_{role}", {"agent": role} | step.trace_input,
+                           parent_id=parent_id) if trace else ""
         try:
             outcome = step.run(state["values"])
         except Exception:

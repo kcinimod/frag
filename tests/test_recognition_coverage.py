@@ -669,3 +669,196 @@ def test_ask_checks_fresh_and_saved_filing_and_reopens_original_citations(tmp_pa
     assert len(extraction_calls) == (2 if mode in ("legacy_partial", "budget", "unavailable") else 1)
     assert bool(coverage_calls) is (mode not in ("legacy_verified", "budget", "unavailable"))
     assert answers[0]["citations"] == answers[1]["citations"]
+
+
+@pytest.mark.parametrize("mixed_result", ["complete", "partial", "unavailable", "timeout", "invalid"])
+def test_review_streams_groups_original_scope_and_independently_reviews_mixed_timing(mixed_result):
+    from time import perf_counter
+
+    from frag.recognition_coverage import review_streams
+    from frag.trace import QuestionTrace
+
+    # Synthetic original rows and accounting policies.
+    streams = {
+        key: {"label": label, "label_locator": {"line": line, "character": 1}}
+        for line, (key, label) in enumerate((
+            ("standard", "Standard"), ("custom", "Custom"), ("systems", "Integrated systems"), ("other", "Other"),
+            ("individual", "Individual service"),
+        ), 10)
+    }
+    originals = {
+        ref: NoteSource(sentence, {"start": {"line": line, "character": 1}})
+        for line, ref, sentence in (
+            (1, "1:1", "For Standard and Custom, we recognize a sale when the product ships."),
+            (2, "2:1", "For Integrated systems, we recognize a sale when the equipment ships."),
+            (3, "3:1", "Installed Integrated systems revenue is recognized over time."),
+            (4, "4:1", "Individual service revenue is recognized when completed."),
+            (10, "10:1", "Standard"), (11, "11:1", "Custom"),
+            (12, "12:1", "Integrated systems"), (13, "13:1", "Other"), (14, "14:1", "Individual service"),
+        )
+    }
+    policies = {ref: originals[ref] for ref in ("1:1", "2:1", "3:1", "4:1")}
+    events = []
+    trace = QuestionTrace(events.append, perf_counter, question="Synthetic FY2024 revenue", scope="collection",
+                          mode="auto")
+
+    def reviewer(stage, payload):
+        evidence = json.loads(payload["messages"][1]["content"])
+        if "scoped-timing" in stage and set(evidence["streams"]) == {"individual"}:
+            if stage.endswith("-confirm"):
+                # A duplicate quote offers one timing clause. The reviewer still checks its scope.
+                assert len(evidence["timing_clauses"]) == 1
+                return '{"claims":[{"stream":"individual"}]}'
+            clause = next(key for key, quote in evidence["timing_clauses"].items() if quote["source"] == "4:1")
+            return json.dumps({"claims": [{"stream": "individual", "scope_source": "14:1",
+                                           "policy_quote": clause, "additional_timing": clause}]})
+        if "scoped-timing" in stage:
+            assert set(evidence["streams"]) == {"systems"}
+            if stage.endswith("-confirm"):
+                return '{"claims":[{"stream":"systems"}]}'
+            if mixed_result == "unavailable":
+                raise ModelUnavailable()
+            if mixed_result == "timeout":
+                raise TimeoutError()
+            if mixed_result == "invalid":
+                return "{}"
+            assert evidence["distinct_original_timing_sources"] == ["2:1", "3:1"]
+            clauses = {quote["source"]: key for key, quote in evidence["timing_clauses"].items()}
+            claim = {"stream": "systems", "scope_source": "2:1",
+                     "policy_quote": clauses["2:1"], "additional_timing": (
+                         clauses["3:1"] if mixed_result == "complete" else "none"
+                     )}
+            return json.dumps({"claims": [claim]})
+        if "-recovery" in stage:
+            return '{"claims":[]}'
+        mappings = {"standard": "1:1", "custom": "1:1", "systems": "2:1"}
+        claims = [{"stream": key} if stage.endswith("-confirm")
+                  else {"stream": key, "scope_source": ref, "policy_source": ref}
+                  for key, ref in mappings.items()]
+        return json.dumps({"claims": claims})
+
+    coverage = review_streams(
+        ClaimCalls(reviewer), {"reporting_period": {"fiscal_year": 2024}}, streams, policies,
+        original_sources=originals, product_class=None, metric_label="Net sales",
+        validate=lambda link: link["policy_source"] in originals, trace=trace, parent_id=None,
+    )
+    assert [task["streams"] for task in coverage.tasks] == [
+        ["Standard", "Custom"], ["Integrated systems"], ["Other"], ["Individual service"],
+    ]
+    assert coverage.tasks[0]["scope"] == "shared policy"
+    assert coverage.tasks[0]["references"] == ["10:1", "11:1", "1:1"]
+    assert coverage.tasks[0]["call_stages"] == ["notes-coverage-2024", "notes-coverage-2024-confirm"]
+    assert coverage.tasks[1]["references"] == (["12:1", "2:1", "3:1"] if mixed_result == "complete" else ["12:1"])
+    assert {"2:1", "3:1"} <= set(coverage.tasks[1]["consulted_references"])
+    assert coverage.tasks[2]["references"] == ["13:1"]
+    expected_statuses = {
+        "complete": ["completed", "completed", "unverified", "completed"],
+        "partial": ["completed", "unverified", "unverified", "completed"],
+        "unavailable": ["completed", "incomplete", "unverified", "completed"],
+        "timeout": ["completed", "incomplete", "unverified", "completed"],
+        "invalid": ["completed", "incomplete", "unverified", "completed"],
+    }
+    assert [task["status"] for task in coverage.tasks] == expected_statuses[mixed_result]
+    assert coverage.missing == (["Other"] if mixed_result == "complete" else ["Integrated systems", "Other"])
+    if mixed_result == "complete":
+        assert coverage.links["systems"]["related_policy_source"] == "3:1"
+    assert coverage.links["individual"]["policy_source"] == "4:1"
+    assert "related_policy_source" not in coverage.links["individual"]
+    assert "reason" not in coverage.tasks[3]
+    stages = [event["stage"] for event in events
+              if event.get("stage", {}).get("kind") == "discovery_agent_recognition_task"]
+    assert [stage["input"]["streams"] for stage in stages if stage["status"] == "running"] == [
+        task["streams"] for task in coverage.tasks
+    ]
+    assert [stage["output"]["status"] for stage in stages if stage["status"] == "finished"] == expected_statuses[mixed_result]
+
+
+def test_review_streams_uses_one_consolidated_task_and_reopens_shared_original():
+    from frag.recognition_coverage import review_streams
+
+    # Synthetic scope with no reconciled original breakdown.
+    reference = "1:1"
+    source = NoteSource("All revenues are recognized when shipped.", {"start": {"line": 1, "character": 1}})
+
+    def reviewer(stage, payload):
+        claim = {"stream": WHOLE}
+        assert list(json.loads(payload["messages"][1]["content"])["streams"]) == [WHOLE]
+        if not stage.endswith("-confirm"):
+            claim |= {"scope_quote": "Q1", "policy_quote": "Q1"}
+        return json.dumps({"claims": [claim]})
+
+    validation = []
+    coverage = review_streams(
+        ClaimCalls(reviewer), {"reporting_period": {"fiscal_year": 2024}}, {}, {reference: source},
+        original_sources={reference: source}, product_class=None, metric_label="Net sales",
+        validate=lambda link: validation.append(link["policy_source"]) is None,
+        trace=None, parent_id=None,
+    )
+    assert validation == [reference]
+    assert not coverage.missing
+    task, = coverage.tasks
+    assert task["scope"] == "consolidated"
+    assert task["status"] == "completed"
+    assert len(task["call_stages"]) == 2
+
+
+@pytest.mark.parametrize("add_third_policy", [False, True])
+def test_review_streams_requires_both_timing_clauses_in_one_original_passage(add_third_policy):
+    from frag.recognition_coverage import review_streams
+
+    # Synthetic policy with two timing clauses under one source reference.
+    streams = {
+        "systems": {"label": "Integrated systems", "label_locator": {"line": 2, "character": 1}},
+        "standard": {"label": "Standard", "label_locator": {"line": 3, "character": 1}},
+    }
+    policy = ("For Integrated systems and Standard, a sale is recognized when the equipment ships. "
+              "Installed Integrated systems revenue is recognized over time.")
+    if add_third_policy:
+        policy += " Refurbished Integrated systems revenue is recognized when the equipment ships to the dealer."
+    originals = {
+        "1:1": NoteSource(policy, {"start": {"line": 1, "character": 1}}),
+        "2:1": NoteSource("Integrated systems", {"start": {"line": 2, "character": 1}}),
+        "3:1": NoteSource("Standard", {"start": {"line": 3, "character": 1}}),
+    }
+
+    def reviewer(stage, payload):
+        evidence = json.loads(payload["messages"][1]["content"])
+        if "scoped-timing" in stage:
+            assert not add_third_policy
+            assert set(evidence["streams"]) == {"systems"}
+            assert len(evidence["distinct_original_timing_clauses"]) == 2
+            if stage.endswith("-confirm"):
+                return '{"claims":[{"stream":"systems"}]}'
+            claim = {"stream": "systems", "scope_source": "1:1", "policy_quote": "Q1", "additional_timing": "Q2"}
+            return json.dumps({"claims": [claim]})
+        claims = [{"stream": key} if stage.endswith("-confirm")
+                  else {"stream": key, "scope_source": "1:1", "policy_source": "1:1"}
+                  for key in streams]
+        return json.dumps({"claims": claims})
+
+    coverage = review_streams(
+        ClaimCalls(reviewer), {"reporting_period": {"fiscal_year": 2024}}, streams, {"1:1": originals["1:1"]},
+        original_sources=originals, product_class=None, metric_label="Net sales",
+        validate=lambda _: True, trace=None, parent_id=None,
+    )
+    systems, standard = coverage.tasks
+    assert systems["streams"] == ["Integrated systems"]
+    assert standard["streams"] == ["Standard"]
+    if add_third_policy:
+        assert systems["status"] == "unverified"
+        assert "systems" not in coverage.links
+        assert "1:1" in systems["consulted_references"]
+    else:
+        assert systems["status"] == "completed"
+        assert coverage.links["systems"]["policy_source"] == coverage.links["systems"]["related_policy_source"]
+        assert coverage.links["systems"]["policy_quote"] != coverage.links["systems"]["related_policy_quote"]
+
+
+def test_shared_policy_requires_one_confirmed_operative_clause():
+    from frag.recognition_coverage import _shared_policy
+
+    # Synthetic original paragraph combines two timing rules for separate streams.
+    source = NoteSource("Hardware revenue is recognized when shipped. Software revenue is recognized over time.",
+                        {"start": {"line": 1, "character": 1}})
+    link = {"stream": "hardware", "scope_source": "1:1", "policy_source": "1:1"}
+    assert _shared_policy({"label": "Hardware"}, link, {"1:1": source}) is None

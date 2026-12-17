@@ -38,6 +38,7 @@ const agentTitles = new Map([
   ['consolidation', 'Consolidation agent'],
   ['recognition', 'Revenue recognition agent'],
   ['revenue_recognition', 'Revenue recognition agent'],
+  ['recognition_coverage', 'Screen recognition policies'],
   ['breakdown', 'Revenue breakdown agent'],
   ['revenue_breakdown', 'Revenue breakdown agent'],
   ['qualification', 'Revenue qualification agent'],
@@ -52,12 +53,21 @@ const agentOutcomes = new Map([
 const runStatuses = { running: 'Running', completed: 'Completed', failed: 'Failed', interrupted: 'Interrupted' };
 function titleFor(stage: TraceStage) {
   const role = discoveryAgentRole(stage.kind);
+  if (role === 'recognition_task') {
+    const labels = stage.input?.streams;
+    if (Array.isArray(labels) && labels.length) {
+      return stage.input?.scope === 'shared policy' ? `Shared recognition policy · ${labels.join(', ')}`
+        : `Review recognition · ${labels[0]}`;
+    }
+    return 'Review recognition';
+  }
   return role ? agentTitles.get(role) ?? `${fieldLabel(role)} agent` : stageTitles[stage.kind] ?? fieldLabel(stage.kind);
 }
 
 function statusLabel(stage: TraceStage, status: keyof typeof stageStatuses) {
   const outcome = stage.output?.status;
   if (!discoveryAgentRole(stage.kind) || status !== 'finished' || typeof outcome !== 'string') return stageStatuses[status];
+  if (discoveryAgentRole(stage.kind) === 'recognition_task') return fieldLabel(outcome);
   if (outcome === 'completed' && stage.evidence_refs?.length) return 'Evidence found';
   return agentOutcomes.get(outcome) ?? fieldLabel(outcome);
 }

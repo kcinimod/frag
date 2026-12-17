@@ -22,7 +22,9 @@ ANNUAL_DISCLOSURE_REVIEW_VERSION = "parser-annual-disclosures-v2"
 LEGACY_ANNUAL_DISCLOSURE_REVIEW_VERSION = "parser-annual-disclosures-v1"
 EARLY_DISCOVERY_REVIEW_VERSION = "parser-annual-disclosures-v3"
 PREVIOUS_DISCOVERY_REVIEW_VERSION = "parser-annual-disclosures-v4"
-CURRENT_DISCOVERY_REVIEW_VERSION = "parser-annual-disclosures-v5"
+PRE_STREAM_REVIEW_VERSION = "parser-annual-disclosures-v5"
+CURRENT_DISCOVERY_REVIEW_VERSION = "parser-annual-disclosures-v6"
+GROWTH_REVIEW_VERSIONS = {PRE_STREAM_REVIEW_VERSION, CURRENT_DISCOVERY_REVIEW_VERSION}
 LEGACY_SCOPE_REVIEW_VERSION = "annual-disclosure-scope-v1"
 LEGACY_RECOGNITION_COVERAGE_VERSION = "revenue-recognition-coverage-v2"
 
@@ -300,7 +302,7 @@ class SourceStore:
         from frag.annual_disclosure_scope import VERSION as SCOPE_VERSION
         from frag.recognition_coverage import VERSION as COVERAGE_VERSION
 
-        scope, coverage = ((SCOPE_VERSION, COVERAGE_VERSION) if version == CURRENT_DISCOVERY_REVIEW_VERSION
+        scope, coverage = ((SCOPE_VERSION, COVERAGE_VERSION) if version in GROWTH_REVIEW_VERSIONS
                            else (LEGACY_SCOPE_REVIEW_VERSION, LEGACY_RECOGNITION_COVERAGE_VERSION))
         identity = [version, scope, coverage, _extraction_cache_version(), fact]
         return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
@@ -320,6 +322,14 @@ class SourceStore:
         """Return the receipts that can reproduce previously issued citations."""
         return tuple(sorted(self._saved_annual_reviews(source_id)))
 
+    def annual_review_generations(self, source_id: str) -> tuple[frozenset[str], ...]:
+        """Group saved annual receipts needed to reconstruct historical comparisons."""
+        generations: dict[str, set[str]] = {}
+        for key, value in sorted(self._saved_annual_reviews(source_id).items()):
+            version = json.loads(value).get("review_version", LEGACY_ANNUAL_DISCLOSURE_REVIEW_VERSION)
+            generations.setdefault(version, set()).add(key)
+        return tuple(frozenset(keys) for keys in generations.values() if len(keys) > 1)
+
     def _apply_annual_reviews(self, source_id: str, result: dict[str, Any], original: bytes) -> dict[str, Any]:
         if self.annual_review_keys == frozenset():
             return result
@@ -329,13 +339,14 @@ class SourceStore:
         current_only = self.discovery_agents and self.annual_review_keys is None
         versions = (
             (CURRENT_DISCOVERY_REVIEW_VERSION,) if current_only else (
-                CURRENT_DISCOVERY_REVIEW_VERSION, PREVIOUS_DISCOVERY_REVIEW_VERSION, EARLY_DISCOVERY_REVIEW_VERSION,
+                CURRENT_DISCOVERY_REVIEW_VERSION, PRE_STREAM_REVIEW_VERSION, PREVIOUS_DISCOVERY_REVIEW_VERSION,
+                EARLY_DISCOVERY_REVIEW_VERSION,
                 ANNUAL_DISCLOSURE_REVIEW_VERSION, LEGACY_ANNUAL_DISCLOSURE_REVIEW_VERSION,
             )
         )
         facts, applied = [], []
         disclosures = {}
-        current_reviews = set()
+        comparable_reviews = set()
         for fact in result["facts"]:
             for version in versions:
                 key = self._annual_review_key(fact, version)
@@ -344,8 +355,8 @@ class SourceStore:
                 saved = json.loads(reviews[key])
                 applied.append(key)
                 fact = saved["fact"]
-                if saved.get("review_version") == CURRENT_DISCOVERY_REVIEW_VERSION:
-                    current_reviews.add(fact["fact_id"])
+                if saved.get("review_version") in GROWTH_REVIEW_VERSIONS:
+                    comparable_reviews.add(fact["fact_id"])
                 disclosures[fact["fact_id"]] = saved["review"]["outcomes"][fact["fact_id"]]["candidates_considered"]
                 break
             facts.append(fact)
@@ -368,8 +379,8 @@ class SourceStore:
                 facts = [existing for existing in facts if existing not in occupied]
                 facts.append(fact)
                 applied.append(key)
-                if saved.get("review_version") == CURRENT_DISCOVERY_REVIEW_VERSION:
-                    current_reviews.add(fact["fact_id"])
+                if saved.get("review_version") in GROWTH_REVIEW_VERSIONS:
+                    comparable_reviews.add(fact["fact_id"])
                 disclosures[fact["fact_id"]] = saved["review"]["outcomes"][fact["fact_id"]]["candidates_considered"]
         if not applied:
             return result
@@ -377,10 +388,10 @@ class SourceStore:
                         if requirement != "applicable_notes" or any(
                             requirement in fact["unresolved_requirements"] for fact in facts)]
         comparison = result["comparison"]
-        if comparison["status"] != "compatible" and not comparison.get("evidence") and len(current_reviews) >= 2:
+        if comparison["status"] != "compatible" and not comparison.get("evidence") and len(comparable_reviews) >= 2:
             from frag.growth import reviewed_annual_comparison
 
-            recovered = reviewed_annual_comparison(original, facts, current_reviews)
+            recovered = reviewed_annual_comparison(original, facts, comparable_reviews)
             if recovered is not None:
                 comparison = recovered
                 if comparison["status"] == "compatible":

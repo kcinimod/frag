@@ -1,5 +1,15 @@
 # Decision log
 
+## Review revenue recognition by original transaction scope
+
+Assess each nominated recognition policy for the transactions it governs.
+Build recognition review tasks from the reconciled original revenue
+streams. Reuse a confirmed common policy when its original scope supports
+the participating streams. Review individual mixed and uncovered streams
+against their own original evidence and expose their results in the Ask
+trace. Preserve older receipts and their comparison citations.
+[Spec](ASK_STREAM_RECOGNITION_REVIEW_SPEC.md)
+
 ## Continue with provisional statement evidence
 
 Retain an original annual statement observation when only applicable

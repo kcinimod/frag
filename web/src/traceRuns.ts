@@ -84,7 +84,7 @@ function saveRuns(runs: TraceRun[]) {
         detailsOmitted: true,
         stages: run.stages.map(stage => ({
           ...stage,
-          input: stage.kind === 'resolve_request' ? stage.input :
+          input: ['resolve_request', 'discovery_agent_recognition_task'].includes(stage.kind) ? stage.input :
             typeof stage.input?.return_to_stage === 'string' ? { return_to_stage: stage.input.return_to_stage } : undefined,
           output: stage.kind === 'resolve_request' ? stage.output :
             discoveryAgentRole(stage.kind) && stage.output ? {

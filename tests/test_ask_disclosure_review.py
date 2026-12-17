@@ -21,7 +21,8 @@ from frag.lookup import ask_revenue, replay_revenue
 from frag.revenue_selection import FilingInventory, filing_inventory
 from frag.store import (
     ANNUAL_DISCLOSURE_REVIEW_VERSION, CURRENT_DISCOVERY_REVIEW_VERSION, LEGACY_ANNUAL_DISCLOSURE_REVIEW_VERSION,
-    EARLY_DISCOVERY_REVIEW_VERSION, PREVIOUS_DISCOVERY_REVIEW_VERSION, SourceError, SourceMetadata, SourceStore,
+    EARLY_DISCOVERY_REVIEW_VERSION, PREVIOUS_DISCOVERY_REVIEW_VERSION, PRE_STREAM_REVIEW_VERSION,
+    SourceError, SourceMetadata, SourceStore,
     _extraction_cache_version,
 )
 from frag.trace import QuestionTrace
@@ -427,8 +428,10 @@ def test_runtime_disclosure_agents_reopen_original_nominations(
     stages = {stage["kind"]: stage["output"] for event in events if (stage := event.get("stage"))
               and "output" in stage and stage["kind"].startswith("discovery_agent_")}
     assert set(stages) == {f"discovery_agent_{role}" for role in (
-        "consolidation", "revenue_recognition", "revenue_breakdown", "revenue_qualification",
+        "consolidation", "revenue_recognition", "revenue_breakdown", "revenue_qualification", "recognition_task",
     )}
+    assert stages["discovery_agent_recognition_task"]["streams"] == ["consolidated revenue"]
+    assert stages["discovery_agent_recognition_task"]["scope"] == "consolidated"
     assert breakdown["status"] == status
     if failed_qualification:
         updated, = result["facts"]
@@ -456,6 +459,8 @@ def test_runtime_disclosure_agents_reopen_original_nominations(
         )
     else:
         assert breakdown["references"] == ["8:801050"]
+        assert stages["discovery_agent_recognition_task"]["status"] == "completed"
+        assert stages["discovery_agent_recognition_task"]["references"] == ["8:736281"]
         assert result["facts"][0]["status"] == "verified"
         assert "disclosure_stop" not in receipt
         assert EXACT_BREAKDOWN_STAGE in review["calls"]
@@ -594,6 +599,7 @@ def test_completed_review_reopens_original_citations_and_pins_both_replay_snapsh
 
 @pytest.mark.parametrize("previous_version", [
     ANNUAL_DISCLOSURE_REVIEW_VERSION, EARLY_DISCOVERY_REVIEW_VERSION, PREVIOUS_DISCOVERY_REVIEW_VERSION,
+    PRE_STREAM_REVIEW_VERSION,
 ])
 def test_current_disclosure_review_rechecks_stale_results_and_reopens_saved_citations(
     tmp_path: Path, forestar: tuple[SourceStore, dict[str, Any]], previous_version: str,
@@ -626,8 +632,10 @@ def test_current_disclosure_review_rechecks_stale_results_and_reopens_saved_cita
     def acquire(current: SourceStore, issuer: str, year: int) -> dict[str, Any]:
         return acquire_annual_filing(current, issuer, year, None)
 
-    previous_identity = [previous_version, "annual-disclosure-scope-v1", "revenue-recognition-coverage-v2",
-                         _extraction_cache_version(), fact]
+    scope_and_coverage = ("annual-disclosure-scope-v2", "revenue-recognition-coverage-v3") if (
+        previous_version == PRE_STREAM_REVIEW_VERSION
+    ) else ("annual-disclosure-scope-v1", "revenue-recognition-coverage-v2")
+    previous_identity = [previous_version, *scope_and_coverage, _extraction_cache_version(), fact]
     old_key = hashlib.sha256(json.dumps(previous_identity, sort_keys=True).encode()).hexdigest()
     save_review(old_key, "Original saved policy", previous_version)
     saved_run: dict[str, Any] = {}

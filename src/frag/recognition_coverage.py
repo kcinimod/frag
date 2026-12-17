@@ -1,16 +1,19 @@
 """Check that original recognition policies cover a consolidated revenue observation."""
 
 from bisect import bisect_left
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 import json
 import re
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
-from frag.filing_claims import ClaimCalls
+from frag.ask_agents import AgentResult, AgentStep, run_agents
+from frag.filing_claims import ClaimCalls, position_reference
 from frag.local_model import InvalidModelResponse, ModelUnavailable, RecognitionReviewer
 
 if TYPE_CHECKING:
     from frag.annual_note_claims import NoteSource
+    from frag.trace import QuestionTrace
 
 
 Record = dict[str, Any]
@@ -37,6 +40,12 @@ OPERATIVE_STREAM_TIMING = re.compile(
     r"|revenues? (?:recognition|recognition typically) occurs|control (?:is transferred|transfers))"
     r"[^.!?]{0,160}\b(?:when|upon|as|over time|on shipment|at the point)\b", re.I,
 )
+STREAM_TASK_TIMING = re.compile(
+    OPERATIVE_STREAM_TIMING.pattern
+    + r"|\bsales?[^.!?]{0,125}\brecogni[sz]ed[^.!?]{0,160}\b(?:when|upon|as|over time|on shipment|at the point)\b", re.I,
+)
+SHIPMENT_TIMING = re.compile(r"\bship(?:s|ped|ping|ment)?\b", re.I)
+OVER_TIME_TIMING = re.compile(r"\bover time\b", re.I)
 RESIDUAL_LABEL = re.compile(r"other(?: (?:products?|services?|revenues?|sales?|net sales))*", re.I)
 PRODUCT_REVENUE_LABEL = re.compile(r"(?:net product revenues?|product revenues?,? net)", re.I)
 ALL_PRODUCT_SALES_TIMING = re.compile(
@@ -112,6 +121,7 @@ class Coverage:
     links: dict[str, Record]
     recovery: bool
     review_stop: Record | None = None
+    tasks: tuple[Record, ...] = ()
 
     @property
     def missing(self) -> list[str]:
@@ -121,6 +131,7 @@ class Coverage:
         status = "complete" if not self.missing else "incomplete" if self.links else "unresolved"
         return {"version": VERSION, "status": status, "streams": self.streams, "links": self.links,
                 "missing": self.missing, "recovery": self.recovery,
+                **({"tasks": list(self.tasks)} if self.tasks else {}),
                 **({"review_stop": self.review_stop} if self.review_stop is not None else {})}
 
     def gap(self) -> str:
@@ -386,7 +397,7 @@ def _nearby_policy_sources(
 
 def _named_stream_coverage(
     calls: ClaimCalls, stage: str, observation: Record, missing: dict[str, Record], policies: dict[str, "NoteSource"],
-    original: dict[str, "NoteSource"],
+    original: dict[str, "NoteSource"], *, consulted: dict[str, None] | None = None,
 ) -> dict[str, Record]:
     timing = {ref: source for ref, source in policies.items()
               if TIMING_WORDING.search(source.text) and RECOGNITION_WORDING.search(source.text)}
@@ -411,6 +422,8 @@ def _named_stream_coverage(
             "observation": observation, "streams": {stream: item},
             "original_sources": {ref: source.record() for ref, source in (scope | timing).items()},
         }
+        if consulted is not None:
+            consulted.update(dict.fromkeys((*scope, *timing)))
         topic_stage = f"{stage}-named-scope-{index}"
         fields = {"stream": {"enum": [stream]}, "scope_source": {"enum": list(scope)},
                   "policy_source": {"enum": list(timing)}}
@@ -493,11 +506,13 @@ def _product_class_coverage(
 def _scoped_timing_coverage(
     calls: ClaimCalls, stage: str, observation: Record, streams: dict[str, Record],
     policies: dict[str, "NoteSource"], original: dict[str, "NoteSource"],
-    *, net_product_revenue: bool = False,
+    *, net_product_revenue: bool = False, mixed_clauses: dict[str, str] | None = None,
+    distinct_timing: bool = False, consulted: dict[str, None] | None = None,
 ) -> dict[str, Record]:
     from frag.annual_note_claims import _position
 
     covered = {}
+    timing_pattern = STREAM_TASK_TIMING if distinct_timing else OPERATIVE_STREAM_TIMING
     product_rules = {
         ref: source for ref, source in original.items()
         if source.cell is None and "table" not in source.locator and "start" in source.locator
@@ -526,10 +541,12 @@ def _scoped_timing_coverage(
         ):
             scope.update({ref: named[ref] for ref in refs if len(named[ref].text) <= 1_500})
         timing = {ref: source for ref, source in (named | policies).items()
-                  if OPERATIVE_STREAM_TIMING.search(source.text)}
+                  if timing_pattern.search(source.text)}
         timing = product_rules | dict(sorted(timing.items(), key=lambda pair: (pair[0] not in named,
                                                                                pair[0] not in policies))[:8])
-        quotes = _quotations(timing, OPERATIVE_STREAM_TIMING)
+        quotes = _quotations(timing, timing_pattern)
+        if consulted is not None:
+            consulted.update(dict.fromkeys((*scope, *timing)))
         primary = {key: quote for key, quote in quotes.items() if not residual
                    or (quote["source"] in product_rules and ALL_PRODUCT_SALES_TIMING.search(quote["text"]))}
         if not primary:
@@ -543,7 +560,18 @@ def _scoped_timing_coverage(
         fields = {"stream": {"enum": [stream]}, "scope_source": {"enum": list(scope)},
                   "policy_quote": {"enum": list(primary)}, "additional_timing": {"enum": ["none", *quotes]}}
         review_stage = f"{stage}-scoped-timing-{index}"
-        reply = _request(calls, review_stage, SCOPED_TIMING_REVIEW, evidence, fields, 1)
+        instruction = SCOPED_TIMING_REVIEW
+        if mixed_clauses:
+            mixed_refs = sorted(set(mixed_clauses.values()))
+            evidence["distinct_original_timing_sources"] = mixed_refs
+            if len(mixed_refs) == 1:
+                evidence["distinct_original_timing_clauses"] = list(mixed_clauses)
+                instruction += (" The listed clauses state different timing rules in the same source. "
+                                "Choose both clauses and identify their original scope.")
+            else:
+                instruction += (" The listed distinct original timing sources each state a different timing rule for "
+                                "part of this stream. Choose clauses from both and identify their original scope.")
+        reply = _request(calls, review_stage, instruction, evidence, fields, 1)
         if _review_stop(calls, review_stage):
             break
         if not reply or len(reply) != 1:
@@ -555,7 +583,15 @@ def _scoped_timing_coverage(
             continue
         policy = quotes[mapping["policy_quote"]]
         additional = quotes.get(mapping["additional_timing"])
+        if distinct_timing and additional and additional["text"] == policy["text"]:
+            if mixed_clauses:
+                continue
+            if mapping["additional_timing"] != mapping["policy_quote"]:
+                mapping = mapping | {"additional_timing": "none"}
+            additional = None
         selected = {ref: quotes[ref] for ref in (mapping["policy_quote"], mapping["additional_timing"]) if ref in quotes}
+        if mixed_clauses and not mixed_clauses.keys() <= {quote["text"] for quote in selected.values()}:
+            continue
         confirmed = _request(calls, f"{review_stage}-confirm", SCOPED_TIMING_CONFIRM,
                              evidence | {"mapping": mapping, "timing_clauses": selected},
                              {"stream": {"enum": [stream]}}, 1)
@@ -577,10 +613,15 @@ def _distance(first: tuple[int, int], second: tuple[int, int]) -> int:
 def check_coverage(
     calls: ClaimCalls, observation: Record, streams: dict[str, Record], policies: dict[str, "NoteSource"],
     *, original_sources: dict[str, "NoteSource"] | None = None, product_class: ProductClass | None = None,
-    scoped_timing: bool = False, metric_label: str = "",
+    scoped_timing: bool = False, metric_label: str = "", defer_stream_review: bool = False,
+    link_stages: dict[str, tuple[str, str]] | None = None,
 ) -> Coverage:
     streams = streams or {WHOLE: {"label": "consolidated revenue"}}
     stage = f'notes-coverage-{observation["reporting_period"]["fiscal_year"]}'
+    def credit(matches: dict[str, Record], review_stage: str) -> None:
+        if link_stages is not None:
+            link_stages.update(dict.fromkeys(matches, (review_stage, f"{review_stage}-confirm")))
+
     budgeted = isinstance(calls.model, RecognitionReviewer)
     initial = policies if budgeted else _sources_within(policies, LEGACY_SOURCE_LIMIT)
     if WHOLE not in streams and not any(_scope_sources(streams, initial, streams).values()):
@@ -589,10 +630,13 @@ def check_coverage(
         whole_stage = f"{stage}-whole"
         company_links = _coverage_claims(calls, whole_stage, observation, whole, initial, whole)
         if WHOLE in company_links:
-            return Coverage(streams, {key: company_links[WHOLE] | {"stream": key} for key in streams}, False)
+            shared = {key: company_links[WHOLE] | {"stream": key} for key in streams}
+            credit(shared, whole_stage)
+            return Coverage(streams, shared, False)
         if stop := _review_stop(calls, whole_stage):
             return Coverage(streams, {}, False, stop)
     links = _coverage_claims(calls, stage, observation, streams, initial, streams)
+    credit(links, stage)
     if stop := _review_stop(calls, stage):
         return Coverage(streams, links, False, stop)
     if not original_sources or (links.keys() == streams.keys() and (not scoped_timing or WHOLE in streams)):
@@ -606,6 +650,7 @@ def check_coverage(
         company_links = _coverage_claims(calls, universal_stage, observation, whole, universal, whole)
         if WHOLE in company_links:
             shared = {key: company_links[WHOLE] | {"stream": key} for key in streams if key not in links}
+            credit(shared, universal_stage)
             return Coverage(streams, links | shared, True)
         if stop := _review_stop(calls, universal_stage):
             return Coverage(streams, links, True, stop)
@@ -632,17 +677,19 @@ def check_coverage(
                                   recovery if budgeted else _sources_within(recovery, LEGACY_SOURCE_LIMIT), streams)
                  if nearby and missing else {})
     links.update(recovered)
+    credit(recovered, recovery_stage)
     if stop := _review_stop(calls, recovery_stage):
         return Coverage(streams, links, True, stop)
     missing = {key: stream for key, stream in missing.items() if key not in recovered}
     named = (_named_stream_coverage(calls, stage, observation, missing, policies, original_sources)
-             if missing and WHOLE not in missing else {})
+             if missing and WHOLE not in missing and not defer_stream_review else {})
     links.update(named)
     if stop := _review_stop(calls, stage, include_focused=True):
         return Coverage(streams, links, True, stop)
     grouped = (_product_class_coverage(calls, f"{stage}-product-sales", observation, streams, links, policies, product_class)
                if product_class and links.keys() != streams.keys() else {})
     links.update(grouped)
+    credit(grouped, f"{stage}-product-sales")
     if stop := _review_stop(calls, stage, include_focused=True):
         return Coverage(streams, links, True, stop)
     if scoped_timing and WHOLE not in streams:
@@ -656,7 +703,155 @@ def check_coverage(
             ):
                 missing[key] = stream
                 links.pop(key)
-        links.update(_scoped_timing_coverage(calls, stage, observation, missing, recovery, original_sources,
-                                           net_product_revenue=PRODUCT_REVENUE_LABEL.fullmatch(metric_label) is not None))
+        if not defer_stream_review:
+            links.update(_scoped_timing_coverage(calls, stage, observation, missing, recovery, original_sources,
+                                               net_product_revenue=PRODUCT_REVENUE_LABEL.fullmatch(metric_label) is not None))
     stop = _review_stop(calls, stage, include_focused=True) if links.keys() != streams.keys() else None
     return Coverage(streams, links, bool(nearby or named or grouped or scoped_timing), stop)
+
+
+def _link_references(links: dict[str, Record]) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(link[field] for link in links.values()
+                               for field in ("scope_source", "policy_source", "related_policy_source", "subtotal_source")
+                               if field in link))
+
+
+def _mixed_timing_clauses(
+    item: Record, sources: dict[str, "NoteSource"], stream_labels: tuple[str, ...],
+) -> dict[str, str]:
+    label = " ".join(_words(item["label"]))
+    if RESIDUAL_LABEL.fullmatch(label):
+        return {}
+    named = {ref: source for ref, source in sources.items()
+             if f" {label} " in f" {' '.join(_words(source.text))} "}
+    shipping: dict[str, str] = {}
+    over_time: dict[str, str] = {}
+    for quote in _quotations(named, STREAM_TASK_TIMING).values():
+        text, ref = quote["text"], quote["source"]
+        words = f" {' '.join(_words(text))} "
+        named_streams = {stream_label for stream_label in stream_labels if f" {stream_label} " in words}
+        if named_streams and label not in named_streams:
+            continue
+        if OVER_TIME_TIMING.search(text):
+            over_time.setdefault(text, ref)
+        elif SHIPMENT_TIMING.search(text):
+            shipping.setdefault(text, ref)
+    return shipping | over_time if shipping and over_time else {}
+
+
+def _shared_policy(item: Record, link: Record, policies: dict[str, "NoteSource"]) -> tuple[str, ...] | None:
+    if "scope_quote" in link or "subtotal_source" in link:
+        return ("shared", *_link_references({link["stream"]: link}), link["policy_quote"], link.get("scope_quote", ""))
+    policy_ref = link["policy_source"]
+    source = policies.get(policy_ref)
+    if source is None or link["scope_source"] != policy_ref:
+        return None
+    if f" {' '.join(_words(item['label']))} " not in f" {' '.join(_words(source.text))} ":
+        return None
+    clauses = _quotations({policy_ref: source}, STREAM_TASK_TIMING)
+    if len(clauses) == 1:
+        clause, = clauses.values()
+        return ("shared", policy_ref, clause["text"])
+    return None
+
+
+def review_streams(
+    calls: ClaimCalls, observation: Record, streams: dict[str, Record], policies: dict[str, "NoteSource"],
+    *, original_sources: dict[str, "NoteSource"], product_class: ProductClass | None,
+    metric_label: str, validate: Callable[[Record], bool], trace: "QuestionTrace | None", parent_id: str | None,
+) -> Coverage:
+    """Run coverage and original-source checks for the reconciled observation."""
+    consolidated = not streams
+    streams = streams or {WHOLE: {"label": "consolidated revenue"}}
+    stage = f'notes-coverage-{observation["reporting_period"]["fiscal_year"]}'
+
+    link_stages: dict[str, tuple[str, str]] = {}
+
+    def preliminary() -> Coverage:
+        return check_coverage(calls, observation, streams, policies, original_sources=original_sources,
+                              product_class=product_class, scoped_timing=True, metric_label=metric_label,
+                              defer_stream_review=True, link_stages=link_stages)
+
+    initial = Coverage(streams, {}, False)
+    if not consolidated:
+        def screen(_state: Record) -> AgentResult:
+            coverage = preliminary()
+            return AgentResult(coverage, "incomplete" if coverage.review_stop else "completed",
+                               details={"consulted_references": _link_references(coverage.links),
+                                        **({"reason": coverage.review_stop["reason"]} if coverage.review_stop else {})})
+
+        screening = "recognition_coverage"
+        initial = cast(Coverage, run_agents(
+            [AgentStep(screening, screen)], trace=trace, parent_id=parent_id,
+        )[screening])
+    recovery = (_nearby_policy_sources(original_sources, policies) | policies) if not consolidated else policies
+    stream_labels = tuple(" ".join(_words(item["label"])) for item in streams.values())
+    mixed = ({key: _mixed_timing_clauses(item, recovery, stream_labels) for key, item in streams.items()}
+             if not consolidated else {})
+    tasks: dict[tuple[str, ...], list[str]] = {}
+    for key, item in streams.items():
+        link = initial.links.get(key)
+        shared = _shared_policy(item, link, recovery) if link and not mixed.get(key) else None
+        tasks.setdefault(shared or (key,), []).append(key)
+
+    recovered = False
+    net_product_revenue = PRODUCT_REVENUE_LABEL.fullmatch(metric_label) is not None
+
+    def step(index: int, keys: list[str]) -> AgentStep:
+        members = {key: streams[key] for key in keys}
+        labels = [item["label"] for item in members.values()]
+        task_scope = "consolidated" if consolidated else "shared policy" if len(keys) > 1 else "stream"
+        details = {"streams": labels, "scope": task_scope}
+
+        def review(_state: Record) -> AgentResult:
+            nonlocal recovered
+            previous_calls = set(calls.records)
+            key = keys[0]
+            links = {member: initial.links[member] for member in keys
+                     if member in initial.links and not mixed.get(member)}
+            reused_stages = tuple(dict.fromkeys(name for member in links for name in link_stages[member]))
+            row_refs = tuple(position_reference(item["label_locator"]) for item in members.values()
+                             if "label_locator" in item)
+            consulted = dict.fromkeys(ref for member in keys for ref in mixed.get(member, {}).values())
+            task_stop = None
+            if consolidated:
+                checked = preliminary()
+                links, task_stop, recovered = checked.links, checked.review_stop, checked.recovery
+            elif not links:
+                task_stage = f"{stage}-stream-{index}"
+                mixed_clauses = mixed[key]
+                if not mixed_clauses:
+                    links = _named_stream_coverage(calls, task_stage, observation, members,
+                                                   policies, original_sources, consulted=consulted)
+                # This check can confirm a primary rule and one additional timing clause.
+                if not links and len(mixed_clauses) <= 2 and not _review_stop(calls, task_stage, include_focused=True):
+                    links = _scoped_timing_coverage(
+                        calls, task_stage, observation, members, recovery, original_sources,
+                        net_product_revenue=net_product_revenue, mixed_clauses=mixed_clauses,
+                        distinct_timing=True, consulted=consulted,
+                    )
+                task_stop = _review_stop(calls, task_stage, include_focused=True)
+                recovered = True
+            validated = {key: link for key, link in links.items() if validate(link)}
+            references = tuple(dict.fromkeys((*row_refs, *_link_references(validated))))
+            consulted.update(dict.fromkeys(_link_references(links)))
+            status = "completed" if len(validated) == len(keys) else "incomplete" if task_stop else "unverified"
+            receipt = details | {"status": status, "references": list(references),
+                                 "consulted_references": list(consulted),
+                                 "call_stages": [*reused_stages, *(name for name in calls.records
+                                                                   if name not in previous_calls)]}
+            if task_stop:
+                receipt["reason"] = task_stop["reason"]
+            return AgentResult((validated, receipt, task_stop), status, references, receipt)
+
+        return AgentStep(f"recognition_task_{index}", review, trace_role="recognition_task", trace_input=details)
+
+    results = run_agents([step(index, keys) for index, keys in enumerate(tasks.values(), 1)],
+                         trace=trace, parent_id=parent_id)
+    links, receipts = {}, []
+    stop = None
+    for confirmed, receipt, task_stop in results.values():
+        links.update(confirmed)
+        receipts.append(receipt)
+        stop = stop or task_stop
+    return Coverage(streams, links, initial.recovery or recovered, stop, tuple(receipts))

@@ -1,5 +1,19 @@
 # Project status
 
+## Stream-specific recognition review in Ask (#253)
+
+The recognition reviewer judges timing in the original transaction scope.
+Ask shows stream and confirmed shared-policy tasks under the annual
+disclosure trace. Nucor FY2024 verifies USD 30,734,000,000 with seven
+tasks for 11 streams. Other Steel Products includes the original shipment
+policy and the Racking Group's over-time policy. CDW and Dollar Tree
+retain their respective Other(2) and Other revenue timing gaps.
+Seven original-filing endpoint outcomes replayed offline with 291
+reopened citations. Older pinned Nucor annual and Interface growth results
+also reproduced with their 81 original links. Chromium displayed the
+completed Other Steel Products task and the unverified CDW Other(2) task.
+[Spec and ticket map](ASK_STREAM_RECOGNITION_REVIEW_SPEC.md)
+
 ## Model-selected recognition shortlist trial (#252)
 
 The six-case trial compared the current recognition shortlist with two
