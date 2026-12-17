@@ -1,5 +1,15 @@
 # Project status
 
+## Model-selected recognition shortlist trial (#252)
+
+The six-case trial compared the current recognition shortlist with two
+model prompts over broader original filing passages. Neither prompt
+resolved the residual timing gap for CDW or Dollar Tree. The second prompt
+preserved verified Nike and Forestar answers, while Nucor still had an
+open applicability decision. All 18 results replayed offline. The current
+recognition shortlist remains in use in Ask.
+[Results and replay](ASK_RECOGNITION_SHORTLIST_RESULTS.md)
+
 ## Provisional original-filing evidence in Ask (#248)
 
 The annual lookup displays original statement amounts when consolidation,
