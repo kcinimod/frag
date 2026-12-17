@@ -9,8 +9,12 @@ from typing import Any
 import pytest
 
 from frag.annual_discovery_agents import discover_annual_observation
+from frag.citations import citation_text
+from frag.lookup import _lookup_citations
 from frag.revenue_selection import FilingInventory, filing_inventory, run_rules
 from frag.trace import QuestionTrace
+
+from test_original_cell_periods import MIXED_CAPTION, standalone_statement
 
 AMOUNT_REF = "8:558974"
 YEAR_REF = "8:557107"
@@ -177,3 +181,111 @@ def test_unverified_parser_observation_uses_original_statement_interpretation(
     assert selected["locators"]["value"]["character"] == 558974
     assert selected["status"] == "provisional"
     assert selected["unresolved_requirements"] == ["applicable_notes"]
+
+
+@pytest.mark.parametrize("control", [
+    "valid", "conflicting_name", "non_calendar", "cover_name", "cover_duration", "wrong_issuer",
+    "swapped_columns", "missing_column", "review_declined",
+])
+def test_annual_discovery_infers_a_comparative_year_from_agreeing_original_columns(control: str) -> None:
+    text = standalone_statement("").replace("<td></td><td></td><td></td>", f"<td>{MIXED_CAPTION}</td><td></td><td></td>")
+    for before, after in (
+        ("Fiscal Years Ending", "Years Ended"),
+        ("February 3,", "December 31,"), ("January 28,", "December 31,"),
+        ("2024-02-03", "2024-12-31"), ("2023-01-29", "2024-01-01"),
+        ("2023-01-28", "2023-12-31"), ("2022-01-30", "2023-01-01"),
+        ('contextRef="current">2023', 'contextRef="current">2024'),
+    ):
+        text = text.replace(before, after)
+    earnings = '<ix:nonFraction name="us-gaap:{}" contextRef="{}" unitRef="usd">{}</ix:nonFraction>'
+    text = text.replace(
+        "<tr><td>Net income</td><td>3</td><td>2</td></tr>",
+        "".join(f"<tr><td>{label}</td><td>{earnings.format(concept, 'current', '3')}</td>"
+                f"<td>{earnings.format(concept, 'prior', '2')}</td></tr>"
+                for label, concept in (("Operating income", "OperatingIncomeLoss"), ("Net income", "NetIncomeLoss"))),
+    )
+    if control == "conflicting_name":
+        text += "<div>Fiscal 2022 ended December 31, 2023.</div>"
+    elif control == "non_calendar":
+        text = text.replace("2023-01-01", "2023-01-02")
+    elif control == "cover_name":
+        text = text.replace('contextRef="current">2024', 'contextRef="current">2023')
+    elif control == "cover_duration":
+        start = text.index('<xbrli:context id="current">')
+        stop = text.index("</xbrli:context>", start) + len("</xbrli:context>")
+        text += text[start:stop].replace('id="current"', 'id="cover"').replace("2024-01-01", "2024-01-02")
+        text = text.replace('name="dei:DocumentFiscalYearFocus" contextRef="current"',
+                            'name="dei:DocumentFiscalYearFocus" contextRef="cover"')
+    elif control == "wrong_issuer":
+        start = text.index('<xbrli:context id="prior">')
+        text = text[:start] + text[start:].replace("0000000123", "0000000456", 1)
+
+    original = text.encode()
+    inventory = filing_inventory(original)
+    digest = inventory.original_sha256
+    source: dict[str, Any] = {
+        "source_hash": digest, "source_id": f"sha256:{digest}", "facts": [],
+        "provenance": {"kind": "synthetic"}, "form": "10-K", "filing_date": "2025-02-01", "source_url": None,
+    }
+    stages = []
+
+    def model(stage: str, payload: dict[str, Any]) -> str:
+        stages.append(stage)
+        evidence = json.loads(payload["messages"][1]["content"])
+        claims: list[Any] = []
+        if stage == "statement-1":
+            row, = evidence["eligible_rows"]
+            claims = [{"kind": "consolidated_annual_revenue", "row": row,
+                       "title": "Consolidated Statements of Income", "label": "Total revenue"}]
+        elif stage == "statement-review-1":
+            heading, = [key for key, value in evidence["headings"].items() if value == evidence["proposed_title"]]
+            earnings_row, = [key for key, cells in evidence["rows"].items() if cells[0] == "Net income"]
+            claims = [{"heading_id": heading, "revenue_row_id": evidence["proposed_row"], "earnings_row_id": earnings_row}]
+        elif stage == "period-scoped-interval-chains":
+            columns = list(evidence["columns"].items())
+            if control == "swapped_columns":
+                (current, current_chain), (prior, _) = columns
+                columns = [(current, current_chain), (prior, current_chain)]
+            elif control == "missing_column":
+                columns = columns[1:]
+            claims = [{"target": target, "kind": "annual_period", "sources": chain} for target, chain in columns]
+        elif stage == "money-captions":
+            for target, candidate in evidence["targets"].items():
+                caption, = [ref for ref in candidate["scale_sources"] if evidence["sources"][ref]["text"] == MIXED_CAPTION]
+                claims.append({"target": target, "scale_source": caption, "scale_text": MIXED_CAPTION,
+                               "scale": 1_000_000, "currency_source": caption, "currency_text": MIXED_CAPTION,
+                               "currency": "USD"})
+        elif stage == "money-review":
+            claims = list(evidence["targets"])
+        elif stage.startswith("ask-discover-"):
+            claims = [_selection(payload)]
+            if stage == "ask-discover-period-2023":
+                assert any(key.startswith("fiscal_name_") for key in claims[0]["references"])
+                if control == "review_declined":
+                    claims = []
+        return json.dumps({"claims": claims})
+
+    selected = discover_annual_observation(inventory, source, 2023, model)
+    if control == "cover_name":
+        assert selected is not None
+        assert selected["reporting_period"]["end"] == "2024-12-31"
+        assert not selected.get("fiscal_year_inferred")
+        return
+    if control != "valid":
+        assert selected is None
+        if control == "review_declined":
+            assert stages[-1] == "ask-discover-period-2023"
+        return
+
+    assert selected is not None, stages
+    assert selected["fiscal_year_inferred"] is True
+    assert selected["reporting_period"] == {
+        "kind": "annual", "fiscal_year": 2023, "start": "2023-01-01", "end": "2023-12-31",
+    }
+    assert selected["normalized_amount"] == "9000000"
+    assert selected["status"] == "provisional"
+    assert selected["unresolved_requirements"] == ["applicable_notes", "original_filing"]
+    assert stages[-3:] == ["ask-discover-statement-2023", "ask-discover-period-2023", "ask-discover-monetary-2023"]
+    excerpts = [citation_text(original, digest, citation) for citation in _lookup_citations(selected)]
+    assert "December 31," in excerpts[0] and "2023-01-01" in excerpts[0]
+    assert any("FY2024" in excerpt for excerpt in excerpts[1:])

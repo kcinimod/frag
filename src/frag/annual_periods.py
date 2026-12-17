@@ -1588,7 +1588,12 @@ def _infer_calendar_year_names(
         focus = _statement_fiscal_focus(inventory.document, cik, cover_end)
     except UnsupportedLayout:
         return set()
-    if focus is None or int(focus.text) != cover_end.year:
+    if (focus is None or int(focus.text) != cover_end.year
+            or (context_id := focus.attrs.get("contextref")) is None):
+        return set()
+    context, = inventory.document.contexts[context_id]
+    focus_start = context.fields.get("xbrli:startdate")
+    if focus_start is None or focus_start.text != date(cover_end.year, 1, 1).isoformat():
         return set()
     if any(claim.fiscal_year is not None and claim.fiscal_year != observations[key].end.year
            for key, linked in claims.items() for claim in linked):
@@ -1598,8 +1603,9 @@ def _infer_calendar_year_names(
         if item.start != date(item.end.year, 1, 1) or item.end != date(item.end.year, 12, 31):
             return set()
         annual = next((claim for claim in claims[key] if claim.kind == "annual_period"), None)
-        if annual is not None:
-            calendar_columns[key] = annual
+        if annual is None:
+            return set()
+        calendar_columns[key] = annual
     ends = {observations[key].end for key in calendar_columns}
     if cover_end not in ends or len(ends) != len(calendar_columns):
         return set()

@@ -213,7 +213,8 @@ def discover_annual_observation(
                 inventory, source, model, note_year=fiscal_year, interval_header_chains=True,
                 scoped_interval_headers=True, recover_fiscal_year_names=True, match_fiscal_calendar_evidence=True,
                 match_tagged_fiscal_year_names=True, validate_primary_statement=True,
-                ground_period_absence=True, bind_current_fiscal_year=True, naming_nomination_max_tokens=256,
+                ground_period_absence=True, bind_current_fiscal_year=True, infer_fiscal_year_names=True,
+                naming_nomination_max_tokens=256,
             )
             reconstructed = [candidate for fact in recovered["observations"]
                              if (candidate := _original_candidate(inventory, fact, fiscal_year)) is not None]
