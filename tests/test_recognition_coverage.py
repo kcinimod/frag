@@ -128,6 +128,30 @@ def test_whole_company_policy_requires_verified_quotes_and_independent_confirmat
     assert check_coverage(ClaimCalls(reviewer), observation, {}, incomplete).missing == ["consolidated revenue"]
 
 
+def test_focused_search_can_find_an_issuer_wide_policy_outside_the_primary_nomination():
+    observation = {"reporting_period": {"fiscal_year": 2024}}
+    operative = "All consolidated net sales are recognized upon shipment."
+    original = {
+        "8:20": NoteSource("Financial policies include subsequent events.", {"start": {"line": 8, "character": 20}}),
+        "100:20": NoteSource(operative, {"start": {"line": 100, "character": 20}}),
+    }
+    stages = []
+
+    def reviewer(stage, payload):
+        stages.append(stage)
+        evidence = json.loads(payload["messages"][1]["content"])
+        assert set(evidence["policies"]) == {"100:20"}
+        if stage.endswith("-confirm"):
+            assert evidence["mappings"][WHOLE]["policy_quote"] == operative
+            return json.dumps({"claims": [{"stream": WHOLE}]})
+        return json.dumps({"claims": [{"stream": WHOLE, "scope_quote": "Q1", "policy_quote": "Q1"}]})
+
+    coverage = check_coverage(ClaimCalls(reviewer), observation, {}, {}, original_sources=original)
+    assert stages == ["notes-coverage-2024-recovery", "notes-coverage-2024-recovery-confirm"]
+    assert coverage.links[WHOLE]["policy_source"] == "100:20"
+    assert not coverage.missing
+
+
 def test_scoped_timing_uses_original_class_and_preserves_unknown_residual():
     from frag.recognition_coverage import _scoped_timing_coverage
 
@@ -500,6 +524,42 @@ def test_recovery_opens_the_neighboring_restaurant_policy_once(cava_original):
     assert recovery_stages == ["notes-coverage-2024-recovery"]
     assert set(coverage.links) == {RESTAURANT, PACKAGED}
     assert coverage.links[RESTAURANT]["policy_source"] != packaged_ref
+
+
+@pytest.mark.parametrize("failure", [None, "invalid", "unavailable"])
+def test_focused_recognition_search_can_exhaust_or_stop_with_partial_support(cava_original, failure):
+    fact = retained_case(2024)["lookup"]["fact"]
+    statement = fact["locators"]["value"]["table"]
+    original = _sources(cava_original, statement)
+    packaged_ref = next(ref for ref, source in original.items()
+                        if source.text.startswith("CPG revenue associated with dips, spreads, and dressings"))
+    decisions = [{"topic": "revenue_recognition", "status": "supported", "sources": [packaged_ref],
+                  "locators": [original[packaged_ref].locator]}]
+    stages = []
+    reviewer = cava_reviewer(True, [])
+
+    def model(stage, payload):
+        stages.append(stage)
+        if stage == "notes-coverage-2024-recovery":
+            if failure == "unavailable":
+                raise ModelUnavailable
+            if failure == "invalid":
+                return json.dumps({"claims": [{"stream": "unknown"}]})
+            return json.dumps({"claims": []})
+        return reviewer(stage, payload)
+
+    coverage, _ = _check_recognition_coverage(
+        cava_original, ClaimCalls(model), fact, _targeted_discovery(cava_original, statement), decisions,
+    )
+    assert stages.count("notes-coverage-2024-recovery") == 1
+    assert set(coverage.links) == {PACKAGED}
+    if failure is None:
+        assert coverage.review_stop is None
+    else:
+        assert stages[-1] == "notes-coverage-2024-recovery"
+        assert coverage.review_stop == {
+            "stage": stages[-1], "reason": "invalid_reply" if failure == "invalid" else "reviewer_unavailable",
+        }
 
 
 def test_reviewer_cannot_assign_one_streams_policy_to_another_stream():

@@ -1,5 +1,17 @@
 # Decision log
 
+## Continue with provisional statement evidence
+
+Retain an original annual statement observation when only applicable
+disclosure review remains open and the consolidation scope is verified.
+Save it with the disclosure gap and stopping reason. The verified fact
+catalogue still requires full review. Require an original same-filing
+comparison basis before calculating growth, and carry the provisional
+status into the result. A completed direct and focused disclosure search
+can record exhaustion. A budget stop or failed reviewer records an
+incomplete review.
+[Spec](ASK_PROVISIONAL_EVIDENCE_SPEC.md)
+
 ## Run bounded discovery agents in the Ask serving workflow
 
 Use LangGraph to run each discovery job with the configured local model

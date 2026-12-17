@@ -13,6 +13,28 @@ from frag.store import SourceMetadata, SourceStore
 from frag.web import create_app
 
 
+def test_compact_growth_trace_preserves_the_provisional_warning_and_operand_gap() -> None:
+    events: list[dict[str, Any]] = []
+    request_trace = trace.QuestionTrace(events.append, lambda: 0.0, question="Growth?", scope="collection", mode="auto")
+    stop = {"reason": "review_incomplete", "message": "The local reviewer stopped.", "scope_verified": True}
+    fact = {"fact_id": "fy24", "status": "provisional", "normalized_amount": "1217689000",
+            "reporting_period": {"fiscal_year": 2024}}
+    statement = {"id": "statement", "title": "Original statement", "href": "/api/collection/citations/annual-gap/example"}
+    request_trace.end(outcome={
+        "status": "provisional_growth", "percent": {"unit": "percent", "value": "-3.44"},
+        "disclosure_gaps": [{"fiscal_year": 2024, "message": "Monetary breakdown missing.", "disclosure_stop": stop}],
+        "observations": [{"fact": fact, "citation": statement, "disclosure_gap": "Monetary breakdown missing.",
+                          "disclosure_stop": stop}],
+        "citations": [statement | {"locator": {"original_excerpt": "a" * 4096}}] * 24,
+    })
+    terminal = events[-1]
+    assert terminal["outcome_truncated"]
+    assert terminal["outcome"]["status"] == "provisional_growth"
+    assert terminal["outcome"]["disclosure_gaps"][0]["disclosure_stop"] == stop
+    assert terminal["outcome"]["observations"][0]["disclosure_gap"] == "Monetary breakdown missing."
+    assert terminal["outcome"]["observations"][0]["citation"] == statement
+
+
 def _ask_bounded(
     store: SourceStore, assets: Path, question: str, *, mode: str = "bounded",
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:

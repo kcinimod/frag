@@ -130,6 +130,10 @@ class Coverage:
         if self.review_stop["reason"] == "review_budget_exceeded":
             return (detail + " The revenue recognition review stopped because the required evidence and response "
                     "allowance exceed the local review model's context window.")
+        if self.review_stop["reason"] == "invalid_reply":
+            return detail + " The local revenue recognition reviewer returned an invalid response."
+        if self.review_stop["reason"] == "original_conflict":
+            return detail + " The original revenue breakdowns disagree."
         return detail + " The local revenue recognition reviewer or its tokenizer is unavailable."
 
 
@@ -291,8 +295,11 @@ def _request(
     serialized = json.dumps(evidence, ensure_ascii=False)
     if not isinstance(calls.model, RecognitionReviewer):
         # Historical replay callables have the original byte-for-byte requests and no tokenizer.
-        return (calls.request(stage, _payload(system, serialized, properties, maximum))
-                if len(serialized) <= 11_000 else None)
+        payload = _payload(system, serialized, properties, maximum)
+        if len(serialized) > 11_000:
+            calls.records[stage] = {"request": payload, "reply": None, "status": "review_budget_exceeded"}
+            return None
+        return _validated_claims(calls, stage, payload, properties, maximum)
 
     # Preserve space for the complete set of mappings on a large original product table.
     # Each mapping includes a stream identifier and two original source identifiers.
@@ -314,7 +321,7 @@ def _request(
             return None
         attempts.append(asdict(budget))
         if budget.fits:
-            result = calls.request(stage, payload)
+            result = _validated_claims(calls, stage, payload, properties, maximum)
             calls.records[stage]["budget_attempts"] = attempts
             return result
     calls.records[stage] = {"request": payload, "reply": None, "status": "review_budget_exceeded",
@@ -322,16 +329,33 @@ def _request(
     return None
 
 
-def _review_stop(calls: ClaimCalls, stage: str) -> Record | None:
-    if not isinstance(calls.model, RecognitionReviewer):
+def _validated_claims(
+    calls: ClaimCalls, stage: str, payload: Record, properties: Record, maximum: int,
+) -> list[Any] | None:
+    reply = calls.request(stage, payload)
+    if reply is not None and (
+        len(reply) > maximum or any(
+            not isinstance(claim, dict) or claim.keys() != properties.keys()
+            or any(claim[key] not in field["enum"] for key, field in properties.items())
+            for claim in reply
+        ) or len({tuple(claim[key] for key in properties) for claim in reply}) != len(reply)
+    ):
+        calls.records[stage]["status"] = "invalid_reply"
         return None
-    for name in (stage, f"{stage}-confirm"):
-        call = calls.records.get(name, {})
+    return reply
+
+
+def _review_stop(calls: ClaimCalls, stage: str, *, include_focused: bool = False) -> Record | None:
+    for name, call in calls.records.items():
+        if name not in (stage, f"{stage}-confirm") and not (include_focused and name.startswith(f"{stage}-")):
+            continue
         status = call.get("status")
         if status == "review_budget_exceeded":
-            return {"reason": status, "stage": name, **call["budget_attempts"][-1]}
+            return {"reason": status, "stage": name, **(call.get("budget_attempts") or [{}])[-1]}
         if status in {"reviewer_unavailable", "ModelUnavailable", "TimeoutError"}:
             return {"reason": "reviewer_unavailable", "stage": name}
+        if status in {"invalid_reply", "InvalidModelResponse"}:
+            return {"reason": "invalid_reply", "stage": name}
     return None
 
 
@@ -381,7 +405,7 @@ def _named_stream_coverage(
             and NAMED_SCOPE_WORDING.search(source.text)
             and name in f" {' '.join(_words(source.text))} "
         }, LEGACY_RECOVERY_LIMIT)
-        if not scope:
+        if not scope.keys() - policies.keys():
             continue
         evidence = {
             "observation": observation, "streams": {stream: item},
@@ -391,6 +415,8 @@ def _named_stream_coverage(
         fields = {"stream": {"enum": [stream]}, "scope_source": {"enum": list(scope)},
                   "policy_source": {"enum": list(timing)}}
         reply = _request(calls, topic_stage, NAMED_SCOPE_REVIEW, evidence, fields, 1)
+        if _review_stop(calls, topic_stage):
+            break
         if not reply or len(reply) != 1:
             continue
         mapping, = reply
@@ -400,6 +426,8 @@ def _named_stream_coverage(
             continue
         confirmed = _request(calls, f"{topic_stage}-confirm", NAMED_SCOPE_CONFIRM, evidence | {"mapping": mapping},
                              {"stream": {"enum": [stream]}}, 1)
+        if _review_stop(calls, topic_stage):
+            break
         if confirmed == [{"stream": stream}]:
             covered[stream] = mapping
     return covered
@@ -516,6 +544,8 @@ def _scoped_timing_coverage(
                   "policy_quote": {"enum": list(primary)}, "additional_timing": {"enum": ["none", *quotes]}}
         review_stage = f"{stage}-scoped-timing-{index}"
         reply = _request(calls, review_stage, SCOPED_TIMING_REVIEW, evidence, fields, 1)
+        if _review_stop(calls, review_stage):
+            break
         if not reply or len(reply) != 1:
             continue
         mapping, = reply
@@ -529,6 +559,8 @@ def _scoped_timing_coverage(
         confirmed = _request(calls, f"{review_stage}-confirm", SCOPED_TIMING_CONFIRM,
                              evidence | {"mapping": mapping, "timing_clauses": selected},
                              {"stream": {"enum": [stream]}}, 1)
+        if _review_stop(calls, review_stage):
+            break
         if confirmed == [{"stream": stream}]:
             covered[stream] = {"stream": stream, "scope_source": mapping["scope_source"],
                                "policy_source": policy["source"], "policy_quote": policy["text"],
@@ -575,7 +607,22 @@ def check_coverage(
         if WHOLE in company_links:
             shared = {key: company_links[WHOLE] | {"stream": key} for key in streams if key not in links}
             return Coverage(streams, links | shared, True)
+        if stop := _review_stop(calls, universal_stage):
+            return Coverage(streams, links, True, stop)
+    # This pass examines distinct original evidence for remaining coverage:
+    # neighboring policies, named scope passages, subtotal cells, and the
+    # exact row being explained. Each query runs once for its applicable
+    # scope, and each independently confirmed link removes its stream from
+    # the remaining search.
     nearby = _nearby_policy_sources(original_sources, policies)
+    if WHOLE in streams:
+        # The recognition note may refer to other accounting policies. Search
+        # beyond its immediate neighbors for an explicit issuer-wide rule.
+        nearby.update({
+            ref: source for ref, source in original_sources.items()
+            if ref not in policies and source.cell is None and "start" in source.locator
+            and "table" not in source.locator and UNIVERSAL_RECOGNITION.search(source.text)
+        })
     if not budgeted:
         nearby = _sources_within(nearby, LEGACY_RECOVERY_LIMIT)
     missing = {key: stream for key, stream in streams.items() if key not in links}
@@ -585,13 +632,19 @@ def check_coverage(
                                   recovery if budgeted else _sources_within(recovery, LEGACY_SOURCE_LIMIT), streams)
                  if nearby and missing else {})
     links.update(recovered)
+    if stop := _review_stop(calls, recovery_stage):
+        return Coverage(streams, links, True, stop)
     missing = {key: stream for key, stream in missing.items() if key not in recovered}
     named = (_named_stream_coverage(calls, stage, observation, missing, policies, original_sources)
              if missing and WHOLE not in missing else {})
     links.update(named)
+    if stop := _review_stop(calls, stage, include_focused=True):
+        return Coverage(streams, links, True, stop)
     grouped = (_product_class_coverage(calls, f"{stage}-product-sales", observation, streams, links, policies, product_class)
                if product_class and links.keys() != streams.keys() else {})
     links.update(grouped)
+    if stop := _review_stop(calls, stage, include_focused=True):
+        return Coverage(streams, links, True, stop)
     if scoped_timing and WHOLE not in streams:
         missing = {}
         for key, stream in streams.items():
@@ -605,5 +658,5 @@ def check_coverage(
                 links.pop(key)
         links.update(_scoped_timing_coverage(calls, stage, observation, missing, recovery, original_sources,
                                            net_product_revenue=PRODUCT_REVENUE_LABEL.fullmatch(metric_label) is not None))
-    return Coverage(streams, links, bool(nearby or named or grouped or scoped_timing),
-                    _review_stop(calls, recovery_stage) if links.keys() != streams.keys() else None)
+    stop = _review_stop(calls, stage, include_focused=True) if links.keys() != streams.keys() else None
+    return Coverage(streams, links, bool(nearby or named or grouped or scoped_timing), stop)

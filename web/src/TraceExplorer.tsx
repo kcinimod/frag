@@ -218,7 +218,8 @@ function TraceFlow({ run, visible, sourceLinks }: {
   const current = run.stages.find(stage => stage.id === run.currentStageId);
   const outcome = object(run.outcome);
   const answered = outcome?.status === 'answered' || outcome?.status === 'calculated' ||
-    outcome?.status === 'undefined_zero_baseline';
+    outcome?.status === 'undefined_zero_baseline' || outcome?.status === 'provisional_growth' ||
+    outcome?.status === 'provisional';
   const reversed = [...run.stages].reverse();
   const lastExecuted = reversed.find(stage => stage.status !== 'skipped' && stage.kind !== 'return_outcome');
   const stopped = run.status === 'completed' && !answered

@@ -1747,11 +1747,12 @@ def _check_revenue_columns[T](row: list[GridCell], label: GridCell, periods: dic
 
 def compare_original_revenue(
     facts: list[dict[str, Any]], years: list[int], weeks: dict[int, int], disclosures: list[dict[str, Any]],
-    *, unresolved_notes: bool,
+    *, unresolved_notes: bool, provisional_ids: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
     prior_year, current_year = years
-    verified = {fact["reporting_period"]["fiscal_year"]: fact for fact in facts if fact["status"] == "verified"}
-    prior, current = verified.get(prior_year), verified.get(current_year)
+    supported = {fact["reporting_period"]["fiscal_year"]: fact for fact in facts
+                 if fact["status"] == "verified" or fact["fact_id"] in provisional_ids}
+    prior, current = supported.get(prior_year), supported.get(current_year)
     comparison = legacy_comparison()
     if prior is None or current is None:
         return comparison

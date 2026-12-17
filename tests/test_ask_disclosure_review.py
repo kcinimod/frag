@@ -13,7 +13,7 @@ import pytest
 
 from frag.annual_note_claims import _nominate_consolidation, _targeted_discovery, interpret_notes
 from frag.citations import disclosure_span_text
-from frag.collection import ask_collection, replay_collection
+from frag.collection import RecoveryBudget, ask_collection, replay_collection
 from frag.filing_acquisition import acquire_annual_filing
 from frag.filing_claims import ClaimCalls, position_reference
 from frag.local_model import ModelUnavailable
@@ -63,6 +63,131 @@ def _ask(client: Any) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
             stage = event["stage"]
             stages.setdefault(stage["kind"], {}).update(stage)
     return outcome, stages
+
+
+@pytest.mark.parametrize(("case", "expected"), [
+    ("compatible", "provisional_growth"),
+    ("equal_length", "evidence_unavailable"),
+    ("conflict", "evidence_unavailable"),
+    ("unavailable_comparison", "evidence_unavailable"),
+    ("reviewer_declines_pair", "evidence_unavailable"),
+])
+def test_ask_growth_continues_from_pinned_original_statement_observations(
+    forestar: tuple[SourceStore, dict[str, Any]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    case: str, expected: str,
+) -> None:
+    store, source = forestar
+    question = "What was Forestar Group Inc.'s reported consolidated revenue growth from FY2024 to FY2025?"
+
+    def intent(_: dict[str, Any]) -> str:
+        return json.dumps({"operation": "growth", "issuer": "Forestar Group Inc.", "years": [2024, 2025],
+                           "equal_length": case == "equal_length", "clarification": None})
+
+    def model(stage: str, _: dict[str, Any]) -> str:
+        assert stage == "ask-discover-comparable"
+        return json.dumps({"claims": [] if case == "reviewer_declines_pair" else ["pair-1"]})
+
+    def prepare(
+        current: SourceStore, selected: dict[str, Any], year: int, **_: Any,
+    ) -> dict[str, Any]:
+        # Isolate the disclosure outcome while retaining actual original cells, dates and citations.
+        _, original = current.inspect_with_original(selected["source_id"])
+        fact, = [item for item in selected["facts"] if item["reporting_period"]["fiscal_year"] == year]
+        assert fact["status"] == "provisional" and fact["unresolved_requirements"] == ["applicable_notes"]
+        conflict = year == 2024 and case == "conflict"
+        stop = {"reason": "conflict" if conflict else "exhausted",
+                "message": "The applicable revenue breakdown is unresolved."}
+        checked = fact | {"applicable_notes_gap": stop["message"], "disclosure_stop": stop}
+        if case == "unavailable_comparison":
+            checked["comparison_notes_unverified"] = True
+        discovery = _targeted_discovery(filing_inventory(original), fact["locators"]["value"]["table"])
+        note = discovery.opening_notes[0][CONSOLIDATION]
+        candidates = [{"id": CONSOLIDATION, "topic": "consolidation", "locator": note.locator}]
+        key = current._save_annual_lookup_gap(selected, original, checked, candidates,
+                                              provisional_observation=not conflict, disclosure_stop=stop)
+        return selected | {"annual_lookup_gap_key": key}
+
+    if case == "compatible":
+        # Use a real original locator to exercise the comparison citation receipt independently of recognition.
+        _, original = store.inspect_with_original(source["source_id"])
+        table = source["facts"][-1]["locators"]["value"]["table"]
+        scope = _targeted_discovery(filing_inventory(original), table).opening_notes[0][CONSOLIDATION]
+        monkeypatch.setattr(
+            "frag.revenue_notes.reported_acquisition_comparison",
+            lambda *_: [{"id": "test_original_comparison_context", "locator": scope.locator}],
+        )
+    monkeypatch.setattr(SourceStore, "prepare_annual_evidence", prepare)
+    reviewing = SourceStore(store.root, annual_review_model=model, discovery_agents=True)
+    client = create_app(reviewing, tmp_path, intent_model=intent).test_client()
+    response = client.post("/api/collection/lookup", json={"question": question},
+                           headers={"X-Frag-Ask": "1"})
+    assert response.status_code == 200
+    answer = response.get_json()
+    assert answer["status"] == expected
+    assert answer["disclosure_gaps"][0]["message"] == "The applicable revenue breakdown is unresolved."
+    if expected == "provisional_growth":
+        assert answer["percent"] == {"unit": "percent", "value": "10.14"}
+        assert all(fact["status"] == "provisional" for fact in answer["operands"])
+        comparison_links = [citation for citation in answer["citations"] if citation["id"] != "revenue"]
+        assert {link["id"] for link in comparison_links} == {
+            "test_original_comparison_context", f"reviewed-{CONSOLIDATION}",
+        }
+        for link in comparison_links:
+            excerpt = client.get(link["href"])
+            assert excerpt.status_code == 200
+            assert ORIGINAL_SCOPE in excerpt.get_data(as_text=True)
+    else:
+        assert answer["percent"] is None
+        assert len(answer["observations"]) == (1 if case == "conflict" else 2)
+        if case == "conflict":
+            assert [issue["code"] for issue in answer["issues"]] == ["missing_fiscal_year"]
+        if case == "equal_length":
+            assert any("366 days" in issue["detail"] and "365 days" in issue["detail"] for issue in answer["issues"])
+    for observation in answer["observations"]:
+        citation = client.get(observation["citation"]["href"])
+        assert citation.status_code == 200
+        assert "1,662.4" in citation.get_data(as_text=True) or "1,509.4" in citation.get_data(as_text=True)
+    record: dict[str, Any] = {}
+    assert ask_collection(
+        reviewing, question, record=record, intent_model=intent,
+        acquire=lambda current, issuer, year: acquire_annual_filing(current, issuer, year, None),
+    ) == answer
+    assert replay_collection(store, record) == answer
+    assert store.inspect(source["source_id"]) == source
+    if case == "compatible":
+        limited = ask_collection(
+            reviewing, question, context_limit=2, intent_model=intent,
+            acquire=lambda current, issuer, year: acquire_annual_filing(current, issuer, year, None),
+        )
+        assert limited["status"] == "evidence_unavailable" and limited["percent"] is None
+        assert len(limited["observations"]) == 2
+        assert any(issue["code"] == "missing_context" for issue in limited["issues"])
+        for budget, limit in (
+            (RecoveryBudget(max_calls=1), None),
+            (RecoveryBudget(max_calls=0), "calls"),
+            (RecoveryBudget(max_seconds=0), "time"),
+        ):
+            bounded_record: dict[str, Any] = {}
+            events: list[dict[str, Any]] = []
+            trace = QuestionTrace(events.append, perf_counter, question=question, scope="collection", mode="bounded")
+            bounded = ask_collection(
+                reviewing, question, mode="bounded", budget=budget, record=bounded_record, intent_model=intent,
+                acquire=lambda current, issuer, year: acquire_annual_filing(current, issuer, year, None), trace=trace,
+            )
+            assert bounded.get("budget_limit") == limit
+            assert len(bounded["observations"]) == 2
+            if limit:
+                assert bounded["status"] == "evidence_unavailable" and bounded["percent"] is None
+                assert not bounded_record["actions"]
+                assert not bounded["issues"]
+            else:
+                assert bounded["status"] == "provisional_growth" and bounded["percent"] == answer["percent"]
+                assert [action["operation"] for action in bounded_record["actions"]] == ["calculate"]
+            recovery = next(event["stage"] for event in events
+                            if event["type"] == "stage-finish" and event["stage"]["kind"] == "recover_context")
+            assert recovery["output"]["calls_used"] == (0 if limit else 1)
+            assert recovery["output"]["budget_limit"] == limit
+            assert replay_collection(store, bounded_record) == bounded
 
 
 def _forestar_disclosure_model(stage: str, payload: dict[str, Any], *, complete: bool = True) -> str:
@@ -157,7 +282,7 @@ def test_exact_whole_company_recognition_can_resolve_a_missing_nomination(
     elif nomination:
         assert any("invalid_references" in gap for gap in review["gaps"])
     else:
-        assert any("Original revenue recognition discovery did not complete" in gap for gap in review["gaps"])
+        assert any("Original revenue recognition discovery found no eligible evidence" in gap for gap in review["gaps"])
 
 
 @pytest.mark.parametrize("control", ["wrong_period", "untagged_dash", "blank_amount", "duplicate_subtotal",
@@ -253,13 +378,16 @@ def test_undimensioned_reconciliation_is_scoped_to_exact_ask_disclosure_review(
     assert EXACT_BREAKDOWN_STAGE not in review["calls"]
 
 
-@pytest.mark.parametrize(("breakdown_reply", "status"), [
-    (["8:801050"], "nominated"),
-    ([CONSOLIDATION], "invalid_references"),
-    ([], "no_evidence"),
+@pytest.mark.parametrize(("breakdown_reply", "status", "unclear_scope", "failed_qualification"), [
+    (["8:801050"], "nominated", False, False),
+    (["8:801050"], "nominated", True, False),
+    ([CONSOLIDATION], "invalid_references", False, False),
+    ([], "no_evidence", False, False),
+    (["8:801050"], "nominated", False, True),
 ])
 def test_runtime_disclosure_agents_reopen_original_nominations(
-    forestar: tuple[SourceStore, dict[str, Any]], breakdown_reply: list[str], status: str,
+    forestar: tuple[SourceStore, dict[str, Any]], breakdown_reply: list[str], status: str, unclear_scope: bool,
+    failed_qualification: bool,
 ) -> None:
     store, source = forestar
     fact = next(fact for fact in source["facts"] if fact["reporting_period"]["fiscal_year"] == 2025)
@@ -277,10 +405,17 @@ def test_runtime_disclosure_agents_reopen_original_nominations(
             elif stage == "notes-discover-revenue_breakdown-2025":
                 assert "8:801050" in refs
                 claims = breakdown_reply
+            elif failed_qualification:
+                return "{}"
             else:
                 claims = []
             return json.dumps({"claims": claims})
-        return _forestar_disclosure_model(stage, payload)
+        reply = _forestar_disclosure_model(stage, payload)
+        if unclear_scope and stage == EXACT_BREAKDOWN_STAGE:
+            claims = json.loads(reply)["claims"]
+            claims[0].update(status="unresolved", reason="The partition scope needs more original evidence.")
+            return json.dumps({"claims": claims})
+        return reply
 
     result, review = interpret_notes(
         filing_inventory(original), {"facts": [fact]}, model, 2025, require_recognition_coverage=True,
@@ -295,12 +430,34 @@ def test_runtime_disclosure_agents_reopen_original_nominations(
         "consolidation", "revenue_recognition", "revenue_breakdown", "revenue_qualification",
     )}
     assert breakdown["status"] == status
-    if status != "nominated":
+    if failed_qualification:
+        updated, = result["facts"]
+        assert updated["status"] == "provisional"
+        assert updated["comparison_notes_unverified"] is True
+        assert updated["disclosure_stop"]["reason"] == "review_incomplete"
+        assert EXACT_BREAKDOWN_STAGE in review["calls"]
+    elif status != "nominated":
         assert result["facts"][0]["status"] == "provisional"
         assert EXACT_BREAKDOWN_STAGE not in review["calls"]
+        stop = result["facts"][0]["disclosure_stop"]
+        assert receipt["disclosure_stop"] == stop
+        if status == "invalid_references":
+            assert stop["reason"] == "review_incomplete"
+            assert stop["failed_stages"]["notes-discover-revenue_breakdown-2025"] == "invalid_references"
+        else:
+            assert stop["reason"] == "exhausted"
+    elif unclear_scope:
+        assert result["facts"][0]["status"] == "provisional"
+        assert EXACT_BREAKDOWN_STAGE in review["calls"]
+        stop = result["facts"][0]["disclosure_stop"]
+        assert stop["reason"] == "exhausted"
+        assert {"route": "percentage_breakdown", "stage": "notes-percentage-breakdown-2025", "status": "no_evidence"} in (
+            stop["focused_searches"]
+        )
     else:
         assert breakdown["references"] == ["8:801050"]
         assert result["facts"][0]["status"] == "verified"
+        assert "disclosure_stop" not in receipt
         assert EXACT_BREAKDOWN_STAGE in review["calls"]
 
 

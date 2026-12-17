@@ -62,7 +62,7 @@ class DisclosureScopeReview:
         self._statement = _statement_evidence(self.inventory, self.fact)
 
     def assess(self, key: str, candidate: NoteCandidate, status: str, reason: str) -> Record | None:
-        if self._statement is None or self.calls_used >= MAX_CALLS:
+        if self._statement is None:
             return None
         if self._original_notes is None:
             self._original_notes = _sources(self.inventory, self.fact["locators"]["value"]["table"])
@@ -85,7 +85,10 @@ class DisclosureScopeReview:
             "candidate": {"id": key, "sources": {ref: source.record() for ref, source in nomination.items()}},
             "scope_context": {ref: source.record() for ref, source in context.items()},
         }
-        if len(json.dumps(evidence, ensure_ascii=False, separators=(",", ":"))) > MAX_REQUEST_CHARS:
+        stage = f"notes-scope-{year}-{key}"
+        if (self.calls_used >= MAX_CALLS or
+                len(json.dumps(evidence, ensure_ascii=False, separators=(",", ":"))) > MAX_REQUEST_CHARS):
+            self.calls.records[stage] = {"request": None, "reply": None, "status": "review_budget_exceeded"}
             return None
         self.calls_used += 1
         system = SYSTEM
@@ -94,24 +97,36 @@ class DisclosureScopeReview:
                 "Give the observation fiscal year and explain the evidence in one sentence under 120 characters.",
                 "Give the observation fiscal year. Keep the reason to one sentence of at most 12 words.",
             )
-        reply = _request(self.calls, f"notes-scope-{year}-{key}", system, evidence, measured_budget=True,
+        reply = _request(self.calls, stage, system, evidence, measured_budget=True,
                          max_tokens=360, response_format=_response_format(statement, nomination, scope_refs, year))
+        if reply is None:
+            return None
         claim = reply[0] if reply and len(reply) == 1 else None
         if (not isinstance(claim, dict) or set(claim) != {
             "relationship", "reason", "fiscal_year", "statement_amount", "statement_period", "disclosure",
             "scope_evidence",
-        } or claim["relationship"] != "explains_exclusion" or type(claim["fiscal_year"]) is not int
-                or claim["fiscal_year"] != year or claim["statement_amount"] != statement["amount"]
-                or claim["statement_period"] != statement["period"]
-                or not isinstance(claim["disclosure"], str) or claim["disclosure"] not in nomination
-                or not isinstance(claim["scope_evidence"], str) or claim["scope_evidence"] not in scope_refs
+        } or claim["relationship"] not in RELATIONSHIPS or type(claim["fiscal_year"]) is not int
+                or claim["fiscal_year"] != year or claim["statement_amount"] not in (statement["amount"], None)
+                or claim["statement_period"] not in (statement["period"], None)
+                or claim["disclosure"] not in [*nomination, None]
+                or claim["scope_evidence"] not in [*scope_refs, None]
                 or not isinstance(claim["reason"], str) or not 0 < len(claim["reason"].strip()) <= 240):
+            self.calls.records[stage]["status"] = "invalid_reply"
+            return None
+        relationship = claim["relationship"]
+        if relationship == "unresolved":
             return None
         scope_ref = claim["scope_evidence"]
         disclosure_ref = claim["disclosure"]
+        if (claim["statement_amount"] is None or claim["statement_period"] is None or disclosure_ref is None
+                or relationship == "explains_exclusion" and scope_ref is None):
+            self.calls.records[stage]["status"] = "invalid_reply"
+            return None
         sources = {ref: statement_sources[ref] for ref in (statement["amount"], statement["period"], statement["label"])}
-        sources.update({scope_ref: context[scope_ref], disclosure_ref: nomination[disclosure_ref]})
-        return {"reason": claim["reason"].strip(), "sources": sources}
+        if scope_ref is not None:
+            sources[scope_ref] = context[scope_ref]
+        sources[disclosure_ref] = nomination[disclosure_ref]
+        return {"reason": claim["reason"].strip(), "sources": sources, "relationship": relationship}
 
 
 def _statement_evidence(inventory: FilingInventory, fact: Record) -> tuple[Record, dict[str, NoteSource]] | None:

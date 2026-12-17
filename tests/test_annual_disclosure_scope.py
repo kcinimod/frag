@@ -24,9 +24,10 @@ CONTRADICTED = "The restatement corrects FY2025 consolidated reported revenues t
 UNRELATED = "Note 4 contains an equipment disposal date for the river division."
 
 
-@pytest.mark.parametrize("mode", ["qualified", "same_scope", "missing", "wrong_period", "unrelated"])
+@pytest.mark.parametrize("mode", ["qualified", "same_scope", "same_scope_unresolved", "missing", "wrong_period", "unrelated"])
 def test_gate_requires_matched_original_statement_and_scope_sources(mode: str) -> None:
-    disclosure = CONTRADICTED if mode == "same_scope" else EXCLUDED
+    same_scope = mode.startswith("same_scope")
+    disclosure = CONTRADICTED if same_scope else EXCLUDED
     original = f"""<html><body>
     <p>Consolidated Statements of Operations</p>
     <table><tr><td></td><td>December 31, 2025</td><td>December 31, 2024</td></tr>
@@ -64,15 +65,16 @@ def test_gate_requires_matched_original_statement_and_scope_sources(mode: str) -
             prior_period = position_reference(header.cells[2].cell.locator())
             unrelated = next(block for block in inventory.document.blocks if block.text == UNRELATED)
             return json.dumps({"claims": [{
-                "relationship": "same_scope_conflict" if mode == "same_scope" else "explains_exclusion",
-                "reason": "Original FY2025 reported revenue is contradicted." if mode == "same_scope"
+                "relationship": "same_scope_conflict" if same_scope else "explains_exclusion",
+                "reason": "Original FY2025 reported revenue is contradicted." if same_scope
                 else "The statement separately presents results of the excluded river division.",
                 "fiscal_year": 2025, "statement_amount": statement["amount"],
                 "statement_period": prior_period if mode == "wrong_period" else statement["period"],
                 "disclosure": ref,
                 "scope_evidence": {"missing": None, "unrelated": position_reference(unrelated.locator())}.get(mode, scope_ref),
             }]})
-        return json.dumps({"claims": [{"candidate": key, "status": "conflicting",
+        status = "unresolved" if mode == "same_scope_unresolved" else "conflicting"
+        return json.dumps({"claims": [{"candidate": key, "status": status,
                                       "reason": "The disclosure appears to disagree with the selected amount."}
                                      for key in evidence["candidates"]]})
 
@@ -80,6 +82,8 @@ def test_gate_requires_matched_original_statement_and_scope_sources(mode: str) -
     year = result["facts"][0]
     assert len(scope_calls) == 1
     assert receipt["scope_version"] == "annual-disclosure-scope-v2"
+    expected_status = "invalid_reply" if mode in {"missing", "wrong_period", "unrelated"} else "received"
+    assert receipt["calls"][scope_calls[0]]["status"] == expected_status
     outcome = receipt["outcomes"][year["fact_id"]]
     decision, = outcome["decisions"]
     if mode == "qualified":
@@ -91,7 +95,11 @@ def test_gate_requires_matched_original_statement_and_scope_sources(mode: str) -
         assert any(EXCLUDED in item for item in excerpts)
     else:
         assert decision["status"] == "conflicting"
-        assert any("appears to disagree" in gap for gap in outcome["gaps"])
+        if mode == "same_scope_unresolved":
+            assert decision["scope"] == "same_scope_conflict"
+            assert "Original FY2025 reported revenue is contradicted." in outcome["gaps"]
+        else:
+            assert any("appears to disagree" in gap for gap in outcome["gaps"])
     assert year["status"] == "provisional"
     assert any("revenue recognition" in gap for gap in outcome["gaps"])
 

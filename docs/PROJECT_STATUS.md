@@ -1,5 +1,20 @@
 # Project status
 
+## Provisional original-filing evidence in Ask (#248)
+
+The annual lookup displays original statement amounts when consolidation,
+period, units, and the amount are established and only an applicable
+disclosure remains open. Buckle FY2024 shows USD 1,217,689,000, Dollar Tree
+FY2024 shows USD 17,578,500,000, and CDW FY2024 shows USD 20,998,700,000.
+The missing-consolidation Forestar control remains withheld.
+
+Buckle's compatible FY2023 and FY2024 amounts produce provisional growth
+of −3.44%. In the archived Dollar Tree and CDW growth requests, Ask keeps
+the FY2024 amounts visible while withholding the percentage because a
+compatible original pair was not verified. The original citations and
+stopping reasons reproduce in offline replay.
+[Spec and controls](ASK_PROVISIONAL_EVIDENCE_SPEC.md)
+
 ## LangGraph discovery agents in Ask (#232)
 
 The Ask serving path runs named discovery agents for request resolution,

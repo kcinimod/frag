@@ -199,32 +199,51 @@ def _terminal_answer(result: dict[str, Any]) -> dict[str, Any]:
 
     def fact_summary(fact: dict[str, Any]) -> dict[str, Any]:
         return {key: fact[key] for key in ("fact_id", "source_id", "status", "raw_amount", "normalized_amount",
-                                           "currency", "scale", "scope", "basis", "role", "reporting_period")
+                                           "company", "currency", "scale", "scope", "basis", "role", "reporting_period")
                 if key in fact}
 
     def citation_summary(citation: dict[str, Any]) -> dict[str, Any]:
         return {key: citation[key] for key in ("id", "title", "href", "source_id") if key in citation}
 
+    def stop_summary(stop: dict[str, Any]) -> dict[str, Any]:
+        return {key: stop[key] for key in ("reason", "message", "scope_verified") if key in stop}
+
+    def observation_summary(item: dict[str, Any]) -> dict[str, Any]:
+        return {"fact": fact_summary(item["fact"]), "citation": citation_summary(item["citation"]),
+                **({"disclosure_gap": item["disclosure_gap"]} if "disclosure_gap" in item else {}),
+                **({"disclosure_stop": stop_summary(item["disclosure_stop"])} if "disclosure_stop" in item else {})}
+
     fields = ("status", "operation", "request", "message", "reason", "fiscal_year", "prior_year", "current_year",
               "percent", "absolute_change", "formula", "comparison_basis", "evidence_version", "stop_reason",
               "budget_limit", "fiscal_year_inference", "revenue_reconciliation")
     summary = {key: result[key] for key in fields if key in result}
+    if "disclosure_stop" in result:
+        summary["disclosure_stop"] = stop_summary(result["disclosure_stop"])
+    if "disclosure_gaps" in result:
+        summary["disclosure_gaps"] = [
+            {key: gap[key] for key in ("fiscal_year", "source_id", "message") if key in gap}
+            | ({"disclosure_stop": stop_summary(gap["disclosure_stop"])} if "disclosure_stop" in gap else {})
+            for gap in result["disclosure_gaps"]
+        ]
+        if "observations" in result:
+            summary["observations"] = [observation_summary(item) for item in result["observations"]]
     if "fact" in result:
         summary["fact"] = fact_summary(result["fact"])
+    if "provisional_observation" in result:
+        summary["provisional_observation"] = fact_summary(result["provisional_observation"])
     if "operands" in result:
         summary["operands"] = [fact_summary(fact) for fact in result["operands"]]
     if "citations" in result:
         summary["citations"] = [citation_summary(citation) for citation in result["citations"]]
     for key in ("observations", "alternatives"):
-        if key in result:
-            summary[key] = [{"fact": fact_summary(item["fact"]), "citation": citation_summary(item["citation"])}
-                            for item in result[key]]
+        if key in result and key not in summary:
+            summary[key] = [observation_summary(item) for item in result[key]]
     for key in ("issues", "scope_caveats", "unresolved_requirements", "comparisons", "trace"):
         if key in result:
             summary[key] = result[key]
     # The UI uses these fields for both full and compact answers.
     compact = _details(summary, max_bytes=MAX_OUTCOME_BYTES - 1024)
-    for key in ("citations", "operands", "alternatives", "issues", "scope_caveats", "trace"):
+    for key in ("citations", "operands", "alternatives", "observations", "issues", "scope_caveats", "trace"):
         if key in result:
             compact.setdefault(key, [])
     return {"outcome": compact, "outcome_truncated": True}
@@ -234,9 +253,11 @@ def result_details(result: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
     """Project the outcome and identify evidence used by the answer."""
     fields = ("status", "operation", "fiscal_year", "prior_year", "current_year", "reason", "message",
               "comparison_basis", "scope_caveats", "unresolved_requirements", "fiscal_year_inference",
-              "revenue_reconciliation")
+              "revenue_reconciliation", "disclosure_stop", "disclosure_gaps")
     details = {field: result[field] for field in fields if field in result}
     facts = [result["fact"]] if result.get("fact") else []
+    if observation := result.get("provisional_observation"):
+        facts.append(observation)
     facts.extend(result.get("operands", []))
     companions = [*result.get("observations", []), *result.get("alternatives", [])]
     facts.extend(item["fact"] for item in companions if "fact" in item)

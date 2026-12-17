@@ -24,6 +24,7 @@ def annual_revenue_facts(source: dict[str, Any]) -> list[dict[str, Any]]:
 
 def reviewed_annual_comparison(
     original: bytes, facts: list[dict[str, Any]], reviewed_ids: set[str],
+    *, provisional_ids: frozenset[str] = frozenset(),
 ) -> dict[str, Any] | None:
     from frag.dated_revenue import compare_original_revenue
     from frag.revenue_notes import comparison_disclosures, reported_acquisition_comparison
@@ -40,8 +41,10 @@ def reviewed_annual_comparison(
         return None
     earlier, = prior
     pair = (earlier, latest)
-    if (any(fact["fact_id"] not in reviewed_ids or fact["status"] != "verified"
-            or fact["unresolved_requirements"] or fact.get("comparison_notes_unverified")
+    if (any(fact["fact_id"] not in reviewed_ids or not (
+                (fact["status"] == "verified" and not fact["unresolved_requirements"])
+                or _provisionally_supported(fact, provisional_ids)
+            ) or fact.get("comparison_notes_unverified")
             or fact["metric"] != METRIC or fact["scope"] != "consolidated"
             or fact["basis"] != "as_reported_in_filing" or fact.get("value_kind", "actual") != "actual"
             or not fact["inline_xbrl"] or not has_citable_amount(fact) for fact in pair)
@@ -61,7 +64,9 @@ def reviewed_annual_comparison(
         days = (date.fromisoformat(period["end"]) - date.fromisoformat(period["start"])).days + 1
         if days in (364, 371):
             weeks[period["fiscal_year"]] = days // 7
-    comparison = compare_original_revenue(facts, years, weeks, disclosures, unresolved_notes=False)
+    comparison = compare_original_revenue(
+        facts, years, weeks, disclosures, unresolved_notes=False, provisional_ids=provisional_ids,
+    )
     comparison["reviewed_annual_pair"] = True
     if comparison["status"] == "compatible":
         comparison["evidence"].extend(reported_acquisition_comparison(
@@ -79,9 +84,15 @@ def reviewed_annual_comparison(
     return comparison
 
 
+def _provisionally_supported(fact: dict[str, Any], provisional_ids: frozenset[str]) -> bool:
+    return (fact["fact_id"] in provisional_ids and fact["status"] == "provisional"
+            and set(fact["unresolved_requirements"]) == {"applicable_notes"}
+            and (fact.get("disclosure_stop") or {}).get("reason") != "conflict")
+
+
 def assess_growth(
     source: dict[str, Any], prior_year: int, current_year: int, *, equal_length: bool = False,
-    legacy_gaps: bool = False,
+    legacy_gaps: bool = False, provisional_ids: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
     """Resolve operands and check eligibility without executing a calculation."""
     if not 1 <= prior_year < current_year <= 9999:
@@ -108,7 +119,9 @@ def assess_growth(
     for role, year in (("prior", prior_year), ("current", current_year)):
         candidates = [fact for fact in facts if fact["reporting_period"]["fiscal_year"] == year]
         fact = candidates[0] if len(candidates) == 1 else None
-        supported = fact is not None and fact["status"] == "verified" and has_citable_amount(fact)
+        supported = fact is not None and (
+            fact["status"] == "verified" or _provisionally_supported(fact, provisional_ids)
+        ) and has_citable_amount(fact)
         if fact is not None and (supported or legacy_gaps):
             result["operands"].append({"role": role, **fact})
             selected.append(fact)
@@ -132,12 +145,15 @@ def assess_growth(
 
     if result["issues"]:
         result["status"] = "unavailable"
-        supported = [fact for fact in result["operands"] if fact["status"] == "verified" and has_citable_amount(fact)]
+        supported_operands = [fact for fact in result["operands"]
+                              if fact["status"] == "verified" and has_citable_amount(fact)]
         comparison_evidence = comparison if (
             (comparison.get("status") == "unresolved" or (adjacent_statement_periods and calendar_citation is not None))
-            and _matches_comparison_pair(comparison.get("fact_ids", []), supported, ordered=adjacent_statement_periods)
+            and _matches_comparison_pair(comparison.get("fact_ids", []), supported_operands,
+                                         ordered=adjacent_statement_periods)
         ) else {}
-        result["citations"] = _citations(supported, comparison_evidence, include_statement_context=not legacy_gaps)
+        result["citations"] = _citations(supported_operands, comparison_evidence,
+                                         include_statement_context=not legacy_gaps)
         if calendar_citation and not legacy_gaps:
             result["citations"].append(calendar_citation)
         if any(issue["code"] == "absent" for issue in result["issues"]):
@@ -203,9 +219,10 @@ def _legacy_growth_gap(source: dict[str, Any], year: int, candidates: list[dict[
 
 def calculate_growth(
     source: dict[str, Any], prior_year: int, current_year: int, *, equal_length: bool = False,
-    include_statement_context: bool = False,
+    include_statement_context: bool = False, provisional_ids: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
-    result = assess_growth(source, prior_year, current_year, equal_length=equal_length)
+    result = assess_growth(source, prior_year, current_year, equal_length=equal_length,
+                           provisional_ids=provisional_ids)
     if result["status"] == "unavailable":
         return result
 
@@ -225,7 +242,7 @@ def calculate_growth(
     )
 
     if not baseline:
-        result["status"] = "undefined_zero_baseline"
+        result["status"] = "provisional_growth" if provisional_ids else "undefined_zero_baseline"
         result["absolute_change"] = {"currency": prior["currency"], "value": amount}
         return result
 
@@ -235,7 +252,7 @@ def calculate_growth(
         {"operation": "divide", "inputs": ["subtract", prior["fact_id"]], "result": str(ratio)},
         {"operation": "to_percent", "inputs": ["divide"], "result": percent},
     ])
-    result["status"] = "calculated"
+    result["status"] = "provisional_growth" if provisional_ids else "calculated"
     result["percent"] = {"unit": "percent", "value": percent}
     return result
 

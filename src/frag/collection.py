@@ -18,6 +18,7 @@ from frag.dated_revenue import PARSER_VERSION as DATED_PARSER_VERSION
 from frag.filing_acquisition import FilingAcquisitionError, saved_growth_filings, validate_acquired_filing
 from frag.growth import (
     annual_revenue_facts, assess_growth, calculate_growth, disclosure_citations, note_citation_id, observation_gap,
+    reviewed_annual_comparison,
 )
 from frag.lookup import METRIC, Planner, filing_lookup_gap, resolve_request
 from frag.quarterly_acquisition import acquire_quarterly_filing
@@ -377,6 +378,16 @@ def annual_lookup_gap_excerpt(
     raise SourceNotFound("The pinned annual lookup gap citation is unavailable in this store.")
 
 
+def _annual_gap_citations(
+    source_id: str, source_hash: str, year: int, gap_key: str, gap_receipt: dict[str, Any],
+) -> list[dict[str, Any]]:
+    citation_path = f'/api/collection/citations/annual-gap/{quote(source_id, safe="")}/{year}/{gap_key}'
+    return [citation | {
+        "source_id": source_id, "source_hash": source_hash,
+        "href": f'{citation_path}/{quote(citation["id"], safe="")}',
+    } for citation in gap_receipt["citations"]]
+
+
 def _observation_signature(entry: IndexedFact) -> str:
     return _fingerprint({key: entry.fact[key] for key in (
         "reporting_period", "normalized_amount", "currency", "basis",
@@ -484,7 +495,7 @@ def _trace_checks(
     ]
     comparisons = [
         {key: item["value"].get(key) for key in ("status", "basis", "detail", "fact_ids", "unresolved_requirements")}
-        | {"source_id": item["source_id"], "verification": "preserved"}
+        | {"source_id": item["source_id"], "verification": item.get("verification", "preserved")}
         for item in (context or []) if item["kind"] == "comparison"
     ]
     citations = [
@@ -750,12 +761,20 @@ class _GrowthActions:
                 or comparison is None or set(action.fact_ids) != set(comparison["fact_ids"])
                 or any(entry.source["source_id"] != action.source_id for entry in operands)):
             raise SourceError("The bounded calculation does not match eligible evidence for the pinned request.")
+        evidence = operands[0].source | {"facts": facts, "comparison": selected_comparison}
+        return self.execute_calculation(action, evidence)
+
+    def execute_calculation(
+        self, action: CalculateAction, evidence: dict[str, Any],
+        *, provisional_ids: frozenset[str] = frozenset(),
+    ) -> dict[str, Any] | None:
         if not self._start():
             return None
-        span = self._start_span("calculate", action, "Check the verified pair and calculate reported revenue growth.")
-        evidence = operands[0].source | {"facts": facts, "comparison": selected_comparison}
+        reason = ("Check the provisional pair and calculate reported revenue growth." if provisional_ids
+                  else "Check the verified pair and calculate reported revenue growth.")
+        span = self._start_span("calculate", action, reason)
         growth = calculate_growth(evidence, action.prior_year, action.current_year,
-                                  equal_length=self.request.get("equal_length", False))
+                                  equal_length=self.request.get("equal_length", False), provisional_ids=provisional_ids)
         result = {key: growth[key] for key in ("status", "percent", "absolute_change", "trace", "issues")}
         return growth if self._finish("calculate", action, result, span) else None
 
@@ -1059,6 +1078,13 @@ def _answer_bounded_growth(
         answer.update(stop_reason="budget_exhausted", budget_limit=actions.limit)
     elif answer["stop_reason"] != "sufficient_evidence":
         answer["stop_reason"] = "no_progress"
+    return answer, ids, context
+
+
+def _finish_bounded_growth_trace(
+    actions: _GrowthActions, answer: dict[str, Any], context: list[dict[str, Any]],
+) -> None:
+    trace = actions.trace
     if trace is not None and actions.trace_parent_id is not None:
         if not any(action["operation"] == "calculate" for action in actions.actions):
             reason = (f"Recovery reached the {actions.limit} limit." if actions.limit
@@ -1069,7 +1095,6 @@ def _answer_bounded_growth(
             {"stop_reason": answer["stop_reason"], "budget_limit": actions.limit, "calls_used": len(actions.actions)},
             evidence_refs=[item["id"] for item in context],
         )
-    return answer, ids, context
 
 
 def _recovery_clock(trace: QuestionTrace | None) -> Callable[[], int]:
@@ -1267,6 +1292,122 @@ def _growth_acquisition(
     return receipt, covered, issuer_sources, None
 
 
+def _answer_provisional_growth(
+    store: SourceStore, request: dict[str, Any], answer: dict[str, Any],
+    receipts: list[dict[str, Any]], covered: dict[int, dict[str, Any]], eligible: list[IndexedFact],
+    context_limit: int, citations: _PinnedCitations, *, replay: bool, actions: _GrowthActions | None,
+) -> tuple[dict[str, Any], list[str], list[dict[str, Any]]]:
+    prior, current = request["prior_year"], request["current_year"]
+    current_source = covered.get(current, {}).get("source_id")
+    observations = {item["fact"]["fact_id"]: item for item in answer["observations"]}
+    gaps = []
+    gap_links: list[dict[str, Any]] = []
+    for item in receipts:
+        source_id, year, key = item["source_id"], item["fiscal_year"], item["gap_key"]
+        receipt = store.annual_lookup_gap(source_id, year, key)
+        links = _annual_gap_citations(source_id, source_id.removeprefix("sha256:"), year, key, receipt)
+        gap_links.extend(link for link in links if link["id"] != "revenue")
+        gap = {"fiscal_year": year, "source_id": source_id, "message": receipt["message"]}
+        if "disclosure_stop" in receipt:
+            gap["disclosure_stop"] = receipt["disclosure_stop"]
+        gaps.append(gap)
+        if observation := receipt.get("provisional_observation"):
+            statement = next((link for link in links if link["id"] == "revenue"), None)
+            if statement is not None:
+                observations[observation["fact_id"]] = {
+                    "fact": observation, "citation": statement, "disclosure_gap": gap["message"],
+                    **({"disclosure_stop": gap["disclosure_stop"]} if "disclosure_stop" in gap else {}),
+                }
+    if current_source:
+        for entry in eligible:
+            if entry.source["source_id"] == current_source:
+                observations.setdefault(entry.fact["fact_id"], {"fact": entry.fact, "citation": _citation(entry)})
+    pair = [item for item in observations.values() if item["fact"]["source_id"] == current_source]
+    provisional_ids = frozenset(item["fact"]["fact_id"] for item in pair if "disclosure_gap" in item)
+    facts = [item["fact"] for item in pair]
+    context = [{"kind": "fact", "id": fact["fact_id"], "source_id": fact["source_id"],
+                "value": {key: value for key, value in fact.items() if key != "applicable_notes"}}
+               for fact in facts]
+    comparison = None
+    if (current_source and provisional_ids and len(facts) == 2
+            and {fact["reporting_period"]["fiscal_year"] for fact in facts} == {prior, current}):
+        source, original = store.inspect_with_original(current_source)
+        comparison = reviewed_annual_comparison(
+            original, facts, {fact["fact_id"] for fact in facts}, provisional_ids=provisional_ids,
+        )
+        candidates = source.get("comparison_disclosure_candidates") or {}
+        if comparison is not None and candidates.get("fiscal_years") == [prior, current] and candidates["candidates"]:
+            if comparison["status"] == "compatible":
+                comparison = comparison | {
+                    "status": "unresolved", "basis": None,
+                    "detail": "The filing discloses a qualification of comparability for these fiscal years.",
+                    "evidence": candidates["candidates"] + comparison["evidence"],
+                }
+    evidence_links = gap_links.copy()
+    if comparison is not None:
+        context.append({"kind": "comparison", "id": current_source, "source_id": current_source,
+                        "verification": "original",
+                        "value": {key: value for key, value in comparison.items() if key != "evidence"}})
+        parents = {fact["parent_table_id"]: _parent_citation(fact) for fact in facts}
+        notes = {note_citation_id(note): note for fact in facts for note in fact["applicable_notes"]}
+        disclosures = {item["id"]: item for item in comparison.get("evidence", [])}
+        pointers = parents | disclosure_citations(facts, comparison)
+        if (len(context) + len(pointers) <= context_limit
+                and set(citations.valid_ids(source["source_id"], pointers)) == set(pointers)):
+            context.extend({"kind": kind, "id": key, "source_id": current_source, "value": value}
+                           for kind, items in (("parent", parents), ("note", notes), ("disclosure", disclosures))
+                           for key, value in items.items())
+            comparison_links = [pointers[key] for key in disclosures]
+            if comparison_links:
+                evidence = {"source_id": source["source_id"], "fiscal_year": current,
+                            "kind": "growth_comparison", "citations": comparison_links}
+                key = store._pin_annual_gap_receipt(evidence, replay=replay)
+                evidence_links.extend(_annual_gap_citations(
+                    source["source_id"], source["source_hash"], current, key, evidence,
+                ))
+            evidence = _source_identity(source) | {"facts": facts, "comparison": comparison}
+            calculation = None
+            if actions is None:
+                calculation = calculate_growth(
+                    evidence, prior, current, equal_length=request.get("equal_length", False),
+                    provisional_ids=provisional_ids,
+                )
+            elif actions.limit is None:
+                action = CalculateAction(actions.index.manifest["snapshot_id"], source["source_id"], prior,
+                                         current, _calculation_ids(facts))
+                calculation = actions.execute_calculation(action, evidence, provisional_ids=provisional_ids)
+                if actions.limit:
+                    answer["budget_limit"] = actions.limit
+            if calculation is not None and calculation["status"] == "provisional_growth":
+                return calculation | {
+                    "citations": [item["citation"] for item in sorted(
+                        pair, key=lambda item: item["fact"]["reporting_period"]["fiscal_year"],
+                    )] + [link for link in evidence_links if link["source_id"] == current_source],
+                    "disclosure_gaps": [gap for gap in gaps if gap["source_id"] == current_source],
+                    "unresolved_requirements": ["applicable_notes"],
+                    "stop_reason": "applicable_notes",
+                    "observations": list(observations.values()),
+                }, [fact["fact_id"] for fact in facts], context
+            if calculation is not None and calculation["issues"]:
+                answer["issues"].extend(calculation["issues"])
+        else:
+            answer["issues"].append({"code": "missing_context",
+                                     "detail": "Selected evidence lacks required statement or comparison context."})
+    observed_years = {item["fact"]["reporting_period"]["fiscal_year"] for item in observations.values()}
+    answer["issues"] = [issue for issue in answer["issues"] if not (
+        issue["code"] == "missing_fiscal_year" and issue.get("fiscal_year") in observed_years
+    )]
+    if not answer["issues"] and not answer.get("budget_limit"):
+        answer["issues"] = [{"code": "incompatible",
+                             "detail": "A compatible pair from one original filing is required."}]
+    return answer | {
+        "observations": list(observations.values()), "disclosure_gaps": gaps,
+        "citations": answer["citations"] + evidence_links,
+        "issues": answer["issues"],
+        "stop_reason": "budget_exhausted" if answer.get("budget_limit") else answer["issues"][0]["code"],
+    }, [item["fact"]["fact_id"] for item in observations.values()], context[:context_limit]
+
+
 def _growth_filing_gaps(
     result: dict[str, Any], acquisition: dict[str, Any], covered: dict[int, dict[str, Any]],
     eligible: list[IndexedFact],
@@ -1367,6 +1508,7 @@ def _ask_collection(
     growth_initial_source_ids: set[str] | None = None,
     growth_discovery_gap: str | None = None,
     growth_acquisition_review_keys: frozenset[str] | None = None,
+    growth_provisional_receipts: list[dict[str, Any]] | None = None,
     use_default_context: bool = False,
 ) -> dict[str, Any]:
     if type(context_limit) is not int or context_limit < 1:
@@ -1407,15 +1549,14 @@ def _ask_collection(
                 source_id = selected_source["source_id"]
                 gap_receipt = store.annual_lookup_gap(source_id, year, gap_key)
                 acquisition["annual_lookup_gap_key"] = gap_key
-                citation_path = f'/api/collection/citations/annual-gap/{quote(source_id, safe="")}/{year}/{gap_key}'
+                observation = gap_receipt.get("provisional_observation")
                 interpretation_outcome = {
-                    "status": "evidence_unavailable", "fiscal_year": year, "message": gap_receipt["message"],
-                    "citations": [
-                        citation | {
-                            "source_id": source_id, "source_hash": selected_source["source_hash"],
-                            "href": f'{citation_path}/{quote(citation["id"], safe="")}',
-                        } for citation in gap_receipt["citations"]
-                    ],
+                    "status": "provisional" if observation else "evidence_unavailable",
+                    "fiscal_year": year, "message": gap_receipt["message"],
+                    "citations": _annual_gap_citations(source_id, selected_source["source_hash"], year, gap_key,
+                                                        gap_receipt),
+                    **({"provisional_observation": observation} if observation else {}),
+                    **({"disclosure_stop": gap_receipt["disclosure_stop"]} if "disclosure_stop" in gap_receipt else {}),
                 }
             elif gap := selected_source.get("ask_discovery_gap"):
                 acquisition["discovery_gap"] = gap
@@ -1468,12 +1609,28 @@ def _ask_collection(
                        for fact in annual_revenue_facts(source)):
                     continue
                 updated = store.prepare_annual_evidence(source, year, trace=trace)
+                if gap_key := updated.get("annual_lookup_gap_key"):
+                    if growth_provisional_receipts is None:
+                        growth_provisional_receipts = []
+                    growth_provisional_receipts.append(
+                        {"source_id": source["source_id"], "fiscal_year": year, "gap_key": gap_key},
+                    )
                 if set(updated.get("annual_disclosure_review_keys", ())) - original_keys:
                     growth_acquisition_review_keys = frozenset(original_keys)
         if growth_acquisition_review_keys is not None:
             growth_acquisition["preparation_input_review_keys"] = sorted(growth_acquisition_review_keys)
             covered_growth_years = {year: store.inspect(source["source_id"])
                                     for year, source in covered_growth_years.items()}
+        if growth_provisional_receipts is not None:
+            receipt_targets = {
+                (covered_growth_years[year]["source_id"], target_year)
+                for year in growth_years if year in covered_growth_years
+                for target_year in (growth_years if year == growth_years[-1] else (year,))
+            }
+            for receipt in growth_provisional_receipts:
+                if (receipt["source_id"], receipt["fiscal_year"]) not in receipt_targets:
+                    raise SourceError("The saved provisional observation does not match the requested growth filings.")
+            growth_acquisition["provisional_receipts"] = growth_provisional_receipts
         if growth_initial_source_ids is not None and isinstance(collection, CollectionIndex):
             if growth_source_ids != {source["source_id"] for source in collection.manifest["sources"]}:
                 raise SourceError("The saved growth acquisition does not match the collection snapshot.")
@@ -1494,6 +1651,8 @@ def _ask_collection(
         index = collection
     if use_default_context and growth_issuer_sources:
         context_limit = _reviewed_growth_context_limit(index, growth_issuer_sources)
+        if growth_provisional_receipts:
+            context_limit = max(context_limit, REVIEWED_GROWTH_CONTEXT_LIMIT)
     if elapsed is None:
         elapsed = _recovery_clock(trace)
 
@@ -1608,13 +1767,43 @@ def _ask_collection(
                     retain_partial_context=retain_partial_context, parent_id=check_stage,
                     repeat_initial_check=repeat_initial_check,
                 )
+            fallback = None
+            if growth_provisional_receipts and answer["status"] == "evidence_unavailable":
+                fallback = answer
+                provisional_stage = trace.start("validate_execute", {
+                    "request": request, "checks_requested": "Original statement observations and comparison basis",
+                }, parent_id=actions.trace_parent_id if actions is not None else check_stage) if trace is not None else ""
+                provisional_context_limit = context_limit
+                if mode != "bounded" and initial_context_limit is not None:
+                    provisional_context_limit = min(provisional_context_limit, initial_context_limit)
+                if mode != "bounded" and initial_fact_limit == 1:
+                    provisional_context_limit = 1
+                answer, selected, context = _answer_provisional_growth(
+                    store, request, answer, growth_provisional_receipts, covered_growth_years, eligible,
+                    provisional_context_limit, pinned_citations, replay=search_version is not None, actions=actions,
+                )
+                if trace is not None:
+                    trace.finish(provisional_stage, {
+                        "status": answer["status"], "percent": answer["percent"], "issues": answer["issues"],
+                        "disclosure_gaps": answer["disclosure_gaps"],
+                    }, evidence_refs=selected)
+            if actions is not None:
+                assert context is not None
+                _finish_bounded_growth_trace(actions, answer, context)
             if store.discovery_agents and store.annual_review_model is not None and search_version is None:
                 growth_discovery_gap = _compare_discovery(
                     store, request, answer, trace, check_stage,
                 )
             if growth_discovery_gap == "growth_comparable_selection":
-                result.update(status="evidence_unavailable",
-                              message="Comparable-period discovery could not ground both calculation operands.")
+                message = "Comparable-period discovery could not ground both calculation operands."
+                if fallback is not None:
+                    result.update(fallback | {
+                        "message": message, "observations": answer["observations"], "issues": [],
+                        "disclosure_gaps": answer["disclosure_gaps"], "stop_reason": "growth_comparable_selection",
+                        "citations": answer["citations"],
+                    })
+                else:
+                    result.update(status="evidence_unavailable", message=message)
             else:
                 result.update(answer)
             if growth_acquisition is not None and result["status"] == "evidence_unavailable" and "issues" in result:
@@ -1699,7 +1888,7 @@ def _compare_discovery(
     trace: QuestionTrace | None, parent_id: str | None,
 ) -> str | None:
     operands = answer.get("operands", [])
-    if answer["status"] not in ("calculated", "undefined_zero_baseline") or len(operands) != 2:
+    if answer["status"] not in ("calculated", "undefined_zero_baseline", "provisional_growth") or len(operands) != 2:
         skip_agents(("comparable",), "No compatible pair reopened in original filings.",
                     trace=trace, parent_id=parent_id)
         return None
@@ -1835,6 +2024,7 @@ def replay_collection(store: SourceStore, record: object) -> dict[str, Any]:
     acquire: AcquireFiling | None = None
     growth_initial_source_ids = None
     growth_acquisition_review_keys = None
+    growth_provisional_receipts = None
     if "question_interpretation" in record:
         try:
             intent = replay_question(record["question"], record["question_interpretation"], filing_scope=False)
@@ -1870,6 +2060,18 @@ def replay_collection(store: SourceStore, record: object) -> dict[str, Any]:
             raise SourceError("The saved growth acquisition must identify a resolved annual growth question.")
         saved_growth = record["growth_filing_acquisition"]
         growth_initial_source_ids, acquire = _replay_growth_acquisition(saved_growth, source_ids)
+        if "provisional_receipts" in saved_growth:
+            receipts = saved_growth["provisional_receipts"]
+            if (not isinstance(receipts, list) or not 1 <= len(receipts) <= 3
+                    or any(not isinstance(item, dict)
+                           or set(item) != {"source_id", "fiscal_year", "gap_key"}
+                           or not isinstance(item["source_id"], str) or item["source_id"] not in source_ids
+                           or type(item["fiscal_year"]) is not int
+                           or not isinstance(item["gap_key"], str) or not re.fullmatch(r"[a-f0-9]{64}", item["gap_key"])
+                           for item in receipts)
+                    or len({(item["source_id"], item["fiscal_year"]) for item in receipts}) != len(receipts)):
+                raise SourceError("The saved growth acquisition has an invalid provisional observation identity.")
+            growth_provisional_receipts = receipts
         if "preparation_input_review_keys" in saved_growth:
             keys = saved_growth["preparation_input_review_keys"]
             if not isinstance(keys, list) or any(not isinstance(key, str) or key not in annual_review_keys for key in keys):
@@ -1902,14 +2104,16 @@ def replay_collection(store: SourceStore, record: object) -> dict[str, Any]:
                                  elapsed, initial_context_limit=initial_context_limit, search_version=version,
                                  intent=intent, acquire=acquire, growth_initial_source_ids=growth_initial_source_ids,
                                  growth_discovery_gap=record.get("growth_discovery_gap"),
-                                 growth_acquisition_review_keys=growth_acquisition_review_keys)
+                                 growth_acquisition_review_keys=growth_acquisition_review_keys,
+                                 growth_provisional_receipts=growth_provisional_receipts)
     else:
         result = _ask_collection(index, record["question"], reproduced, limit, initial_fact_limit, "one-pass",
                                  RecoveryBudget(), lambda: 0, initial_context_limit=initial_context_limit,
                                  search_version=version, intent=intent, acquire=acquire,
                                  growth_initial_source_ids=growth_initial_source_ids,
                                  growth_discovery_gap=record.get("growth_discovery_gap"),
-                                 growth_acquisition_review_keys=growth_acquisition_review_keys)
+                                 growth_acquisition_review_keys=growth_acquisition_review_keys,
+                                 growth_provisional_receipts=growth_provisional_receipts)
     if _fingerprint(reproduced) != _fingerprint(record):
         raise SourceError("The saved collection validation record does not match the replayed run.")
     return result

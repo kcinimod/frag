@@ -393,6 +393,7 @@ class SourceStore:
 
     def _save_annual_lookup_gap(
         self, source: dict[str, Any], original: bytes, fact: dict[str, Any], candidates: list[dict[str, Any]],
+        *, provisional_observation: bool = False, disclosure_stop: dict[str, Any] | None = None,
     ) -> str:
         from frag.citations import citation_lines, revenue_cell_citation
         from frag.growth import disclosure_citations
@@ -417,16 +418,23 @@ class SourceStore:
                 continue
             citations[citation["id"]] = citation
             locators.add(locator)
-        # Collect only locators and the gap explanation. Recovered observations without a complete review
-        # never enter the fact catalogue or a verification cache.
-        receipt = json.dumps({
+        # Keep provisional observations in the gap receipt so the fact catalogue still requires a full review.
+        return self._pin_annual_gap_receipt({
             "source_id": source["source_id"],
             "fiscal_year": fact["reporting_period"]["fiscal_year"],
             "message": fact.get("applicable_notes_gap")
             or "The original disclosures did not verify the recovered revenue observation.",
             "citations": list(citations.values()),
-        }, sort_keys=True)
+            **({"provisional_observation": fact} if provisional_observation and "revenue" in citations else {}),
+            **({"disclosure_stop": disclosure_stop} if disclosure_stop is not None else {}),
+        })
+
+    def _pin_annual_gap_receipt(self, evidence: dict[str, Any], *, replay: bool = False) -> str:
+        receipt = json.dumps(evidence, sort_keys=True)
         key = hashlib.sha256(receipt.encode()).hexdigest()
+        if replay:
+            self.annual_lookup_gap(evidence["source_id"], evidence["fiscal_year"], key)
+            return key
         database = self.root / "recognition-coverage.sqlite3"
         with closing(sqlite3.connect(database)) as cache, cache:
             cache.execute("CREATE TABLE IF NOT EXISTS annual_lookup_gaps (receipt_key TEXT PRIMARY KEY, receipt TEXT NOT NULL)")
@@ -449,7 +457,7 @@ class SourceStore:
 
     def _review_parser_disclosures(
         self, source: dict[str, Any], fact: dict[str, Any], trace: "QuestionTrace | None", parent_id: str,
-        *, agent_observation: bool = False,
+        *, agent_observation: bool = False, original_statement_checked: bool = False,
     ) -> dict[str, Any]:
         from frag.annual_note_claims import interpret_notes
         from frag.revenue_selection import filing_inventory
@@ -477,8 +485,12 @@ class SourceStore:
             **options,
         )
         checked, = evidence["facts"]
+        receipt = review.get("outcomes", {}).get(fact["fact_id"], {})
+        disclosure_stop = receipt.get("disclosure_stop")
+        conflict = bool((disclosure_stop and disclosure_stop["reason"] == "conflict")
+                        or any(decision["status"] == "conflicting" for decision in receipt.get("decisions", ())))
         complete = (set(fact["unresolved_requirements"]) == {"applicable_notes"}
-                    and checked["status"] == "verified" and not checked["unresolved_requirements"])
+                    and checked["status"] == "verified" and not checked["unresolved_requirements"] and not conflict)
         if complete:
             checked.pop("applicable_notes_gap", None)
             version = CURRENT_DISCOVERY_REVIEW_VERSION if self.discovery_agents else ANNUAL_DISCLOSURE_REVIEW_VERSION
@@ -494,10 +506,10 @@ class SourceStore:
                                            **({"agent_observation": True} if agent_observation else {})},
                                           sort_keys=True)))
         if trace is not None:
-            receipt = review["outcomes"][fact["fact_id"]]
             trace.finish(stage, {"status": "verified" if complete else "unresolved",
                                  "unresolved_requirements": checked["unresolved_requirements"],
                                  "gaps": receipt["gaps"], "candidates_considered": receipt["candidates_considered"],
+                                 **({"disclosure_stop": disclosure_stop} if disclosure_stop is not None else {}),
                                  "call_statuses": {name: call["status"] for name, call in review["calls"].items()},
                                  **({"consolidation_nomination": receipt["consolidation_nomination"]}
                                     if "consolidation_nomination" in receipt else {}),
@@ -505,9 +517,14 @@ class SourceStore:
                                     if "consolidation_passes" in receipt else {})})
         if complete:
             return self.inspect(source["source_id"])
-        if agent_observation:
-            candidates = review["outcomes"][fact["fact_id"]]["candidates_considered"]
-            key = self._save_annual_lookup_gap(source, original, checked, candidates)
+        if original_statement_checked:
+            candidates = receipt["candidates_considered"]
+            provisional = (not conflict and disclosure_stop is not None and disclosure_stop.get("scope_verified") is True
+                           and checked["status"] == "provisional"
+                           and set(fact["unresolved_requirements"]) == {"applicable_notes"}
+                           and set(checked["unresolved_requirements"]) == {"applicable_notes"})
+            key = self._save_annual_lookup_gap(source, original, checked, candidates,
+                                               provisional_observation=provisional, disclosure_stop=disclosure_stop)
             return source | {"annual_lookup_gap_key": key}
         return source
 
@@ -543,14 +560,15 @@ class SourceStore:
             return source | {"ask_discovery_gap": "The observation agents could not establish the original revenue cell, "
                              "reporting period and units."}
         recovered = fact not in source["facts"]
-        if recovered and any(_same_annual_slot(existing, fact) and _has_established_annual_observation(existing)
-                             for existing in source["facts"]):
+        if any(existing != fact and _same_annual_slot(existing, fact) and _has_established_annual_observation(existing)
+               for existing in source["facts"]):
             return source | {"ask_discovery_gap": "The nominated revenue observation competes with a preserved "
                              "observation for the same fiscal year."}
         if recovered and fact["status"] == "verified":
             fact = fact | {"status": "provisional", "unresolved_requirements": ["applicable_notes"]}
         if "applicable_notes" in fact["unresolved_requirements"]:
-            return self._review_parser_disclosures(source, fact, trace, parent, agent_observation=recovered)
+            return self._review_parser_disclosures(source, fact, trace, parent, agent_observation=recovered,
+                                                   original_statement_checked=True)
         skip_agents(("consolidation", "revenue_recognition", "revenue_breakdown", "revenue_qualification"),
                     "The preserved observation has no open disclosure review.", trace=trace, parent_id=parent)
         return source

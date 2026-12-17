@@ -103,6 +103,23 @@ type GrowthIssue = {
   detail: string;
 };
 
+type GrowthDisclosureGap = {
+  source_id: string;
+  fiscal_year: number;
+  message: string;
+  disclosure_stop?: { message: string };
+};
+
+function GrowthDisclosures({ gaps }: { gaps?: GrowthDisclosureGap[] }) {
+  return gaps?.map(gap => (
+    <div key={`${gap.source_id}:${gap.fiscal_year}`}>
+      <p>FY{gap.fiscal_year} · {gap.message}</p>
+      {gap.disclosure_stop && gap.disclosure_stop.message !== gap.message &&
+        <p>{gap.disclosure_stop.message}</p>}
+    </div>
+  ));
+}
+
 type GrowthResult = {
   prior_year: number;
   current_year: number;
@@ -116,6 +133,7 @@ type GrowthResult = {
   comparison_basis: string | null;
   scope_caveats: string[];
   evidence_version: string | null;
+  disclosure_gaps?: GrowthDisclosureGap[];
 };
 
 function GrowthCalculator({ source }: { source: Source }) {
@@ -169,7 +187,9 @@ function GrowthCalculator({ source }: { source: Source }) {
   );
 }
 
-function GrowthAnswer({ result, path, linkAmount = false }: { result: GrowthResult; path?: string; linkAmount?: boolean }) {
+function GrowthAnswer({ result, path, linkAmount = false, provisional = false }: {
+  result: GrowthResult; path?: string; linkAmount?: boolean; provisional?: boolean;
+}) {
   const citationQuery = new URLSearchParams({
     prior: String(result.prior_year), current: String(result.current_year),
   });
@@ -178,15 +198,18 @@ function GrowthAnswer({ result, path, linkAmount = false }: { result: GrowthResu
     href: citation.href ?? (path ? `${path}/citations/${encodeURIComponent(citation.id)}?${citationQuery}` : ''),
   }));
   const hasLinkedAmount = linkAmount && !!(result.percent || result.absolute_change);
-  const operands = result.operands.filter(fact => fact.status === 'verified' && fact.normalized_amount !== null);
+  const operands = result.operands.filter(fact => fact.normalized_amount !== null &&
+    (fact.status === 'verified' || (fact.status === 'provisional' && provisional)));
   const operandRows = operands.map(fact => (
     <p key={fact.fact_id}>
       {fact.role} · FY{fact.reporting_period.fiscal_year} · {fact.currency} {fact.normalized_amount}
+      {fact.status === 'provisional' && ' · Provisional'}
       {' · '}<span className="mono">{fact.fact_id}</span>
     </p>
   ));
   return (
     <div className="growth-result" aria-live="polite">
+      {provisional && <p><strong>Provisional</strong></p>}
       {result.percent && (hasLinkedAmount
         ? <EvidenceAmount value={`${result.percent.value}%`} citations={citations} />
         : <p className="growth-value">{result.percent.value}%</p>)}
@@ -200,6 +223,7 @@ function GrowthAnswer({ result, path, linkAmount = false }: { result: GrowthResu
       {result.issues.map(issue => (
         <p key={issue.role ?? 'comparison'}>{issue.detail}</p>
       ))}
+      <GrowthDisclosures gaps={result.disclosure_gaps} />
       {result.trace.length > 0 && (
         <>
           <p>FY{result.prior_year} to FY{result.current_year} · {result.formula}</p>
@@ -333,13 +357,18 @@ type CollectionResult =
   | { status: 'answered'; request: { company: string; fiscal_year: number; fiscal_quarter?: number };
       fact: Pick<RevenueFact, 'currency' | 'normalized_amount' | 'reporting_period'>;
       citations: CitationLink[]; unresolved_requirements?: string[] }
+  | { status: 'provisional'; fiscal_year: number; provisional_observation: Pick<RevenueFact,
+      'company' | 'currency' | 'normalized_amount'>; message: string; citations: (CitationLink & { id: string })[];
+      disclosure_stop?: { message: string } }
   | { status: 'conflicting_evidence'; message: string;
       alternatives: { fact: RevenueFact; citation: CitationLink }[] }
-  | (GrowthResult & { status: 'calculated' | 'undefined_zero_baseline'; request: { company: string } })
+  | (GrowthResult & { status: 'calculated' | 'undefined_zero_baseline' | 'provisional_growth'; request: { company: string } })
   | { status: 'clarify' | 'evidence_unavailable'; message: string;
       budget_limit?: 'time' | 'calls';
+      disclosure_stop?: { message: string };
       observations?: { fact: RevenueFact & { basis: string }; citation: CitationLink }[];
       comparisons?: { source_id: string; scope_caveats: string[] }[];
+      disclosure_gaps?: GrowthDisclosureGap[];
       issues?: { detail: string; requirements?: string[] }[]; citations?: CitationLink[] }
   | QuestionModelFailure;
 
@@ -357,13 +386,25 @@ function CollectionOutcome({ result }: { result: CollectionResult }) {
           )}
         </>
       )}
-      {(result?.status === 'calculated' || result?.status === 'undefined_zero_baseline') && (
+      {result?.status === 'provisional' && (
+        <>
+          <p><strong>{result.provisional_observation.company} FY{result.fiscal_year} reported consolidated revenue</strong></p>
+          <p>Provisional · Reported in the filing.</p>
+          <EvidenceAmount value={revenueAmount(result.provisional_observation)}
+            citations={result.citations.filter(citation => citation.id === 'revenue')} />
+        </>
+      )}
+      {(result?.status === 'calculated' || result?.status === 'undefined_zero_baseline' ||
+        result?.status === 'provisional_growth') && (
         <>
           <p><strong>{result.request.company} reported consolidated revenue growth</strong></p>
-          <GrowthAnswer result={result} linkAmount />
+          <GrowthAnswer result={result} linkAmount provisional={result.status === 'provisional_growth'} />
         </>
       )}
       {result && 'message' in result && <p>{result.message}</p>}
+      {result && 'disclosure_stop' in result && result.disclosure_stop &&
+        result.disclosure_stop.message !== result.message && <p>{result.disclosure_stop.message}</p>}
+      {result?.status === 'provisional' && <LookupCitations citations={result.citations} />}
       {result?.status === 'evidence_unavailable' && (
         <>
           {result.budget_limit && <p>Recovery reached its {result.budget_limit === 'calls' ? 'call' : 'time'} limit.</p>}
@@ -371,9 +412,11 @@ function CollectionOutcome({ result }: { result: CollectionResult }) {
             <p key={index}>{issue.detail}{issue.requirements?.length
               ? ` Missing evidence · ${issue.requirements.join(', ')}.` : ''}</p>
           ))}
+          <GrowthDisclosures gaps={result.disclosure_gaps} />
           {!!result.observations?.length && (
             <ul>{result.observations.map(({ fact, citation }) => (
               <li key={fact.fact_id}>
+                {fact.status === 'provisional' && 'Reported in the filing · Provisional · '}
                 {revenueAmount(fact)} · {fact.basis}{' '}
                 <a href={citation.href} target="_blank" rel="noopener noreferrer">{citation.title}</a>
               </li>

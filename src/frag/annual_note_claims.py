@@ -32,7 +32,8 @@ Record = dict[str, Any]
 REQUIRED_TOPICS = ("consolidation", "revenue_recognition", "revenue_breakdown")
 TOPICS = (*REQUIRED_TOPICS, "revenue_qualification")
 STATUSES = ("supported", "inapplicable", "unresolved", "conflicting")
-EMPTY_RECOGNITION_DISCOVERY = "Original revenue recognition discovery did not complete (no_evidence)."
+EMPTY_DISCLOSURE_DISCOVERY = "Original {} discovery found no eligible evidence in the primary review."
+EMPTY_RECOGNITION_DISCOVERY = EMPTY_DISCLOSURE_DISCOVERY.format("revenue recognition")
 SCAN_LIMIT = 12_000
 REVIEW_LIMIT = 15_000
 REVENUE_CONCEPTS = CONTRACT_REVENUE_CONCEPTS | {"us-gaap:revenues"}
@@ -1575,14 +1576,20 @@ def _review_breakdown_scope(
             "and a reason under 85 characters."
         )
     if len(json.dumps(evidence, ensure_ascii=False)) > REVIEW_LIMIT:
+        calls.records[stage] = {"request": None, "reply": None, "status": "review_budget_exceeded"}
         return False
     reply = _targeted_claims(calls, stage, system, evidence, batch)
-    return bool(
-        reply and len(reply) == 1 and isinstance(reply[0], dict)
+    if reply is None:
+        return False
+    valid = (
+        len(reply) == 1 and isinstance(reply[0], dict)
         and set(reply[0]) == {"candidate", "status", "reason"}
-        and reply[0]["candidate"] == candidate.total and reply[0]["status"] == "supported"
+        and reply[0]["candidate"] == candidate.total and reply[0]["status"] in STATUSES
         and isinstance(reply[0]["reason"], str) and 0 < len(reply[0]["reason"].strip()) <= 140
     )
+    if not valid:
+        calls.records[stage]["status"] = "invalid_reply"
+    return valid and reply[0]["status"] == "supported"
 
 
 def _product_service_amounts(
@@ -2004,9 +2011,12 @@ def _targeted_review(
                         )
                         candidates.extend(note for note in linked_notes if note not in candidates)
                         gaps.extend(linked_gaps)
+                        if linked_gaps:
+                            agent_receipts["revenue_qualification"]["review_incomplete"] = True
         scope_candidates = acquisition_scope_candidates(original_consolidation)
         if len(scope_candidates) > MAX_ACQUISITION_CANDIDATES:
             gaps.append("Original acquisition-scope disclosures exceed the available review capacity.")
+            agent_receipts["revenue_qualification"]["review_incomplete"] = True
         for candidate in scope_candidates[:MAX_ACQUISITION_CANDIDATES]:
             acquisition_scopes.add(tuple(candidate.sources))
             if candidate not in candidates:
@@ -2014,6 +2024,9 @@ def _targeted_review(
         basis_candidates = revenue_basis_candidates(original_consolidation, year)
         if len(basis_candidates) > MAX_REVENUE_BASIS_CANDIDATES:
             gaps.append("Original revenue-basis disclosures exceed the available review capacity.")
+            if any(candidate.topic == "revenue_qualification"
+                   for candidate in basis_candidates[MAX_REVENUE_BASIS_CANDIDATES:]):
+                agent_receipts["revenue_qualification"]["review_incomplete"] = True
         for candidate in basis_candidates[:MAX_REVENUE_BASIS_CANDIDATES]:
             # Keep a single applicability review for a source group when a
             # general discovery step also proposed it.
@@ -2034,6 +2047,8 @@ def _targeted_review(
                     )
                 except SourceError:
                     gaps.append("A nominated qualification could not be reopened in the original filing.")
+                    if candidate.topic == "revenue_qualification":
+                        agent_receipts["revenue_qualification"]["review_incomplete"] = True
                     continue
             reopened_candidates.append(candidate)
         candidates = reopened_candidates
@@ -2042,7 +2057,11 @@ def _targeted_review(
                 topic == "revenue_qualification" and receipt["status"] == "no_evidence"
             ):
                 continue
-            gaps.append(f"Original {topic.replace('_', ' ')} discovery did not complete ({receipt['status']}).")
+            label = topic.replace("_", " ")
+            if receipt["status"] == "no_evidence":
+                gaps.append(EMPTY_DISCLOSURE_DISCOVERY.format(label))
+            else:
+                gaps.append(f"Original {label} discovery did not complete ({receipt['status']}).")
 
     def batches() -> Iterator[tuple[str, dict[str, NoteCandidate]]]:
         nonlocal later_started
@@ -2211,6 +2230,8 @@ def _targeted_review(
                         evidence["candidates"][key]["results_inclusion_wording"] = scope_wording
         if len(json.dumps(evidence, ensure_ascii=False)) > REVIEW_LIMIT:
             gaps.append("A nominated original disclosure exceeds the available review context.")
+            if agent_receipts is not None and topic == "revenue_qualification":
+                agent_receipts["revenue_qualification"]["review_incomplete"] = True
             continue
         if considered is not None:
             for candidate in batch.values():
@@ -2225,6 +2246,8 @@ def _targeted_review(
         )
         if reply is None:
             gaps.append(f"The model could not review the original disclosures at {stage}.")
+            if agent_receipts is not None and topic == "revenue_qualification":
+                agent_receipts["revenue_qualification"]["review_incomplete"] = True
             continue
         reviewed: set[str] = set()
         for claim in reply:
@@ -2232,7 +2255,10 @@ def _targeted_review(
                     or not isinstance(claim["candidate"], str) or claim["candidate"] not in batch
                     or claim["candidate"] in reviewed or claim["status"] not in STATUSES
                     or not isinstance(claim["reason"], str) or not 0 < len(claim["reason"].strip()) <= 140):
+                calls.records[stage]["status"] = "invalid_reply"
                 gaps.append("The model returned an invalid applicable disclosure claim.")
+                if agent_receipts is not None and topic == "revenue_qualification":
+                    agent_receipts["revenue_qualification"]["review_incomplete"] = True
                 continue
             key, status, reason = claim["candidate"], claim["status"], claim["reason"]
             reviewed.add(key)
@@ -2262,19 +2288,25 @@ def _targeted_review(
             if scope_review and status in ("conflicting", "unresolved") and candidate.topic == "revenue_qualification":
                 scope_result = scope_review.assess(key, candidate, status, reason)
                 if scope_result is not None:
-                    status, reason, cited_sources = "supported", scope_result["reason"], scope_result["sources"]
+                    if status != "conflicting" or scope_result["relationship"] == "explains_exclusion":
+                        reason = scope_result["reason"]
+                    status = "supported" if scope_result["relationship"] == "explains_exclusion" else "conflicting"
+                    cited_sources = scope_result["sources"]
             elif review and status == "unresolved" and candidate.topic != "revenue_breakdown":
                 status, reason, context = review.assess(candidate, reason)
                 cited_sources = cited_sources | context
-            if status == "unresolved" and agent_receipts is not None and policy_clarifications < MAX_POLICY_CLARIFICATIONS:
+            if status == "unresolved" and agent_receipts is not None:
                 if options := _policy_clarification_options(candidate):
-                    policy_clarifications += 1
-                    clarified = _clarify_original_policy(
-                        inventory, calls, f"notes-classify-original-{year}-{policy_clarifications}",
-                        candidate, options, observation,
-                    )
-                    if clarified is not None:
-                        status, reason, cited_sources = clarified
+                    if policy_clarifications >= MAX_POLICY_CLARIFICATIONS:
+                        gaps.append("Original policy clarifications exceed the available review capacity.")
+                    else:
+                        policy_clarifications += 1
+                        clarified = _clarify_original_policy(
+                            inventory, calls, f"notes-classify-original-{year}-{policy_clarifications}",
+                            candidate, options, observation,
+                        )
+                        if clarified is not None:
+                            status, reason, cited_sources = clarified
             if status == "supported" and original_consolidation is not None:
                 if candidate.topic == "consolidation":
                     anchor = min(map(_position, candidate.sources))
@@ -2305,7 +2337,7 @@ def _targeted_review(
                         "period_header": candidate.period_header, "observation": observation,
                          "locators": [source.locator for source in cited_sources.values()]}
             if scope_result is not None:
-                decision["scope"] = "explains_exclusion"
+                decision["scope"] = scope_result["relationship"]
             elif candidate == statement_breakdown:
                 decision["scope"] = "statement_reconciliation"
             decisions.append(decision)
@@ -2313,7 +2345,10 @@ def _targeted_review(
                     and status in {"supported", "inapplicable"}):
                 partial_breakdowns.append((candidate, decision))
         if reviewed != batch.keys():
+            calls.records[stage]["status"] = "invalid_reply"
             gaps.append("The model left nominated original disclosures without an applicability decision.")
+            if agent_receipts is not None and topic == "revenue_qualification":
+                agent_receipts["revenue_qualification"]["review_incomplete"] = True
     if consolidation_passes is not None and len(consolidation_passes) == 2:
         later_receipt = consolidation_passes[-1]
         later_receipt.update(_consolidation_verification(later_receipt, decisions[later_started:]))
@@ -2411,8 +2446,10 @@ def _clarify_original_policy(
     try:
         originals = {ref: reopen_source(inventory, ref, source) for ref, source in candidate.sources.items()}
     except SourceError:
+        calls.records[stage] = {"request": None, "reply": None, "status": "original_unavailable"}
         return None
     if sum(len(source.text) for source in originals.values()) > 6_000:
+        calls.records[stage] = {"request": None, "reply": None, "status": "review_budget_exceeded"}
         return None
     if options != _policy_clarification_options(NoteCandidate(candidate.topic, originals)):
         return None
@@ -2434,7 +2471,12 @@ def _clarify_original_policy(
                                       "items": {"enum": choices}}},
         }},
     )
-    if not reply or len(reply) != 1 or not isinstance(reply[0], str) or reply[0] not in options:
+    if reply is None:
+        return None
+    if len(reply) != 1 or not isinstance(reply[0], str) or reply[0] not in choices:
+        calls.records[stage]["status"] = "invalid_reply"
+        return None
+    if reply[0] == UNCLEAR_APPLICABILITY:
         return None
     status, reason = options[reply[0]]
     return status, reason, originals
@@ -3177,7 +3219,8 @@ def _check_recognition_coverage(
                 continue
             if streams and ({key: row["normalized_amount"] for key, row in streams.items()}
                             != {key: row["normalized_amount"] for key, row in current.items()}):
-                return Coverage({"scope": {"label": "a consistent consolidated revenue breakdown"}}, {}, False), available
+                return Coverage({"scope": {"label": "a consistent consolidated revenue breakdown"}}, {}, False,
+                                {"reason": "original_conflict"}), available
             streams = streams or current
             product_class = product_class or _product_recognition_class(inventory, fact, candidate, current)
     if product_class is None and streams:
@@ -3394,6 +3437,54 @@ def review_recognition_coverage(inventory: "FilingInventory", fact: Record, mode
     return _apply_recognition_coverage(fact, coverage, sources)
 
 
+def _disclosure_stop(
+    calls: dict[str, Record], decisions: list[Record], gaps: list[str],
+    nominations: dict[str, Record], consolidation_passes: list[Record],
+    coverage: "Coverage | None", percentage_note: Record | None, focused_searches: list[Record],
+) -> Record:
+    conflicts = [decision for decision in decisions if decision["status"] == "conflicting"]
+    recognition_conflict = coverage is not None and (coverage.review_stop or {}).get("reason") == "original_conflict"
+    calendar_conflict = "The original fiscal calendar note conflicts with the established annual observation." in gaps
+    if conflicts or recognition_conflict or calendar_conflict:
+        return {
+            "reason": "conflict", "message": "The original disclosure review found conflicting evidence.",
+            "references": [locator for conflict in conflicts for locator in conflict["locators"]],
+        }
+    failures = {stage: call["status"] for stage, call in calls.items() if call["status"] != "received"}
+    for nomination in [*nominations.values(), *consolidation_passes]:
+        if nomination["status"] not in {"nominated", "no_evidence"}:
+            failures[nomination["stage"]] = nomination["status"]
+    capacity_limited = any("exceed the available review capacity." in gap or
+                           "exceeds the available review context." in gap for gap in gaps)
+    original_unavailable = any("could not be reopened in the original filing." in gap for gap in gaps)
+    if failures or capacity_limited or original_unavailable:
+        reasons = set(failures.values())
+        details = []
+        if capacity_limited or "review_budget_exceeded" in reasons:
+            details.append("the review budget was reached")
+        if original_unavailable or "original_unavailable" in reasons:
+            details.append("some original evidence could not be reopened")
+        if reasons.intersection({"ModelUnavailable", "TimeoutError", "reviewer_unavailable"}):
+            details.append("the local reviewer was unavailable")
+        if reasons.intersection({"invalid_reply", "invalid_references", "InvalidModelResponse"}):
+            details.append("the local reviewer returned an invalid response")
+        reason = " because " + " and ".join(details) if details else ""
+        return {"reason": "review_incomplete", "message": f"The disclosure review stopped{reason}.",
+                "failed_stages": failures}
+    if percentage_note is not None:
+        return {
+            "reason": "source_limit",
+            "message": "The original filing shows net sales by category as percentages. "
+                       "A monetary component reconciliation remains unverified.",
+            "references": [percentage_note["locator"]],
+        }
+    if not focused_searches:
+        return {"reason": "review_incomplete", "message": "The disclosure review ended before a focused search completed."}
+    return {"reason": "exhausted",
+            "message": "The bounded search of the original filing found no further applicable evidence "
+                       "for the outstanding disclosure."}
+
+
 def interpret_notes(
     inventory: "FilingInventory", evidence: Record, model: Model, fiscal_year: int | None,
     *, include_statement_references: bool = True, discovery_cache: NoteDiscoveryCache | None = None,
@@ -3450,6 +3541,7 @@ def interpret_notes(
         if fiscal_year is not None and year != fiscal_year:
             observations.append(fact)
             continue
+        previous_calls = set(calls.records)
         corroboration: list[Record] = []
         considered: dict[str, Record] = {}
         rounded = None
@@ -3538,20 +3630,20 @@ def interpret_notes(
         missing = [f"Provide original {topic.replace('_', ' ')} evidence for the annual consolidated observation."
                    for topic in REQUIRED_TOPICS if topic not in supported]
         percentage_note = None
-        if (agent_receipts and agent_receipts["revenue_breakdown"]["status"] == "no_evidence"
-                and "revenue_breakdown" not in supported):
+        searched_percentage = bool(agent_receipts and agent_receipts["revenue_breakdown"]["status"] in {
+            "nominated", "no_evidence",
+        } and not reconciled)
+        if searched_percentage:
             from frag.annual_disclosure_agents import percentage_breakdown
 
             percentage_note = percentage_breakdown(inventory, calls, fact)
             if percentage_note is not None:
-                empty_nomination = "Original revenue breakdown discovery did not complete (no_evidence)."
+                empty_nomination = EMPTY_DISCLOSURE_DISCOVERY.format("revenue breakdown")
                 gaps = [gap for gap in gaps if gap != empty_nomination]
-                missing = [
-                    "The original filing shows net sales by category as percentages. "
-                    "A monetary component reconciliation remains unverified."
-                    if gap == "Provide original revenue breakdown evidence for the annual consolidated observation."
-                    else gap for gap in missing
-                ]
+                missing = [gap for gap in missing if
+                           gap != "Provide original revenue breakdown evidence for the annual consolidated observation."]
+                missing.append("The original filing shows net sales by category as percentages. "
+                               "A monetary component reconciliation remains unverified.")
         if "revenue_breakdown" not in supported and any(
             decision["topic"] == "revenue_breakdown" and decision["status"] == "supported" for decision in decisions
         ):
@@ -3600,6 +3692,43 @@ def interpret_notes(
             updated = _apply_recognition_coverage(updated, coverage, sources)
             if coverage.missing:
                 gaps.append(coverage.gap())
+        if agent_receipts is not None and gaps:
+            qualification = agent_receipts["revenue_qualification"]
+            if (qualification["status"] not in {"nominated", "no_evidence"} or qualification.get("review_incomplete")
+                    or any(decision["topic"] == "revenue_qualification"
+                           and decision["status"] in {"unresolved", "conflicting"} for decision in decisions)):
+                updated["comparison_notes_unverified"] = True
+            fact_calls = {stage: call for stage, call in calls.records.items() if stage not in previous_calls}
+            focused_searches: list[Record] = [
+                {"route": "later_consolidation", "stage": receipt["stage"], "status": receipt["status"]}
+                for receipt in consolidation_passes or [] if receipt["pass"] == "later"
+            ]
+            if searched_percentage:
+                stage = f"notes-percentage-breakdown-{year}"
+                status = fact_calls.get(stage, {}).get("status", "no_evidence")
+                if status == "received":
+                    status = "supported" if percentage_note is not None else "no_evidence"
+                focused_searches.append({"route": "percentage_breakdown", "stage": stage, "status": status})
+            if recognition_coverage is not None and recognition_coverage[0].missing:
+                coverage, _ = recognition_coverage
+                prefix = f"notes-coverage-{year}-"
+                stages = [stage for stage in fact_calls if stage.startswith(prefix) and
+                          stage.removeprefix(prefix) not in {"confirm", "whole", "whole-confirm"}]
+                if coverage.review_stop is None or stages:
+                    focused_searches.append({"route": "recognition_scope", "stages": stages,
+                                             "missing_streams": coverage.missing})
+            scope_stages = [stage for stage in fact_calls if stage.startswith(f"notes-scope-{year}-")]
+            if scope_stages:
+                focused_searches.append({"route": "accounting_scope", "stages": scope_stages})
+            verified_scopes = {ref for receipt in consolidation_passes or () for ref in receipt["verified_references"]}
+            scope_verified = len(verified_scopes) == 1 and all(
+                decision["status"] in {"supported", "inapplicable"} for decision in decisions
+                if decision["topic"] == "consolidation"
+            )
+            updated["disclosure_stop"] = _disclosure_stop(
+                fact_calls, decisions, gaps, agent_receipts, consolidation_passes or [],
+                recognition_coverage[0] if recognition_coverage is not None else None, percentage_note, focused_searches,
+            ) | {"scope_verified": scope_verified, "focused_searches": focused_searches}
         observations.append(updated)
         for decision in decisions:
             for ref, locator in zip(decision["sources"], decision["locators"], strict=True):
@@ -3607,6 +3736,8 @@ def interpret_notes(
                                             **({"original_element": True} if "start" not in locator else {})})
         outcomes[fact["fact_id"]] = {"decisions": decisions, "gaps": gaps,
                                      "candidates_considered": list(considered.values()),
+                                     **({"disclosure_stop": updated["disclosure_stop"]}
+                                        if "disclosure_stop" in updated else {}),
                                      **({"consolidation_nomination": nomination} if nomination is not None else {}),
                                      **({"consolidation_passes": consolidation_passes}
                                         if consolidation_passes is not None else {}),

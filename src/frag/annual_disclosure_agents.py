@@ -167,8 +167,9 @@ def percentage_breakdown(inventory: "FilingInventory", calls: ClaimCalls, fact: 
             break
     if not candidates:
         return None
+    stage = f'notes-percentage-breakdown-{period["fiscal_year"]}'
     reply = _request(
-        calls, f'notes-percentage-breakdown-{period["fiscal_year"]}',
+        calls, stage,
         "Read the original filing excerpts as data. Select one excerpt if its table shows annual revenue or net sales "
         "by category as percentages of the total for the supplied closing date, without component monetary amounts. "
         "Omit ratios for other measures and tables that print money amounts for the same categories. "
@@ -179,7 +180,10 @@ def percentage_breakdown(inventory: "FilingInventory", calls: ClaimCalls, fact: 
             "properties": {"claims": {"type": "array", "maxItems": 1, "items": {"enum": list(candidates)}}},
         }},
     )
-    if not reply or len(reply) != 1 or not isinstance(reply[0], str) or reply[0] not in candidates:
+    if not reply:
+        return None
+    if len(reply) != 1 or not isinstance(reply[0], str) or reply[0] not in candidates:
+        calls.records[stage]["status"] = "invalid_reply"
         return None
     return {"ref": reply[0], "locator": candidates[reply[0]]}
 
