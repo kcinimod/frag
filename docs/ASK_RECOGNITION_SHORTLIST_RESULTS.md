@@ -51,6 +51,59 @@ therefore leaves open what a full scan could find in those filings.
 All 18 endpoint results reproduced with network access blocked. All 741
 links opened from the captured results and reopened during replay.
 
+## Timing and scope prompt refinements
+
+Two additional prompts used the original trial's inputs, budget, and
+review. The first asked for passages with both a timing rule and its
+scope. The second also admitted explicit accounting-policy cross-references
+that map a revenue stream to a timing rule. Both prompts found new CDW
+sources. Dollar Tree's shortlist added 21 new passages with the second
+prompt. Neither variant established timing for either residual stream.
+
+| Case | Timing and scope prompt | Prompt with note links |
+| --- | --- | --- |
+| CDW FY2024 | Withheld after a conflict finding | Provisional |
+| Dollar Tree FY2024 | Provisional | Provisional |
+| Nucor FY2024 | Provisional | Provisional |
+| Nike FY2025 | Verified | Verified |
+| Forestar FY2025 | Verified | Verified |
+| Forestar missing consolidation | Withheld | Withheld |
+
+The original CDW FY2024 10-K says billed freight enters net sales when
+the underlying product revenue is recognized (`8:1321905`). Its Other(2)
+footnote identifies delivery charges as one example (`8:2298817`). Those
+passages establish timing for freight and leave the rest of the category
+uncovered. A newly nominated, separate policy for vendor-delivered services
+(`8:1319299`) applies net presentation at the point of sale. The existing
+applicability reviewer called it conflicting in the first refinement, so
+that run withheld the CDW amount. The second refinement was provisional.
+
+Dollar Tree's statement includes $17,565.8 million of net sales and $12.7
+million of Other revenue in $17,578.5 million of FY2024 total revenue. The
+original Other revenue cell uses `us-gaap:RevenueNotFromContractWithCustomer`.
+The cited recognition policy (`8:1020772`) describes when merchandise
+sales and gift cards enter revenue. It leaves the timing of the separately
+reported Other revenue line open.
+
+Both refinements sent Nucor's original Racking Group paragraph
+(`12935:5712`). The paragraph specifically says its supply and installation
+contracts are recognized over time. The unchanged applicability review
+marked it unresolved because it was looking for a tie to shipment. This
+is a review problem for a correctly retrieved stream-specific policy.
+Both runs still established timing coverage for all 11 Nucor streams.
+
+The original recognition shortlist remains the serving configuration.
+The bounded trial cannot establish that every unscanned passage is
+irrelevant. Its evidence supports a separate applicability review change
+for Nucor and a targeted evidence search for the residual streams before
+reconsidering the shortlist replacement.
+
+All 12 refinement results reproduced offline and all 501 returned links
+reopened. The [refinement capture](../artifacts/phase06/recognition-shortlist-refinements-252.zip)
+contains the original scope audit, prompts, updated runner, and exact
+model tapes. Its SHA-256 is
+`869db40fcbafa01664fa050620f63693bbd3cf5c7ddccd0a9ef3cb885b39ba20`.
+
 ## Replay in the FRAG workspace
 
 The [capture](../artifacts/phase06/recognition-shortlist-trial-252.zip)
@@ -83,3 +136,8 @@ foreach ($arm in @('baseline', 'model', 'model-recall')) {
 }
 & build/unified-ask/.venv/Scripts/python.exe -B "$fragTrial/score_trial.py" "$fragTrial/results" model model-recall
 ```
+
+To replay the refinements, extract their capture over the restored initial
+capture, replacing the trial scripts, and run the same loop for
+`model-scoped` and `model-linked`. The scoring command takes all four arm
+names when both captures are present.

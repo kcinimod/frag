@@ -8,6 +8,8 @@ resolved the residual timing gap for CDW or Dollar Tree. The second prompt
 preserved verified Nike and Forestar answers, while Nucor still had an
 open applicability decision. All 18 results replayed offline. The current
 recognition shortlist remains in use in Ask.
+Two additional prompt refinements reproduced all 12 outcomes and kept
+both timing gaps open. The trial did not meet its adoption criteria.
 [Results and replay](ASK_RECOGNITION_SHORTLIST_RESULTS.md)
 
 ## Provisional original-filing evidence in Ask (#248)
