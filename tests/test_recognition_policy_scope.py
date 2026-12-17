@@ -33,7 +33,9 @@ def test_recognition_applicability_preserves_a_conflict_for_the_same_transaction
         if discovery_agents:
             assert "each candidate's own transaction class" in system["content"]
             assert "same transactions" in system["content"]
-            assert "full coverage" in system["content"].casefold()
+            assert "separate coverage review checks the whole stream" in system["content"]
+            assert "Never split a single candidate into multiple claims" in system["content"]
+            assert "consolidated operating subsidiary context" in system["content"]
         else:
             assert system["content"] == POLICY_REVIEW
         candidates = json.loads(user["content"])["candidates"]

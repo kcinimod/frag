@@ -1,5 +1,18 @@
 # Project status
 
+## Stream review regression and Step 4 evidence (#256)
+
+The recognition prompt preserves verified conclusions for consolidated
+subsidiaries and requires a disposition for every candidate. All 64 archived
+outcomes matched the established baseline and reproduced offline through Ask,
+with 1,910 original links reopened. Step 4 controls preserved verified and
+provisional comparisons, and withheld the rate when periods were incompatible
+or evidence for an operand was missing. New issuers exposed two upstream gaps:
+comparative statement discovery for FIGS and annual disclosure support for
+Camping World. Stabilis retained its residual Other timing gap in the
+provisional comparison.
+[Results and replay](ASK_STREAM_REVIEW_REGRESSION_RESULTS.md)
+
 ## Stream-specific recognition review in Ask (#253)
 
 The recognition reviewer judges timing in the original transaction scope.
