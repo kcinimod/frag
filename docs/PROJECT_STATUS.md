@@ -1,5 +1,16 @@
 # Project status
 
+## FIGS comparative period and Camping World segment reconciliation (#257)
+
+Ask verifies FIGS FY2023–FY2024 reported consolidated revenue growth of
+1.82% from the FY2024 filing. Guarded comparative naming preserves the
+original dated columns and fiscal-calendar evidence. Ask verifies Camping
+World FY2024 revenue of $6,099,974,000 and verifies −2.03% growth from the
+same filing after reopening the segment subtotal and signed intersegment
+eliminations. Stabilis retains its provisional Other recognition gap.
+Seven focused outcomes and 64 archived outcomes reproduced offline.
+[Results and replay](ASK_UPSTREAM_EVIDENCE_FIXES_RESULTS.md)
+
 ## Stream review regression and Step 4 evidence (#256)
 
 The recognition prompt preserves verified conclusions for consolidated
